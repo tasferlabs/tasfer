@@ -414,7 +414,14 @@ export function PageLink({
           "Archiving deletes nothing. These {{count, number}} pages and their subpages move to the Timeline, where you can restore them anytime.",
       }),
       cancelText: t("common.cancel", "Cancel"),
-      confirmText: t("common.archive", "Archive"),
+      // The button says how many pages go, and starts focused: archiving is
+      // easy to take back, so Enter can confirm it.
+      confirmText: t("page.archiveCountPages", {
+        count,
+        defaultValue_one: "Archive page",
+        defaultValue_other: "Archive {{count, number}} pages",
+      }),
+      focusConfirm: true,
     });
 
     if (confirmed) archiveTargets(targets);
