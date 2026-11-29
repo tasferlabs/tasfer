@@ -22,6 +22,12 @@ import { invariant } from "@shared/invariant";
 
 type ToastVariant = "default" | "loading" | "success" | "error";
 
+/** A button inside a toast, such as Undo. Pressing it also closes the toast. */
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface ToastOptions {
   message: string;
   variant?: ToastVariant;
@@ -30,6 +36,8 @@ interface ToastOptions {
    * Defaults: `loading` persists (null); everything else clears after 4s.
    */
   duration?: number | null;
+  /** One button shown beside the message, such as Undo. */
+  action?: ToastAction;
 }
 
 /** A live toast the caller can update or remove after showing it. */
@@ -55,6 +63,7 @@ interface ToastItem {
   id: string;
   message: string;
   variant: ToastVariant;
+  action?: ToastAction;
   open: boolean;
 }
 
@@ -130,6 +139,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 ...t,
                 variant,
                 message: opts.message ?? t.message,
+                action: "action" in opts ? opts.action : t.action,
                 open: true,
               }
             : t,
@@ -147,7 +157,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         opts.duration !== undefined ? opts.duration : defaultDuration(variant);
       setToasts((prev) => [
         ...prev,
-        { id, message: opts.message, variant, open: true },
+        {
+          id,
+          message: opts.message,
+          variant,
+          action: opts.action,
+          open: true,
+        },
       ]);
       arm(id, duration);
       return {
@@ -247,6 +263,21 @@ function ToastRow({
       )}
       {isError && <CircleAlert className="size-4 shrink-0 text-current" />}
       <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.onClick();
+            onDismiss();
+          }}
+          className={clsx(
+            "shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary transition-colors",
+            "hover:bg-accent focus-visible:ring-ring/50 outline-hidden focus-visible:ring-2",
+          )}
+        >
+          {toast.action.label}
+        </button>
+      )}
       {toast.variant !== "loading" && (
         <button
           type="button"

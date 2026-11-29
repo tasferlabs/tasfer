@@ -14,6 +14,7 @@ import {
   type IListPage,
   useCreatePage,
   useDeletePage,
+  restorePage,
   useUpdatePage,
   useGetPages,
 } from "../../api/pages.api";
@@ -22,6 +23,7 @@ import { useExportDialog } from "../../components/ExportDialogProvider";
 import { useImportDialog } from "../../components/ImportDialogProvider";
 import { MovePageDialog } from "../../components/MovePageDialog";
 import { RenameDialog } from "../../components/RenameDialog";
+import { useToast } from "../../components/Toast";
 import { TitlePreview } from "../../TitlePreview";
 import Icons from "../../components/uiKit/Icons/Icons";
 import VisuallyHidden from "../../components/uiKit/VisuallyHidden/VisuallyHidden";
@@ -161,6 +163,7 @@ export function PageLink({
   const queryClient = useQueryClient();
 
   const { getConfirmation } = useConfirmation();
+  const { toast } = useToast();
   const { openImport } = useImportDialog();
   const { openExport } = useExportDialog();
   const navigate = useNavigate();
@@ -341,8 +344,59 @@ export function PageLink({
     }
   }, [isDragging]);
 
+  /** Bring back a page the Undo button was pressed for. */
+  async function undoArchive(id: string, wasOpen: boolean) {
+    try {
+      await restorePage({ id });
+      queryClient.invalidateQueries({ queryKey: ["pages"] });
+      queryClient.invalidateQueries({ queryKey: ["pages-archived"] });
+      queryClient.invalidateQueries({ queryKey: ["spaces"] });
+      if (wasOpen) navigate(`/page/${id}`);
+    } catch (error) {
+      console.error("Failed to undo archive:", error);
+      toast.error(t("archive.restoreFailed", "Couldn't restore the page"));
+    }
+  }
+
+  function archiveTargets(targets: SelectedPage[]) {
+    const ids = new Set(targets.map((x) => x.page.id));
+    // If we're deleting the currently open page, navigate away first
+    if (currentPageId && ids.has(currentPageId)) {
+      // Find the first root page that is NOT on its way to the archive
+      const remainingPages = rootPages?.filter((page) => !ids.has(page.id));
+      if (remainingPages && remainingPages.length > 0) {
+        // Navigate to the first available page
+        navigate(`/page/${remainingPages[0].id}`);
+      } else {
+        // No pages left, navigate to /page which will show empty state
+        navigate("/page");
+      }
+    }
+    for (const x of targets) deletePage({ id: x.page.id });
+    selection.clear();
+  }
+
   async function handleDelete() {
     const targets = menuTargets;
+
+    // One page with nothing under it is a small, easily reversed step, so it
+    // goes at once and leaves an Undo behind. A selection or a page with
+    // subpages takes more out of view, and still asks first.
+    if (!isBatch && !data.hasChildren) {
+      const id = data.id;
+      const wasOpen = currentPageId === id;
+      archiveTargets(targets);
+      toast({
+        message: t("page.archived", "Page archived"),
+        duration: 6000,
+        action: {
+          label: t("common.undo", "Undo"),
+          onClick: () => void undoArchive(id, wasOpen),
+        },
+      });
+      return;
+    }
+
     // The dialog counts the highlighted rows, not the pruned targets: a
     // subpage archived along with its parent still disappears from view.
     const count = batchCount || 1;
@@ -363,23 +417,7 @@ export function PageLink({
       confirmText: t("common.archive", "Archive"),
     });
 
-    if (confirmed) {
-      const ids = new Set(targets.map((x) => x.page.id));
-      // If we're deleting the currently open page, navigate away first
-      if (currentPageId && ids.has(currentPageId)) {
-        // Find the first root page that is NOT on its way to the archive
-        const remainingPages = rootPages?.filter((page) => !ids.has(page.id));
-        if (remainingPages && remainingPages.length > 0) {
-          // Navigate to the first available page
-          navigate(`/page/${remainingPages[0].id}`);
-        } else {
-          // No pages left, navigate to /page which will show empty state
-          navigate("/page");
-        }
-      }
-      for (const x of targets) deletePage({ id: x.page.id });
-      selection.clear();
-    }
+    if (confirmed) archiveTargets(targets);
   }
 
   function handleAdd() {
