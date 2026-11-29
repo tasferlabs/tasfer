@@ -1253,6 +1253,7 @@ export function parseHTMLToBlocks(
         binding,
         schema,
         untypedBlockIds,
+        true,
       );
     } catch (error) {
       console.error("Failed to decode Tasfer clipboard payload:", error);
@@ -1280,7 +1281,7 @@ export function parseHTMLToBlocks(
   );
   if (!markdown.trim()) return [];
   return containExternalImages(
-    parsePlainTextToBlocks(markdown, binding, schema, untypedBlockIds),
+    parsePlainTextToBlocks(markdown, binding, schema, untypedBlockIds, true),
   );
 }
 
@@ -1293,10 +1294,14 @@ function parsePlainTextToBlocks(
   binding: CRDTbinding,
   schema?: DataSchema,
   untypedBlockIds?: Set<string>,
+  // `true` for text that was written as Markdown (a Tasfer copy, converted
+  // HTML), where a backslash escapes the character after it. Plain text from
+  // another app was not, so its backslashes are kept: `\\server\share`.
+  escapes = false,
 ): Block[] {
   try {
     // Use the markdown parser to properly handle inline formatting
-    const page = loadPage(text, schema, untypedBlockIds);
+    const page = loadPage(text, schema, untypedBlockIds, { escapes });
     return page.blocks;
   } catch (error) {
     console.error(

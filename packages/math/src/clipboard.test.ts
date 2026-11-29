@@ -24,6 +24,7 @@ import type { TextualBlock } from "@tasfer/editor/nodes/TextNode";
 import { moveCursorToPosition } from "@tasfer/editor/selection";
 import type { Block, CharRun } from "@tasfer/editor/serlization/loadPage";
 import { loadPage } from "@tasfer/editor/serlization/loadPage";
+import { serializeToMarkdown } from "@tasfer/editor/serlization/serializer";
 import type { BlockSet, EditorState } from "@tasfer/editor/state-types";
 import { createInitialState } from "@tasfer/editor/state-utils";
 import { getVisibleTextFromRuns } from "@tasfer/editor/sync/char-runs";
@@ -463,5 +464,38 @@ describe("raw LaTeX paste", () => {
     const block = result!.state.document.page.blocks[0] as TextualBlock;
     expect(resolveStructuredInlineMathRuns(block)).toEqual([]);
     expect(getVisibleTextFromRuns(block.charRuns)).toBe(text);
+  });
+});
+
+describe("literal dollar signs", () => {
+  const schema = mathTestSchema.data;
+  const textOf = (markdown: string) => {
+    const block = loadPage(markdown, schema).blocks[0] as TextualBlock;
+    return {
+      text: getVisibleTextFromRuns(block.charRuns),
+      formulas: resolveStructuredInlineMathRuns(block).length,
+    };
+  };
+
+  it("reads an escaped dollar as a dollar, not as a formula", () => {
+    expect(textOf(String.raw`from \$5 to \$6`)).toEqual({
+      text: "from $5 to $6",
+      formulas: 0,
+    });
+  });
+
+  it("writes two prices so they read back as text", () => {
+    const page = loadPage(String.raw`from \$5 to \$6`, schema);
+    const written = serializeToMarkdown(page.blocks, undefined, { schema });
+    expect(textOf(written)).toEqual({ text: "from $5 to $6", formulas: 0 });
+  });
+
+  it("leaves a single dollar and a real formula as they are", () => {
+    for (const source of ["it costs $5", String.raw`area $\pi{r}^{2}$ here`]) {
+      const page = loadPage(source, schema);
+      expect(serializeToMarkdown(page.blocks, undefined, { schema })).toBe(
+        source,
+      );
+    }
   });
 });

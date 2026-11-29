@@ -576,6 +576,7 @@ export type {
   PageMetadata,
 } from "./serlization/serializer";
 export { serializeToMarkdown } from "./serlization/serializer";
+export type { TokenizeOptions } from "./serlization/tokenizer";
 export { default as tokenizePage } from "./serlization/tokenizer";
 
 // Decorations — the generic, ephemeral overlay primitive (find highlights,

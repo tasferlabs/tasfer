@@ -157,3 +157,55 @@ describe("a formatted run whose edge letter was deleted", () => {
     ).toBe("**bone**\n\ntwo**c**ef");
   });
 });
+
+describe("text that looks like Markdown", () => {
+  it("copies and pastes inside Tasfer as the same text", () => {
+    // The source escapes them, so the block holds the literal characters.
+    const literal = docAt(
+      "\\*.ts and \\*\\*x\\*\\* \\`c\\` \\[l](u) \\\\\\* end",
+    );
+    expect(markdownOf(literal)).toBe(
+      "\\*.ts and \\*\\*x\\*\\* \\`c\\` \\[l](u) \\\\\\* end",
+    );
+    const all = select(
+      literal,
+      { blockIndex: 0, textIndex: 0 },
+      { blockIndex: 0, textIndex: 33 },
+    );
+    const payload = buildClipboardPayload(all)!;
+    expect(payload.plainText).toBe("*.ts and **x** `c` [l](u) \\* end");
+
+    const pasted = pasteFromClipboardEvent(docAt("\n"), {} as ClipboardEvent, {
+      html: payload.html,
+      text: payload.text,
+      imageFile: null,
+    })!;
+    expect(markdownOf(pasted.state)).toBe(markdownOf(literal));
+  });
+
+  it("keeps the backslashes of plain text pasted from another app", () => {
+    for (const text of [
+      "\\\\server\\share",
+      "a regex \\d+\\.\\d+",
+      "50\\% off",
+    ]) {
+      const block = paste(docAt("\n"), text).state.document.page.blocks[0];
+      expect(
+        (block as { charRuns: { text: string }[] }).charRuns
+          .map((run) => run.text)
+          .join(""),
+        text,
+      ).toBe(text);
+    }
+  });
+
+  it("undoes the escapes a web page's HTML is converted with", () => {
+    const html = "<p>snake_case and 2 * 3 and [x]</p>";
+    const block = paste(docAt("\n"), "x", html).state.document.page.blocks[0];
+    expect(
+      (block as { charRuns: { text: string }[] }).charRuns
+        .map((run) => run.text)
+        .join(""),
+    ).toBe("snake_case and 2 * 3 and [x]");
+  });
+});

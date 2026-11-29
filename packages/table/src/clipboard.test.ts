@@ -18,6 +18,7 @@ import { createActionBus } from "@tasfer/editor/action-bus";
 import {
   buildClipboardPayload,
   getSelectionPlainText,
+  pasteFromClipboardEvent,
 } from "@tasfer/editor/actions/clipboard";
 import { CUT } from "@tasfer/editor/actions/input-actions";
 import { baseSchema } from "@tasfer/editor/schema";
@@ -159,5 +160,47 @@ describe("cutting from a table", () => {
     expect(buildClipboardPayload(state)).toBeNull();
     expect(grid(cut.state)).toEqual(grid(state));
     expect(cut.ops).toEqual([]);
+  });
+});
+
+describe("cells that hold Markdown-looking text", () => {
+  // The source escapes them, so they load as the literal characters.
+  const LITERAL = [
+    "| A | B |",
+    "| --- | --- |",
+    "| \\*.ts and \\*.js | \\*\\*x\\*\\* \\`c\\` \\[l](u) |",
+    "| a\\*b\\*c | # not a heading |",
+  ].join("\n");
+  const EMPTY = ["| A | B |", "| --- | --- |", "|  |  |", "|  |  |"].join("\n");
+
+  function pasteInto(target: EditorState, source: EditorState) {
+    const payload = buildClipboardPayload(source)!;
+    return pasteFromClipboardEvent(target, {} as ClipboardEvent, {
+      html: payload.html,
+      text: payload.text,
+      imageFile: null,
+    })!.state;
+  }
+
+  it("loads the escaped source as literal text", () => {
+    expect(grid(stateOf(LITERAL)).slice(1)).toEqual([
+      ["*.ts and *.js", "**x** `c` [l](u)"],
+      ["a*b*c", "# not a heading"],
+    ]);
+  });
+
+  it("copies a rectangle and pastes the same text back", () => {
+    const source = select(stateOf(LITERAL), [2, 0], [5, 15]);
+    const target = select(stateOf(EMPTY), [2, 0], [2, 0]);
+    expect(grid(pasteInto(target, source)).slice(1)).toEqual([
+      ["*.ts and *.js", "**x** `c` [l](u)"],
+      ["a*b*c", "# not a heading"],
+    ]);
+  });
+
+  it("copies a range inside one cell and pastes the same text back", () => {
+    const source = select(stateOf(LITERAL), [2, 0], [2, 13]);
+    const target = select(stateOf(EMPTY), [2, 0], [2, 0]);
+    expect(grid(pasteInto(target, source))[1][0]).toBe("*.ts and *.js");
   });
 });

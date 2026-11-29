@@ -145,7 +145,7 @@ export function inlineToMarkdown(
   const segments = groupSegments(charRuns, formats);
   let content = "";
   for (const segment of segments) {
-    let text = resolveStructuredSegmentText(segment, schema, attachments);
+    let text = segmentMarkdownText(segment, schema, attachments);
     if (segment.formats) {
       for (const format of segment.formats) {
         const codec = schema.getMarkCodec(format.type);
@@ -155,6 +155,106 @@ export function inlineToMarkdown(
     content += text;
   }
   return content;
+}
+
+/**
+ * A segment's text as Markdown source, before its marks wrap it. Text the user
+ * typed is escaped, so a literal `*` stays a `*` when the Markdown is read
+ * back. A structured segment (a formula's source) and a segment under a
+ * verbatim mark (inline code) are already source, and are left as they are.
+ */
+function segmentMarkdownText(
+  segment: Segment,
+  schema: DataSchema,
+  attachments: StructuredContentMap | undefined,
+): string {
+  const text = resolveStructuredSegmentText(segment, schema, attachments);
+  if (text !== segment.text) return text;
+  for (const mark of segment.formats ?? []) {
+    if (
+      schema.resolveStructuredMark(mark.type, { mark, attachments }) !==
+      undefined
+    ) {
+      return text;
+    }
+    if (schema.getMarkCodec(mark.type)?.verbatim) return text;
+  }
+  return escapeMarkdownText(text, schema);
+}
+
+/** ASCII punctuation: the characters a backslash can escape in Markdown. */
+const MARKDOWN_PUNCTUATION = /[!-/:-@[-`{-~]/;
+
+/**
+ * Escape the characters in `text` that Markdown would read as formatting, so
+ * the text reads back exactly as written. Only what the reader would act on is
+ * escaped: a `[` that could open a link, a `~` that could open a strike, a `<`
+ * that could open a tag, and whatever an installed feature would recognize
+ * (the `$` of a formula). The rest of the text is left readable.
+ */
+export function escapeMarkdownText(text: string, schema: DataSchema): string {
+  if (!MARKDOWN_PUNCTUATION.test(text)) return text;
+
+  // Characters an installed feature would start an inline construct at. Once
+  // one is found, every occurrence is escaped, so no pairing is left to match.
+  const featureChars = new Set<string>();
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (featureChars.has(char) || !MARKDOWN_PUNCTUATION.test(char)) continue;
+    if (
+      schema.matchSyntax("inline", {
+        source: text,
+        offset: i,
+        startOfLine: false,
+      })
+    ) {
+      featureChars.add(char);
+    }
+  }
+
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    // `undefined` at the end of the run: what follows is unknown (a mark's
+    // delimiter, most likely), so treat it as the risky case.
+    const after = text[i + 1];
+    let escape = featureChars.has(char);
+    if (char === "*" || char === "`") {
+      escape = true;
+    } else if (char === "\\") {
+      escape = after === undefined || MARKDOWN_PUNCTUATION.test(after);
+    } else if (char === "~") {
+      escape = after === undefined || after === "~";
+    } else if (char === "<") {
+      escape = after === undefined || /[A-Za-z]/.test(after);
+    } else if (char === "[") {
+      const rest = text.slice(i + 1);
+      escape = !rest.includes("]") || rest.includes("](");
+    }
+    out += escape ? `\\${char}` : char;
+  }
+  return out;
+}
+
+/**
+ * Escape the start of a line that holds plain text, so it is not read as a
+ * heading, list item, quote, rule or a feature's block. `text` is inline
+ * Markdown that is already escaped.
+ */
+export function escapeMarkdownLineStart(
+  text: string,
+  schema: DataSchema,
+): string {
+  if (/^(?:#{1,6} |[-+] |-{3,}$|>)/.test(text)) return `\\${text}`;
+  const numbered = /^(\d+)\. /.exec(text);
+  if (numbered) return `${numbered[1]}\\${text.slice(numbered[1].length)}`;
+  if (
+    text !== "" &&
+    schema.matchSyntax("block", { source: text, offset: 0, startOfLine: true })
+  ) {
+    return `\\${text}`;
+  }
+  return text;
 }
 
 /**
@@ -299,7 +399,7 @@ export function extractTitleMarkdownFromBlocks(
 
     if (!segment.formats) {
       const text = segment.text.slice(0, maxLength - visible);
-      out += text;
+      out += escapeMarkdownText(text, schema);
       visible += text.length;
       continue;
     }
@@ -313,7 +413,7 @@ export function extractTitleMarkdownFromBlocks(
       block.structuredContent,
     );
     if (visible + resolved.length > maxLength * 2) break;
-    let text = resolved;
+    let text = segmentMarkdownText(segment, schema, block.structuredContent);
     for (const format of segment.formats) {
       const codec = schema.getMarkCodec(format.type);
       if (codec) text = codec.toMarkdown(text, format);

@@ -99,6 +99,9 @@ const SURVIVING: Record<string, Case> = {
   "a literal backslash": { text: "one", typed: " a\\b" },
   "html-looking text": { text: "one", typed: " <b>x</b> &amp;" },
   "a tab": { text: "one", typed: "\tb" },
+  "literal markdown syntax": { text: "one", typed: " **x** `c` [l](u)" },
+  "an escaped asterisk": { text: "one", typed: " \\*" },
+  "a literal file glob": { text: "one", typed: " *.ts and *.js" },
 };
 
 describe("cell text that survives export and re-import", () => {
@@ -135,16 +138,6 @@ describe("known export losses (shared with paragraphs)", () => {
       ],
       note: 'bold spreads over " three" on re-import',
     },
-    "literal markdown syntax": {
-      text: "one",
-      typed: " **x** `c` [l](u)",
-      note: "exported unescaped, so it re-imports as formatting",
-    },
-    "an escaped asterisk": {
-      text: "one",
-      typed: " \\*",
-      note: "the asterisk is dropped on re-import",
-    },
     "trailing spaces": {
       text: "one",
       typed: "  ",
@@ -163,8 +156,6 @@ describe("known export losses (shared with paragraphs)", () => {
 
   it("the paragraph losses are the same bugs, not cell-only ones", () => {
     expectParagraphLosesToo(LOSSES["overlapping bold and italic"]);
-    expectParagraphLosesToo(LOSSES["literal markdown syntax"]);
-    expectParagraphLosesToo(LOSSES["an escaped asterisk"]);
   });
 
   it("the stored text is still intact before export", () => {

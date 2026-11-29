@@ -100,7 +100,14 @@ describe("markdown round trip", () => {
     expect(cellText(document, readTable(document).rows[1].cells[0]!)).toBe(
       "# not a heading",
     );
-    expect(roundTrip(source)).toBe(source);
+    // Written back escaped, so the text reads the same everywhere a line can
+    // start, and still reads as the same text here.
+    const written = ["| a |", "| --- |", "| \\# not a heading |"].join("\n");
+    expect(roundTrip(source)).toBe(written);
+    const reread = getTableDocument(loadPage(written, schema()).blocks[0])!;
+    expect(cellText(reread, readTable(reread).rows[1].cells[0]!)).toBe(
+      "# not a heading",
+    );
   });
 
   it("keeps an escaped pipe escaped", () => {
