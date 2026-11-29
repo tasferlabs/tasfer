@@ -7,34 +7,24 @@
  * - Maintains computed state
  * - Provides delta sync operations
  *
- * ## Per-origin ordering invariant
+ * ## Per-origin ordering
  *
  * The version vector here is a max-only counter per peer. Op IDs from a
  * single origin can have GAPS (block_insert reserves 2 IDs, insertText
  * reserves text.length + 1), so the VV cannot distinguish "seen 8" from
  * "seen 2 then 8 — never saw the 3..7 we don't own".
  *
- * Callers MUST deliver ops from a single origin in counter order. If a
- * downstream peer applies p000:8 before p000:2, the VV jumps to 8 and
- * isOpKnown silently drops p000:2 (2 <= 8 = true).
+ * That makes the VV a fast answer to "is this op new?", not a proof that an
+ * op is held. `isOpKnown` is the fast answer and is right for ops this replica
+ * minted itself. Ops arriving from elsewhere go through `isOpInLog`, which
+ * falls back to looking the op up in the log, so an op that arrives after a
+ * later one from the same origin (p000:2 after p000:8) is still merged. It
+ * interleaves with the existing log, which sends `mergeOps` down its replay
+ * path, so the result is the same as if it had arrived in order.
  *
- * The transport stack preserves this invariant:
- *   - WebRTC DataChannels are created with { ordered: true } (SCTP-ordered).
- *   - The chunk reassembler in webrtc.ts emits whole messages in arrival
- *     order; ordered SCTP means arrival order == send order per channel.
- *   - Each PageOps / SyncData message carries ops in per-origin counter
- *     order (real-time push uses the editor's local oplog which is
- *     monotonic per origin; catch-up uses `ORDER BY clock` from SQLite).
- *   - The Replicator serializes incoming message handlers per peer via
- *     `peer.msgQueue` so handleMessage calls from one connection don't
- *     interleave.
- *
- * If you change the transport, a different replication strategy, or batch
- * ops differently — re-evaluate this invariant. Option for the future:
- * gap-tracking VV (Map<peerId, { ceiling: number; seen: Set<number> }>)
- * which makes the protocol robust to any delivery order at the cost of
- * a richer wire format. Not implemented today because the transport
- * already provides ordering.
+ * Transports still deliver in per-origin order in the normal case (ordered
+ * DataChannels, catch-up sorted by clock). A late op is the repair case: a
+ * live message that was lost and is fetched again on the next catch-up.
  */
 
 import { getBaseDataSchema } from "../baseDataSchema";
@@ -93,6 +83,33 @@ export function isOpKnown(vv: VersionVector, op: Operation): boolean {
   const known = vv.get(peerId) ?? -1;
 
   return counter <= known;
+}
+
+/**
+ * Whether the log already holds this operation.
+ *
+ * Exact, unlike {@link isOpKnown}: an op at or below its origin's highest
+ * counter is only held if it is actually in the log. The version vector
+ * settles the common case (a counter above it is new) without a search.
+ */
+export function isOpInLog(log: OpLog, op: Operation): boolean {
+  if (!isOpKnown(log.versionVector, op)) return false;
+
+  // The log is sorted by clock: find the first op whose clock is not below
+  // this one, then check the run of equal clocks for the same id.
+  const ops = log.operations;
+  let lo = 0;
+  let hi = ops.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (compareHLC(ops[mid].clock, op.clock) < 0) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let i = lo; i < ops.length; i++) {
+    if (compareHLC(ops[i].clock, op.clock) !== 0) break;
+    if (ops[i].id === op.id) return true;
+  }
+  return false;
 }
 
 /**
@@ -258,9 +275,7 @@ export function mergeOps(
   ops: Operation[],
   schema: DataSchema = getBaseDataSchema(),
 ): OpLog {
-  if (IS_DEV) assertPerOriginOrder(ops);
-
-  const newOps = ops.filter((op) => !isOpKnown(log.versionVector, op));
+  const newOps = ops.filter((op) => !isOpInLog(log, op));
 
   if (newOps.length === 0) {
     return log;
@@ -398,28 +413,6 @@ function requiresMissingBlockDependencyReplay(
   }
 
   return false;
-}
-
-/**
- * Dev-only invariant check: ops from a single origin in a batch must be in
- * counter-ascending order. If a batch contains p000:8 before p000:2, the
- * max-only VV will jump to 8 and silently drop p000:2 on arrival. The
- * transport (ordered WebRTC DataChannels + serialized handler queues) is
- * responsible for preserving this; this assertion catches regressions.
- */
-function assertPerOriginOrder(ops: Operation[]): void {
-  const lastByPeer = new Map<string, number>();
-  for (const op of ops) {
-    const peerId = extractPeerId(op.id);
-    const counter = extractCounter(op.id);
-    const prev = lastByPeer.get(peerId);
-    if (prev !== undefined && counter < prev) {
-      console.error(
-        `[mergeOps] per-origin order violated: peer=${peerId} counter ${counter} arrived after ${prev}. The VV is max-only; any op from ${peerId} with counter in (prev, max-of-batch] will be silently dropped.`,
-      );
-    }
-    if (prev === undefined || counter > prev) lastByPeer.set(peerId, counter);
-  }
 }
 
 function mergeSortedOps(a: Operation[], b: Operation[]): Operation[] {

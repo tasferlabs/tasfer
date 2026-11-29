@@ -101,6 +101,7 @@ function setup(options: { paused: boolean; ownDevice?: boolean; pausedSelf?: boo
     applyOwnPrefs: vi.fn(async () => {}),
     getSpaceVV: vi.fn(async () => ({})),
     getPageVVs: vi.fn(async () => ({})),
+    getOpTallies: vi.fn(async () => ({ space: {}, pages: {} })),
     buildSyncResponse: vi.fn(async () => ({ spaceOps: [], pageOps: {} })),
     updatePeerLastSeen: vi.fn(async () => {}),
     applyRemoteSpaceOps: vi.fn(async () => {}),
