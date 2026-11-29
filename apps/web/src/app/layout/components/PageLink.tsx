@@ -98,6 +98,30 @@ const swatchClass =
 const menuItemClass =
   "w-full justify-start gap-3 rounded-md px-3 py-2.5 text-start text-sm font-normal hover:bg-accent [&_svg:not([class*='size-'])]:size-[18px]";
 
+/** The key hint at the end of a menu row. A keycap, so it is not translated. */
+function MenuKey({ children }: { children: string }) {
+  return (
+    <kbd
+      aria-hidden
+      className="ms-auto font-sans text-xs uppercase text-muted-foreground"
+    >
+      {children}
+    </kbd>
+  );
+}
+
+/**
+ * The letter a key press stands for, lower-cased. On a layout that types
+ * another script (Arabic, say) the letter comes from the key's position
+ * instead, so the hints shown in the menu still work.
+ */
+function shortcutLetter(e: globalThis.KeyboardEvent): string | null {
+  const key = e.key.toLowerCase();
+  if (/^[a-z]$/.test(key)) return key;
+  const match = /^Key([A-Z])$/.exec(e.code);
+  return match ? match[1].toLowerCase() : null;
+}
+
 // Global flag to track recent drag - module level to avoid React timing issues
 let recentDragEnd = false;
 export function setRecentDragEnd() {
@@ -664,6 +688,7 @@ export function PageLink({
                   isCreating={isCreating}
                   color={data.color}
                   batchCount={batchCount}
+                  shortcuts
                   t={t}
                 />
               </PopoverPrimitive.Content>
@@ -800,6 +825,7 @@ function PageLinkMenuContent({
   isCreating,
   color,
   batchCount,
+  shortcuts = false,
   t,
 }: {
   onClose: () => void;
@@ -815,6 +841,11 @@ function PageLinkMenuContent({
   color: string | null | undefined;
   /** Rows the menu was opened on; 0 or 1 means the plain single-page menu. */
   batchCount: number;
+  /**
+   * Show a letter beside each row and run the row when that letter is pressed
+   * while the menu is open. Off for the touch drawer, which has no keyboard.
+   */
+  shortcuts?: boolean;
   t: TFunction;
 }) {
   // Rename, Add subpage, Import and Export each need one page to aim at — a
@@ -824,9 +855,45 @@ function PageLinkMenuContent({
   const isBatch = batchCount > 1;
   const count = batchCount || 1;
 
+  // One letter per row; a row that is hidden or busy has no action.
+  const actions: Record<string, (() => void) | undefined> = {
+    r: isBatch ? undefined : onRename,
+    m: onMove,
+    n: isBatch || isCreating ? undefined : onAdd,
+    i: isBatch ? undefined : onImport,
+    e: isBatch ? undefined : onExport,
+    a: isDeleting ? undefined : onDelete,
+  };
+  const latest = useRef({ actions, onClose });
+  useEffect(() => {
+    latest.current = { actions, onClose };
+  });
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!shortcuts) return;
+    const doc = rootRef.current?.ownerDocument;
+    if (!doc) return;
+    // The right-click menu leaves focus where it was, so the keys are heard
+    // on the document, ahead of the editor and the page tree.
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.repeat || e.isComposing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const letter = shortcutLetter(e);
+      const run = letter ? latest.current.actions[letter] : undefined;
+      if (!run) return;
+      e.preventDefault();
+      e.stopPropagation();
+      latest.current.onClose();
+      run();
+    };
+    doc.addEventListener("keydown", onKeyDown, true);
+    return () => doc.removeEventListener("keydown", onKeyDown, true);
+  }, [shortcuts]);
+
   return (
     <>
-      <div className="flex flex-col p-2 gap-1">
+      <div ref={rootRef} className="flex flex-col p-2 gap-1">
         {isBatch && (
           <div className="px-3 pb-1 pt-1 text-xs text-muted-foreground">
             {t("page.pagesCount", {
@@ -841,6 +908,7 @@ function PageLinkMenuContent({
             variant="unstyled"
             size="unstyled"
             className={menuItemClass}
+            aria-keyshortcuts={shortcuts ? "R" : undefined}
             onClick={() => {
               onClose();
               onRename();
@@ -848,6 +916,7 @@ function PageLinkMenuContent({
           >
             <Icons.Edit width={18} height={18} />
             {t("common.rename", "Rename")}
+            {shortcuts && <MenuKey>r</MenuKey>}
           </Button>
         )}
         {onMove && (
@@ -855,6 +924,7 @@ function PageLinkMenuContent({
             variant="unstyled"
             size="unstyled"
             className={menuItemClass}
+            aria-keyshortcuts={shortcuts ? "M" : undefined}
             onClick={() => {
               onClose();
               onMove();
@@ -866,6 +936,7 @@ function PageLinkMenuContent({
               defaultValue_one: "Move page",
               defaultValue_other: "Move pages",
             })}
+            {shortcuts && <MenuKey>m</MenuKey>}
           </Button>
         )}
         {!isBatch && (
@@ -874,6 +945,7 @@ function PageLinkMenuContent({
               variant="unstyled"
               size="unstyled"
               className={menuItemClass}
+              aria-keyshortcuts={shortcuts ? "N" : undefined}
               onClick={() => {
                 onClose();
                 onAdd();
@@ -886,11 +958,13 @@ function PageLinkMenuContent({
                 <Icons.Plus width={18} height={18} />
               )}
               {t("page.addSubpage", "Add subpage")}
+              {shortcuts && <MenuKey>n</MenuKey>}
             </Button>
             <Button
               variant="unstyled"
               size="unstyled"
               className={menuItemClass}
+              aria-keyshortcuts={shortcuts ? "I" : undefined}
               onClick={() => {
                 onClose();
                 onImport();
@@ -898,11 +972,13 @@ function PageLinkMenuContent({
             >
               <Download size={18} />
               {t("import.title", "Import")}
+              {shortcuts && <MenuKey>i</MenuKey>}
             </Button>
             <Button
               variant="unstyled"
               size="unstyled"
               className={menuItemClass}
+              aria-keyshortcuts={shortcuts ? "E" : undefined}
               onClick={() => {
                 onClose();
                 onExport();
@@ -910,6 +986,7 @@ function PageLinkMenuContent({
             >
               <Upload size={18} />
               {t("export.title", "Export")}
+              {shortcuts && <MenuKey>e</MenuKey>}
             </Button>
           </>
         )}
@@ -917,6 +994,7 @@ function PageLinkMenuContent({
           variant="unstyled"
           size="unstyled"
           className={menuItemClass}
+          aria-keyshortcuts={shortcuts ? "A" : undefined}
           onClick={() => {
             onClose();
             onDelete();
@@ -935,6 +1013,7 @@ function PageLinkMenuContent({
                 defaultValue_other: "Archive pages",
               })
             : t("common.archive", "Archive")}
+          {shortcuts && <MenuKey>a</MenuKey>}
         </Button>
       </div>
       <div className="px-4 pb-4 pt-1">
@@ -1039,7 +1118,7 @@ function PageLinkMenu({
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <PageLinkMenuContent {...contentProps} />
+        <PageLinkMenuContent {...contentProps} shortcuts />
       </DropdownMenuContent>
     </DropdownMenu>
   );
