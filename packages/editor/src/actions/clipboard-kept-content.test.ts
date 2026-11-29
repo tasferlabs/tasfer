@@ -77,6 +77,36 @@ function deleteInFirstBlock(
   return { ...state, document: { ...state.document, page: newPage } };
 }
 
+describe("code pasted from a web page", () => {
+  it("keeps doubled backslashes between two dollar signs", () => {
+    const html = `<pre><code>$a = "x\\\\y"; $b = 1;</code></pre>`;
+    expect(markdownOf(paste(docAt("\n"), "x", html).state)).toContain(
+      `$a = "x\\\\y"; $b = 1;`,
+    );
+  });
+
+  it("keeps markdown links written inside a code block", () => {
+    const html = `<pre><code>see [docs](#install) and [x](https://a.b/c#d)</code></pre>`;
+    expect(markdownOf(paste(docAt("\n"), "x", html).state)).toContain(
+      "see [docs](#install) and [x](https://a.b/c#d)",
+    );
+  });
+
+  it("keeps inline code as written", () => {
+    const html = `<p>run <code>$("a\\\\.b").hide(); $x</code> now</p>`;
+    expect(markdownOf(paste(docAt("\n"), "x", html).state)).toBe(
+      'run `$("a\\\\.b").hide(); $x` now',
+    );
+  });
+
+  it("still cleans up the prose around the code", () => {
+    const html = `<p><a href="#top">Top</a> then <code>[a](#b)</code></p>`;
+    expect(markdownOf(paste(docAt("\n"), "x", html).state)).toBe(
+      "Top then `[a](#b)`",
+    );
+  });
+});
+
 describe("a formatted run whose edge letter was deleted", () => {
   it("copies with its formatting when the first letter is gone", () => {
     const state = deleteInFirstBlock(docAt("**abcd**ef"), 0, 1);

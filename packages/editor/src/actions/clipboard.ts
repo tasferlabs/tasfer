@@ -1188,6 +1188,27 @@ export function repairMathBackslashes(markdown: string): string {
   );
 }
 
+/** A fenced code block, or an inline code span that stays in one paragraph. */
+const MARKDOWN_CODE_RE =
+  /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$|(`+)(?:(?!\n\n)[\s\S])*?\2(?!`)/gm;
+
+/**
+ * Run `rewrite` over the parts of `markdown` that are not code, leaving fenced
+ * blocks and inline code spans exactly as they are.
+ */
+function outsideCode(
+  markdown: string,
+  rewrite: (prose: string) => string,
+): string {
+  let result = "";
+  let last = 0;
+  for (const match of markdown.matchAll(MARKDOWN_CODE_RE)) {
+    result += rewrite(markdown.slice(last, match.index)) + match[0];
+    last = match.index + match[0].length;
+  }
+  return result + rewrite(markdown.slice(last));
+}
+
 /**
  * Externally pasted images (e.g. the images in a pasted article) show the
  * *whole* image, contained within the content column, rather than an
@@ -1252,9 +1273,11 @@ export function parseHTMLToBlocks(
     return [];
   }
 
-  markdown = flattenBlockLevelLinks(markdown);
-  markdown = stripFragmentLinks(markdown);
-  markdown = repairMathBackslashes(markdown);
+  // Code is verbatim: a doubled backslash or a `[text](#anchor)` inside it is
+  // the code itself, not something the conversion left behind.
+  markdown = outsideCode(markdown, (prose) =>
+    repairMathBackslashes(stripFragmentLinks(flattenBlockLevelLinks(prose))),
+  );
   if (!markdown.trim()) return [];
   return containExternalImages(
     parsePlainTextToBlocks(markdown, binding, schema, untypedBlockIds),
