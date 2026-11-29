@@ -1292,6 +1292,50 @@ function htmlToMarkdownConverter(): TurndownService {
 }
 
 /**
+ * Stands in for a `<br>` while pasted HTML is converted to Markdown, so a line
+ * break the source really had can be told apart from the blank line the
+ * converter puts between every two blocks. A private-use character: it never
+ * appears in real text, and it is removed before the Markdown is parsed.
+ */
+const LINE_BREAK_SENTINEL = "\uE000";
+
+/** A fenced code block's opening line: the fence, then an optional language. */
+const CODE_FENCE_RE = /^\s*(`{3,}|~{3,})/;
+
+/**
+ * Remove the blank lines the HTML-to-Markdown converter puts between blocks.
+ *
+ * The converter separates every two blocks with a blank line, and Tasfer reads
+ * each blank line as an empty paragraph — so three pasted paragraphs arrived
+ * with an empty one between each. Here every line is already its own block, so
+ * the separators carry nothing and are dropped. A blank line the source really
+ * had (an empty paragraph, a doubled `<br>`) is marked with
+ * {@link LINE_BREAK_SENTINEL} and stays, as one empty line. Lines inside a
+ * fenced code block are source and are left alone.
+ */
+function dropBlockSeparatorLines(markdown: string): string {
+  const kept: string[] = [];
+  let fence: string | undefined;
+  for (const line of markdown.split("\n")) {
+    if (fence !== undefined) {
+      kept.push(line);
+      if (line.trim() === fence) fence = undefined;
+      continue;
+    }
+    const opening = CODE_FENCE_RE.exec(line);
+    if (opening) {
+      fence = opening[1];
+      kept.push(line);
+      continue;
+    }
+    // Inside a quote the separator is the quote prefix alone ("> ").
+    if (line.replace(/^(\s*>)+/, "").trim() === "") continue;
+    kept.push(line.replaceAll(LINE_BREAK_SENTINEL, "").trimEnd());
+  }
+  return kept.join("\n");
+}
+
+/**
  * Parse pasted HTML into blocks.
  *
  * Source HTML from the system clipboard (Google Docs, web pages, other
@@ -1329,7 +1373,12 @@ export function parseHTMLToBlocks(
 
   let markdown: string;
   try {
-    markdown = htmlToMarkdownConverter().turndown(html);
+    markdown = htmlToMarkdownConverter()
+      .addRule("lineBreak", {
+        filter: "br",
+        replacement: () => `${LINE_BREAK_SENTINEL}\n`,
+      })
+      .turndown(html);
   } catch (error) {
     console.error("Failed to convert pasted HTML to Markdown:", error);
     return [];
@@ -1340,6 +1389,7 @@ export function parseHTMLToBlocks(
   markdown = outsideCode(markdown, (prose) =>
     repairMathBackslashes(stripFragmentLinks(flattenBlockLevelLinks(prose))),
   );
+  markdown = dropBlockSeparatorLines(markdown);
   if (!markdown.trim()) return [];
   return containExternalImages(
     parsePlainTextToBlocks(markdown, binding, schema, untypedBlockIds, true),

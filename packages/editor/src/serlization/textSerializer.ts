@@ -3,7 +3,7 @@
  *
  * Per-block-type text lives in the block codecs (./codecs, sourced from each
  * node's `outputText`). This file owns only the cross-block concern: joining
- * blocks with blank lines. Mirrors serializer.ts / htmlSerializer.ts so that
+ * blocks with line breaks. Mirrors serializer.ts / htmlSerializer.ts so that
  * the plain-text representation is node-owned too — no per-type switch.
  */
 
@@ -41,5 +41,5 @@ export function serializeToText(
       };
       return schema.getCodec(block.type)?.text.output(block, blockCtx) ?? "";
     })
-    .join("\n\n");
+    .join("\n");
 }
