@@ -403,6 +403,40 @@ describe("raw LaTeX paste", () => {
     }
   });
 
+  it("keeps identifiers, shell commands and sentences plain", () => {
+    for (const text of [
+      "my_var",
+      "is_ok",
+      "git commit -m fix_bug",
+      "set max_len=5 in config",
+      "node_modules/pkg",
+      String.raw`50\% off`,
+      String.raw`the angle \theta is small`,
+    ]) {
+      expect(isUnambiguousLatexPaste(text), text).toBe(false);
+      const block = paste(text)!.state.document.page.blocks[0];
+      expect(resolveStructuredInlineMathRuns(block as never), text).toEqual([]);
+      expect(getVisibleTextFromRuns((block as TextualBlock).charRuns)).toBe(
+        text,
+      );
+    }
+  });
+
+  it("still recognizes short-name math", () => {
+    for (const text of [
+      "x^2",
+      "x_1 + y_2",
+      "E=mc^2",
+      "a_n = a_0 + nd",
+      "v_{max}",
+      String.raw`\sin x \cos y`,
+      String.raw`\text{if } x>0`,
+      String.raw`a \cdot b`,
+    ]) {
+      expect(isUnambiguousLatexPaste(text), text).toBe(true);
+    }
+  });
+
   it("keeps unknown commands and malformed groups plain", () => {
     for (const text of [
       String.raw`\notARealCommand{x}`,
