@@ -8,6 +8,25 @@ interface TokenizerState {
   /** Absent for schema-optional callers — no extension syntax is consulted. */
   schema: DataSchema | undefined;
   legacyMath: boolean;
+  /** Whether a backslash in front of punctuation escapes it. */
+  escapes: boolean;
+}
+
+/**
+ * Options for {@link tokenizePage}.
+ *
+ * @group Serialization
+ * @since 0.3.2
+ */
+export interface TokenizeOptions {
+  /**
+   * Set to `false` to keep every backslash as typed. By default a backslash in
+   * front of ASCII punctuation escapes it, as in Markdown: `\*` is read as
+   * `*`. Text that was never written as Markdown, such as plain text pasted
+   * from another app, should keep its backslashes (`\\server\share`,
+   * `\d+\.`).
+   */
+  readonly escapes?: boolean;
 }
 export const HEADING_1 = "heading1";
 export const HEADING_2 = "heading2";
@@ -106,15 +125,23 @@ export type Token = NewLineToken | VisibleToken;
  * and features is recognized; without one, only the built-in syntax and the
  * older `$…$` / `$$…$$` math syntax are.
  *
+ * A backslash in front of ASCII punctuation escapes it (`\*` is read as `*`),
+ * unless `options.escapes` is `false`.
+ *
  * @group Serialization
  */
-export default function tokenizePage(content: string, schema?: DataSchema) {
-  const state = {
+export default function tokenizePage(
+  content: string,
+  schema?: DataSchema,
+  options?: TokenizeOptions,
+) {
+  const state: TokenizerState = {
     index: 0,
     startOfLine: true,
     content,
     schema,
     legacyMath: schema === undefined,
+    escapes: options?.escapes !== false,
   };
   const tokens: Token[] = [];
   while (!isEnd(state)) {
@@ -601,9 +628,15 @@ function tokenizeLine(state: TokenizerState, tokens: Token[]) {
   while (!isEnd(state) && current(state) !== "\n" && current(state) !== "\r") {
     const char = current(state);
 
+    // A backslash in front of ASCII punctuation makes that character literal:
+    // `\*` is an asterisk, not the start of italic.
+    if (char === "\\" && isEscapedPunctuation(state)) {
+      tokens.push({ type: TEXT, content: peek(state) as string });
+      next(state, 2);
+    }
     // Check for HTML tags <tag ... /> — captured generically; the parser
     // dispatches known tag names to block codecs and treats the rest as text.
-    if (char === "<" && isHtmlTagAt(state)) {
+    else if (char === "<" && isHtmlTagAt(state)) {
       const start = state.index;
 
       // Find the end of the tag (either /> or >)
@@ -734,9 +767,14 @@ function tokenizeLine(state: TokenizerState, tokens: Token[]) {
 
       if (target) {
         tokens.push({ type: LINK_START, content: "[" });
-        const linkText = stripInlineImages(
+        // Link text is taken whole rather than tokenized, so its escapes are
+        // undone here.
+        const rawLinkText = stripInlineImages(
           content.slice(start + 1, textEndIndex),
         );
+        const linkText = state.escapes
+          ? rawLinkText.replace(ESCAPED_PUNCTUATION, "$1")
+          : rawLinkText;
         if (linkText.length > 0) {
           tokens.push({ type: TEXT, content: linkText });
         }
@@ -893,6 +931,16 @@ function isHtmlTagAt(state: TokenizerState): boolean {
   return c === " " || c === "/" || c === ">";
 }
 
+/** A backslash escape: `\` followed by one ASCII punctuation character. */
+const ESCAPED_PUNCTUATION = /\\([!-/:-@[-`{-~])/g;
+
+/** Whether the backslash at the current index escapes the character after it. */
+function isEscapedPunctuation(state: TokenizerState): boolean {
+  if (!state.escapes) return false;
+  const after = peek(state);
+  return after != null && /[!-/:-@[-`{-~]/.test(after);
+}
+
 function tokenizeRegularText(state: TokenizerState, tokens: Token[]) {
   const start = state.index;
 
@@ -906,7 +954,8 @@ function tokenizeRegularText(state: TokenizerState, tokens: Token[]) {
       char === "[" ||
       char === "!" ||
       char === "<" ||
-      char === "$"
+      char === "$" ||
+      (char === "\\" && isEscapedPunctuation(state))
     ) {
       break;
     }

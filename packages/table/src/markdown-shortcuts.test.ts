@@ -183,11 +183,11 @@ describe("taking a cell's auto-format back", () => {
 
     expect(grid(reverted.state)[1][0]).toBe("one**bold**");
     // The text is literal again, and carries no mark — the wrap is gone, not
-    // just hidden. (`escapeCell` does not escape `*`, so what prints here is
-    // the same syntax; that round-trip gap is the serializer's, not the
-    // revert's.)
+    // just hidden. So it is written escaped, and reads back as the same text.
     expect(markdown(reverted.state, shortcuts)).toBe(
-      ["| A | B |", "| --- | --- |", "| one**bold** | two |"].join("\n"),
+      ["| A | B |", "| --- | --- |", "| one\\*\\*bold\\*\\* | two |"].join(
+        "\n",
+      ),
     );
   });
 

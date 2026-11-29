@@ -10,7 +10,7 @@ import { getBaseDataSchema } from "../baseDataSchema";
 import { getVisibleTextFromRuns } from "../sync/char-runs";
 import type { DataSchema } from "../sync/schema";
 import type { OutputCtx } from "./codecs";
-import { inlineToMarkdown } from "./codecs/inline";
+import { escapeMarkdownLineStart, inlineToMarkdown } from "./codecs/inline";
 import type { Block } from "./loadPage";
 
 /**
@@ -90,6 +90,7 @@ export function serializeToMarkdown(
   const ctx: OutputCtx = {
     format: "markdown",
     inline: (charRuns, formats) => inlineToMarkdown(charRuns, formats, schema),
+    lineStart: (text) => escapeMarkdownLineStart(text, schema),
     mapAssetUrl: options?.mapAssetUrl ?? ((url) => url),
   };
 

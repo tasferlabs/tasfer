@@ -66,6 +66,12 @@ export interface OutputCtx {
   /** Render rich text content (char runs + format spans) in the active format. */
   inline(charRuns: CharRun[], formats: readonly MarkRange[]): string;
   /**
+   * Escape inline text that begins a line with no marker of its own, so text
+   * such as `# not a heading` or `1. not a list` is read back as text. Set for
+   * Markdown only; call it as `ctx.lineStart?.(text) ?? text`.
+   */
+  lineStart?(text: string): string;
+  /**
    * Map an asset reference (content-hash url etc.) to the url to emit.
    * Identity by default; export flows supply bundle paths or data URIs.
    */

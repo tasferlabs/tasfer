@@ -2070,7 +2070,11 @@ export class TextNode<
       output: (block, ctx) => {
         const b = block as TextualBlock;
         const prefix = MARKDOWN_PREFIX[b.type] ?? "";
-        return prefix + ctx.inline(b.charRuns, b.formats);
+        const inline = ctx.inline(b.charRuns, b.formats);
+        // A paragraph has no marker, so its text is what starts the line.
+        return prefix === ""
+          ? (ctx.lineStart?.(inline) ?? inline)
+          : prefix + inline;
       },
       input: (ctx) => {
         const level = headingLevel(ctx);

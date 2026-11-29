@@ -12,6 +12,7 @@ import {
 const CODE_CODEC: MarkCodec = {
   type: "code",
   toMarkdown: (t) => `\`${t}\``,
+  verbatim: true,
   tokens: { start: CODE_START, end: CODE_END },
   html: { priority: 0, render: (inner) => `<code>${inner}</code>` },
 };

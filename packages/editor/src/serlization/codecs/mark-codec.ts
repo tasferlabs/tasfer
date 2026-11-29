@@ -74,6 +74,12 @@ export interface MarkCodec {
   /** Wrap inline `text` in this mark's markdown delimiters. */
   toMarkdown(text: string, mark: Mark): string;
   /**
+   * Set to `true` when the mark's text is source that must be written exactly
+   * as it is, like inline code. Other text has its Markdown characters escaped
+   * before `toMarkdown` wraps it, so a typed `*` is not read back as italic.
+   */
+  readonly verbatim?: boolean;
+  /**
    * How a marked run reads as plain text, for example on a plain-text copy.
    * Leave it out to write the bare text. Inline math sets it to keep its `$…$`
    * delimiters, so the equation survives a plain-text paste.

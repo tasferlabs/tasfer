@@ -11,7 +11,7 @@ import type { DataSchema } from "../sync/schema";
 import type { HLC } from "../sync/sync";
 import { normalizeBlocks } from "./normalize";
 import parsePage from "./parser";
-import tokenizePage from "./tokenizer";
+import tokenizePage, { type TokenizeOptions } from "./tokenizer";
 
 /**
  * An inline mark on a run of characters. `type` is the mark's name. The
@@ -213,12 +213,13 @@ export function loadPage(
   content: string,
   schema?: DataSchema,
   untypedBlockIds?: Set<string>,
+  options?: TokenizeOptions,
 ): Page {
   // Schema-optional callers get the core block/mark set. Optional features
   // (math) are opted into by passing an explicit schema.
   schema ??= getBaseDataSchema();
   const { content: body, metadata } = parseFrontmatter(content);
-  const tokens = tokenizePage(body, schema);
+  const tokens = tokenizePage(body, schema, options);
   const page = parsePage(tokens, schema, untypedBlockIds);
   if (metadata) page.metadata = metadata;
   // Coerce the parsed blocks to the schema's authoring allow-list — the import
