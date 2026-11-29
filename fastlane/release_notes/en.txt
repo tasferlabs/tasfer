@@ -1,2 +1,2 @@
-- The Information tab in Settings is now called About.
+- Copy and paste keep your text as you wrote it.
 - Bug fixes and improvements.

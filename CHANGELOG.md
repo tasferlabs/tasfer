@@ -1,3 +1,10 @@
+# 2026-11-29
+
+- The page menu in the sidebar has single-key shortcuts: press the letter beside a row to run it
+- Copy and paste keep your text as you wrote it, with no extra empty lines, surprise formulas or lost formatting
+- An edit that did not reach another device is fetched the next time they connect
+- Bug fixes and other UI changes
+
 # 2026-11-23
 
 - The iPhone and Android apps can get new versions without waiting for an App Store or Google Play release; a card in the sidebar and a row in Settings → About show when one is ready, and nothing downloads until you tap Update now or turn on Update automatically
