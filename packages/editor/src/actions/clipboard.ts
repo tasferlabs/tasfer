@@ -60,6 +60,7 @@ import {
   charsToRuns,
   getVisibleTextFromRuns,
   hasBlockAuthorityContent,
+  iterateAllChars,
   iterateVisibleChars,
 } from "../sync/char-runs";
 import {
@@ -528,47 +529,47 @@ function extractFormatsForChars(
 ): MarkSpan[] {
   if (extractedChars.length === 0) return [];
 
-  const charIdSet = new Set(extractedChars.map((c) => c.id));
-  const result: MarkSpan[] = [];
-
-  // Build a map of char ID to index for original charRuns
-  const originalCharMap = new Map<string, number>();
-  let index = 0;
-  for (const { id } of iterateVisibleChars(originalCharRuns)) {
-    originalCharMap.set(id, index);
-    index++;
+  // A span runs between two character identities, and those stay put when the
+  // character is deleted. So the span is placed among ALL characters, deleted
+  // ones included — a bold run whose first letter was deleted is still bold.
+  const ordinals = new Map<string, number>();
+  let ordinal = 0;
+  for (const { id } of iterateAllChars(originalCharRuns)) {
+    ordinals.set(id, ordinal++);
   }
+  // Document order, so these ascend.
+  const extracted = extractedChars.map((c) => ordinals.get(c.id) ?? -1);
 
+  const result: MarkSpan[] = [];
   for (const span of formats) {
-    // Check if this span overlaps with extracted chars
-    const startIdx = originalCharMap.get(span.startCharId);
-    const endIdx = originalCharMap.get(span.endCharId);
+    const startOrdinal = ordinals.get(span.startCharId);
+    const endOrdinal = ordinals.get(span.endCharId);
+    if (startOrdinal === undefined || endOrdinal === undefined) continue;
 
-    if (startIdx === undefined || endIdx === undefined) continue;
-
-    // Find intersection with extracted chars
-    let newStartCharId: string | null = null;
-    let newEndCharId: string | null = null;
-
-    let currentIdx = 0;
-    for (const { id } of iterateVisibleChars(originalCharRuns)) {
-      if (currentIdx >= startIdx && currentIdx <= endIdx) {
-        if (charIdSet.has(id)) {
-          if (!newStartCharId) newStartCharId = id;
-          newEndCharId = id;
-        }
-      }
-      currentIdx++;
-      if (currentIdx > endIdx) break;
+    // First extracted char at or after the span's start.
+    let low = 0;
+    let high = extracted.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (extracted[mid] < startOrdinal) low = mid + 1;
+      else high = mid;
     }
-
-    if (newStartCharId && newEndCharId) {
-      result.push({
-        ...span,
-        startCharId: newStartCharId,
-        endCharId: newEndCharId,
-      });
+    const first = low;
+    // Last extracted char at or before the span's end.
+    high = extracted.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (extracted[mid] <= endOrdinal) low = mid + 1;
+      else high = mid;
     }
+    const last = low - 1;
+    if (first > last) continue;
+
+    result.push({
+      ...span,
+      startCharId: extractedChars[first].id,
+      endCharId: extractedChars[last].id,
+    });
   }
 
   return result;
@@ -1735,11 +1736,6 @@ function insertBlocksAtCursor(
       textIndex,
       currentTextLength,
     );
-    const beforeFormats = extractFormatsForChars(
-      currentBlock.formats,
-      beforeChars,
-      currentBlock.charRuns,
-    );
     const afterFormats = extractFormatsForChars(
       currentBlock.formats,
       afterChars,
@@ -1976,8 +1972,12 @@ function insertBlocksAtCursor(
           ? firstBlockInPage.charRuns
           : [];
 
-      // Apply formats from first pasted block to inserted chars
-      let firstBlockFormats = beforeFormats;
+      // Apply formats from first pasted block to inserted chars. The host
+      // keeps every character it had (the tail is only tombstoned), so it keeps
+      // its own spans as they are — exactly what a peer rebuilds from the ops.
+      // A span the caret sits inside therefore covers the pasted text too, the
+      // same as typing there.
+      let firstBlockFormats = currentBlock.formats;
       // Convert firstPastedBlock.charRuns to Char[] for finding indices
       const firstPasteChars: Char[] = [];
       for (const { id, char } of iterateVisibleChars(
@@ -2029,9 +2029,7 @@ function insertBlocksAtCursor(
       const firstBlock: Block = {
         ...currentBlock,
         charRuns: firstBlockCharRuns,
-        // Keep spans over the tombstoned tail: undo revives those original
-        // character identities, and their formatting must revive with them.
-        formats: [...firstBlockFormats, ...afterFormats],
+        formats: firstBlockFormats,
         // The host keeps its own attachments (the tail's equations still live
         // here until the trailing block clones them) and gains the pasted ones.
         ...(Object.keys(adoptedFirst.structuredContent).length > 0 ||
@@ -2052,10 +2050,15 @@ function insertBlocksAtCursor(
       // standalone block is inserted right after it. One path for every such
       // type (no per-type branch): the block is cloned with fresh ids and its
       // ops come from the descriptor-driven helper.
+      // Same block a peer rebuilds from the ops: every character it had, the
+      // tail tombstoned, and its spans untouched.
+      const hostAfterDelete = findBlock(pasteWorkPage, currentBlock.id);
       const firstBlock: Block = {
         ...currentBlock,
-        charRuns: charsToRuns(beforeChars),
-        formats: [...beforeFormats, ...afterFormats],
+        charRuns:
+          hostAfterDelete && isTextualBlock(hostAfterDelete)
+            ? hostAfterDelete.charRuns
+            : charsToRuns(beforeChars),
       };
       invalidateBlockCache(firstBlock);
       resultBlocks.push(firstBlock);
