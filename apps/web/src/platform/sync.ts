@@ -31,7 +31,8 @@
  *   1. Connect to each admitted peer via deterministic topic
  *      (SHA-256 of sorted public keys — only the two peers can compute it)
  *   2. Exchange hellos (public key + space list)
- *   3. For each shared space, bidirectional pull (send VV, receive missing ops)
+ *   3. For each shared space, bidirectional pull (send VV + op tallies,
+ *      receive missing ops — including any lost in the middle, see ./op-tally)
  *   4. Real-time push: new ops sent immediately after catch-up
  *   5. Rooms provide awareness routing (cursor/selection for open pages)
  *
@@ -41,7 +42,7 @@
  *     { type: "hello",      publicKey, spaces[] }
  *
  *   Replication (pull-based catch-up):
- *     { type: "sync-pull",  spaceId, spaceVV, pageVVs }
+ *     { type: "sync-pull",  spaceId, spaceVV, pageVVs, tallies? }
  *     { type: "sync-data",  spaceId, spaceOps[], pageOps }
  *
  *   Real-time push (after catch-up):
@@ -88,6 +89,7 @@ import type {
   CryptoDriver,
 } from "./driver";
 import { logNet } from "./devlog";
+import { readPullTallies, type PullTallies } from "./op-tally";
 import type {
   ConnectionState,
   SyncEvents,
@@ -191,11 +193,21 @@ export interface ReplicatorHost {
   getSpaceVV(spaceId: string): Promise<Record<string, number>>;
   /** Get version vectors for all pages in a space */
   getPageVVs(spaceId: string): Promise<Record<string, Record<string, number>>>;
-  /** Build a sync response: return ops the requesting peer is missing */
+  /**
+   * How many ops we hold per author, with a checksum, for a space and each of
+   * its pages. Goes out with every pull so the peer can notice an op we lost
+   * in the middle, which the version vectors alone cannot show.
+   */
+  getOpTallies(spaceId: string): Promise<PullTallies>;
+  /**
+   * Build a sync response: return ops the requesting peer is missing. With
+   * `tallies`, an author whose tally disagrees with ours is sent in full.
+   */
   buildSyncResponse(
     spaceId: string,
     spaceVV: Record<string, number>,
     pageVVs: Record<string, Record<string, number>>,
+    tallies?: PullTallies,
   ): Promise<{
     spaceOps: SpaceOperation[];
     pageOps: Record<string, Operation[]>;
@@ -252,6 +264,12 @@ interface SyncPullMsg {
   spaceId: string;
   spaceVV: Record<string, number>;
   pageVVs: Record<string, Record<string, number>>;
+  /**
+   * Op count and checksum per author, for the same scopes as the vectors.
+   * Optional on the wire: a peer on an older build sends none and is answered
+   * from the vectors alone.
+   */
+  tallies?: PullTallies;
 }
 
 /**
@@ -1303,8 +1321,15 @@ export class Replicator {
     spaceId: string,
     spaceVV: Record<string, number>,
     pageVVs: Record<string, Record<string, number>>,
+    tallies?: PullTallies,
   ): number {
-    this.sendDirect(conn, { type: "sync-pull", spaceId, spaceVV, pageVVs });
+    this.sendDirect(conn, {
+      type: "sync-pull",
+      spaceId,
+      spaceVV,
+      pageVVs,
+      tallies,
+    });
 
     const byPeer = this.pendingPulls.get(spaceId) ?? new Map();
     const previous = byPeer.get(conn.publicKey);
@@ -1982,8 +2007,9 @@ export class Replicator {
     for (const spaceId of shared) {
       const spaceVV = await this.host.getSpaceVV(spaceId);
       const pageVVs = await this.host.getPageVVs(spaceId);
+      const tallies = await this.host.getOpTallies(spaceId);
 
-      this.sendSyncPull(conn, spaceId, spaceVV, pageVVs);
+      this.sendSyncPull(conn, spaceId, spaceVV, pageVVs, tallies);
     }
 
     // Announce all open rooms in shared spaces to this peer
@@ -2051,6 +2077,7 @@ export class Replicator {
       msg.spaceId,
       msg.spaceVV,
       msg.pageVVs,
+      readPullTallies(msg.tallies),
     );
 
     this.sendDirect(conn, {
@@ -2147,7 +2174,8 @@ export class Replicator {
       );
       const spaceVV = await this.host.getSpaceVV(msg.spaceId);
       const pageVVs = await this.host.getPageVVs(msg.spaceId);
-      this.sendSyncPull(conn, msg.spaceId, spaceVV, pageVVs);
+      const tallies = await this.host.getOpTallies(msg.spaceId);
+      this.sendSyncPull(conn, msg.spaceId, spaceVV, pageVVs, tallies);
     }
   }
 

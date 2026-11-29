@@ -56,6 +56,7 @@ import type {
   OwnSpaceState,
   ReplicatorHost,
 } from "./sync";
+import { gapAuthors, TALLY_SQL, type OpTally, type PullTallies } from "./op-tally";
 import { nanoid } from "nanoid";
 // Deep import the DOM-free block-order module rather than the `/internal`
 // barrel — the barrel re-exports rendering/font code that touches `document`,
@@ -1011,8 +1012,9 @@ export class Engine implements Platform {
       },
       getSpaceVV: (spaceId: string) => this.getSpaceVV(spaceId),
       getPageVVs: (spaceId: string) => this.getPageVVs(spaceId),
-      buildSyncResponse: (spaceId, spaceVV, pageVVs) =>
-        this.buildSpaceSyncResponse(spaceId, spaceVV, pageVVs),
+      getOpTallies: (spaceId: string) => this.getOpTallies(spaceId),
+      buildSyncResponse: (spaceId, spaceVV, pageVVs, tallies) =>
+        this.buildSpaceSyncResponse(spaceId, spaceVV, pageVVs, tallies),
       applyRemoteSpaceOps: (spaceId, ops) =>
         this.handleRemoteSpaceOps(spaceId, ops),
       applyRemotePageOps: (pageId, ops) =>
@@ -4581,13 +4583,17 @@ export class Engine implements Platform {
     return op;
   }
 
-  /** Batch-insert ops using multi-row INSERT to minimise IPC round-trips on iOS. */
+  /**
+   * Batch-insert ops using multi-row INSERT to minimise IPC round-trips on iOS.
+   * Returns how many were new; ops already stored are skipped.
+   */
   private async insertOpsBatch(
     pageId: string,
     ops: import("@tasfer/editor/state-types").Operation[],
     now: number,
-  ): Promise<void> {
-    if (ops.length === 0) return;
+  ): Promise<number> {
+    if (ops.length === 0) return 0;
+    let inserted = 0;
     // An un-upgraded peer still sends the page-agnostic `__init__:0` identity;
     // re-key it before it reaches the UNIQUE(scope_id, peer_id, clock) index,
     // where it would collide with whichever page's heading block got there
@@ -4610,11 +4616,13 @@ export class Engine implements Platform {
           now,
         );
       }
-      await this.driver.db.mutate(
+      const result = await this.driver.db.mutate(
         `INSERT OR IGNORE INTO ops (scope_id, peer_id, clock, type, data, timestamp) VALUES ${placeholders}`,
         params,
       );
+      inserted += result.changes;
     }
+    return inserted;
   }
 
   ops = {
@@ -4842,7 +4850,37 @@ export class Engine implements Platform {
     pageId: string,
     ops: import("@tasfer/editor/state-types").Operation[],
   ): Promise<void> {
-    await this.insertOpsBatch(pageId, ops, Date.now());
+    // An op at or below the newest clock we already hold from its author fills
+    // a hole in the log: a live op that was lost and has now been fetched
+    // again. The page snapshot is judged fresh by newest clock per author, and
+    // a filled hole leaves that unchanged, so the snapshot would keep serving
+    // the page without this op. Drop it; the next open rebuilds from the log.
+    const normalized = ops.map(normalizeInitOp);
+    const newest = new Map<string, number>();
+    for (const author of new Set(normalized.map((op) => op.clock.peerId))) {
+      const rows = await this.driver.db.query<{ max_clock: number | null }>(
+        "SELECT MAX(clock) as max_clock FROM ops WHERE scope_id = ? AND peer_id = ?",
+        [pageId, author],
+      );
+      newest.set(author, rows[0]?.max_clock ?? -1);
+    }
+    const isLate = (op: (typeof normalized)[number]) =>
+      op.clock.counter <= (newest.get(op.clock.peerId) ?? -1);
+
+    const now = Date.now();
+    const lateInserted = await this.insertOpsBatch(
+      pageId,
+      normalized.filter(isLate),
+      now,
+    );
+    await this.insertOpsBatch(
+      pageId,
+      normalized.filter((op) => !isLate(op)),
+      now,
+    );
+    if (lateInserted > 0) {
+      await this.driver.fs.delete(this.snapshotPath(pageId)).catch(() => {});
+    }
     // The doc ops just changed and they — not any replicated metadata — are
     // the source of truth for the page's title columns. Re-derive them.
     this.scheduleTitleRefresh(pageId);
@@ -5005,30 +5043,49 @@ export class Engine implements Platform {
     }
   }
 
-  /** Build a sync response for a requesting peer */
+  /**
+   * Build a sync response for a requesting peer: every op it has not seen.
+   *
+   * "Not seen" is judged two ways. An op newer than the newest the peer holds
+   * from that author is always sent. And when the peer sent `tallies`, an
+   * author whose tally disagrees with ours is sent again in full, which is how
+   * an op lost in the middle gets back to it (see ./op-tally).
+   */
   async buildSpaceSyncResponse(
     spaceId: string,
     remoteSpaceVV: Record<string, number>,
     remotePageVVs: Record<string, Record<string, number>>,
+    remoteTallies?: PullTallies,
   ): Promise<{
     spaceOps: SpaceOperation[];
     pageOps: Record<string, import("@tasfer/editor/state-types").Operation[]>;
   }> {
     // Get missing space ops
     const allSpaceOps = await this.getSpaceOps(spaceId);
+    const resendSpace = gapAuthors(
+      allSpaceOps.map((op) => ({
+        peer: op.clock.peerId,
+        clock: op.clock.counter,
+      })),
+      remoteSpaceVV,
+      remoteTallies?.space,
+    );
     const missingSpaceOps = allSpaceOps.filter((op) => {
       const known = remoteSpaceVV[op.clock.peerId] ?? -1;
-      return op.clock.counter > known;
+      return op.clock.counter > known || resendSpace.has(op.clock.peerId);
     });
 
-    // Get all local page VVs in one query, then only fetch ops for pages
-    // where we have something the remote hasn't seen.
-    const localVVRows = await this.driver.db.query<{
+    // Get every local page frontier in one query, then only fetch ops for
+    // pages where we have something the remote hasn't seen.
+    const localRows = await this.driver.db.query<{
       page_id: string;
       peer_id: string;
       max_clock: number;
+      n: number;
+      s: number;
     }>(
-      `SELECT o.scope_id as page_id, o.peer_id, MAX(o.clock) as max_clock
+      `SELECT o.scope_id as page_id, o.peer_id, MAX(o.clock) as max_clock,
+              ${TALLY_SQL.replaceAll("clock", "o.clock")}
        FROM ops o
        INNER JOIN pages p ON p.id = o.scope_id
        WHERE p.space_id = ?
@@ -5036,24 +5093,41 @@ export class Engine implements Platform {
       [spaceId],
     );
 
-    const localPageVVs: Record<string, Record<string, number>> = {};
-    for (const row of localVVRows) {
-      if (!localPageVVs[row.page_id]) localPageVVs[row.page_id] = {};
-      localPageVVs[row.page_id][row.peer_id] = row.max_clock;
+    const localPages: Record<
+      string,
+      Record<string, { max: number; count: number; sum: number }>
+    > = {};
+    for (const row of localRows) {
+      (localPages[row.page_id] ??= {})[row.peer_id] = {
+        max: Number(row.max_clock),
+        count: Number(row.n),
+        sum: Number(row.s),
+      };
     }
 
     const pageOps: Record<
       string,
       import("@tasfer/editor/state-types").Operation[]
     > = {};
-    for (const [pageId, localVV] of Object.entries(localPageVVs)) {
+    for (const [pageId, local] of Object.entries(localPages)) {
       const remoteVV = remotePageVVs[pageId] ?? {};
+      const remoteTally = remoteTallies?.pages[pageId];
 
-      // Skip this page if the remote already has everything we have
-      const hasMissing = Object.entries(localVV).some(
-        ([peerId, maxClock]) => maxClock > (remoteVV[peerId] ?? -1),
-      );
-      if (!hasMissing) continue;
+      // Skip this page if the remote already has everything we have: nothing
+      // newer than its frontier, and no author whose tally points at a hole.
+      // An author we hold newer ops from is not judged here — the page is
+      // loaded for it anyway, and gapAuthors compares like with like below.
+      const worthLoading = Object.entries(local).some(([peerId, ours]) => {
+        const known = remoteVV[peerId] ?? -1;
+        if (ours.max > known) return true;
+        const theirs = remoteTally?.[peerId];
+        if (!theirs) return false;
+        if (ours.max === known) {
+          return ours.count !== theirs[0] || ours.sum !== theirs[1];
+        }
+        return ours.count > theirs[0];
+      });
+      if (!worthLoading) continue;
 
       const rows = await this.driver.db.query<{
         data: Uint8Array;
@@ -5064,10 +5138,15 @@ export class Engine implements Platform {
         [pageId],
       );
 
+      const resend = gapAuthors(
+        rows.map((row) => ({ peer: row.peer_id, clock: row.clock })),
+        remoteVV,
+        remoteTally,
+      );
       const missing: import("@tasfer/editor/state-types").Operation[] = [];
       for (const row of rows) {
         const known = remoteVV[row.peer_id] ?? -1;
-        if (row.clock > known) {
+        if (row.clock > known || resend.has(row.peer_id)) {
           try {
             missing.push(
               JSON.parse(new TextDecoder().decode(row.data as Uint8Array)),
@@ -5125,6 +5204,49 @@ export class Engine implements Platform {
       }
     }
     return { ops: missing, versionVector: localVV };
+  }
+
+  /**
+   * How many ops we hold from each author, with a checksum, for a space's own
+   * ops and for each of its pages. Sent with a pull so the peer answering it
+   * can spot an op we lost in the middle (see ./op-tally).
+   */
+  async getOpTallies(spaceId: string): Promise<PullTallies> {
+    const spaceRows = await this.driver.db.query<{
+      peer_id: string;
+      n: number;
+      s: number;
+    }>(
+      `SELECT peer_id, ${TALLY_SQL} FROM ops WHERE scope_id = ? GROUP BY peer_id`,
+      [`space:${spaceId}`],
+    );
+    const space: Record<string, OpTally> = {};
+    for (const row of spaceRows) {
+      space[row.peer_id] = [Number(row.n), Number(row.s)];
+    }
+
+    const pageRows = await this.driver.db.query<{
+      page_id: string;
+      peer_id: string;
+      n: number;
+      s: number;
+    }>(
+      `SELECT o.scope_id as page_id, o.peer_id,
+              ${TALLY_SQL.replaceAll("clock", "o.clock")}
+       FROM ops o
+       INNER JOIN pages p ON p.id = o.scope_id
+       WHERE p.space_id = ?
+       GROUP BY o.scope_id, o.peer_id`,
+      [spaceId],
+    );
+    const pages: Record<string, Record<string, OpTally>> = {};
+    for (const row of pageRows) {
+      (pages[row.page_id] ??= {})[row.peer_id] = [
+        Number(row.n),
+        Number(row.s),
+      ];
+    }
+    return { space, pages };
   }
 
   /** Get the space version vector (for sync requests) */

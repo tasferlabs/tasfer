@@ -104,6 +104,7 @@ async function setup() {
     applyOwnSpaceStates: vi.fn(async () => {}),
     getSpaceVV: vi.fn(async () => ({})),
     getPageVVs: vi.fn(async () => ({})),
+    getOpTallies: vi.fn(async () => ({ space: {}, pages: {} })),
     updatePeerLastSeen: vi.fn(async () => {}),
     applyRemoteSpaceOps: vi.fn(async () => {}),
     applyRemotePageOps: vi.fn(async () => {}),

@@ -79,6 +79,38 @@ describe("createDoc", () => {
     expect(doc1.getOperations()).toHaveLength(6);
   });
 
+  it("applies an edit that arrives after newer ones from the same author", () => {
+    // A live edit lost on the way and fetched again later: the doc has already
+    // seen higher counters from this author, but it does not hold this edit.
+    const [first, lost, later] = makePeerBatches("p-aaa", [
+      "alpha",
+      "beta",
+      "gamma",
+    ]);
+
+    const inOrder = createDoc({ pageId: "page-1", ops: [] });
+    for (const batch of [first, lost, later]) inOrder.applyUpdate(batch);
+
+    const repaired = createDoc({ pageId: "page-1", ops: [] });
+    repaired.applyUpdate(first);
+    repaired.applyUpdate(later);
+    expect(repaired.getMarkdown()).not.toContain("beta");
+    const events: DocUpdate[] = [];
+    repaired.on("update", (u) => events.push(u));
+
+    // The repair resends the author's edits in full; only the lost ones are new.
+    repaired.applyUpdate([...first, ...lost, ...later]);
+
+    expect(events).toHaveLength(1);
+    expect(events[0].ops.map((op) => op.id)).toEqual(lost.map((op) => op.id));
+    expect(repaired.getMarkdown()).toBe(inOrder.getMarkdown());
+    expect(repaired.getOperations()).toEqual(inOrder.getOperations());
+
+    // And it is still only applied once.
+    repaired.applyUpdate(lost);
+    expect(events).toHaveLength(1);
+  });
+
   it("emits update events with fresh ops and the given origin", () => {
     const batches = makePeerBatches("p-ccc", ["hello", "again"]);
     const doc = createDoc({ pageId: "page-1", ops: [] });

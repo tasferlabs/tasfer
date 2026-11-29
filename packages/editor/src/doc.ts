@@ -12,7 +12,7 @@
  *
  *   const doc = createDoc(savedBytes);
  *   doc.on("update", (u) => send(u.ops));        // outbound
- *   onReceive((ops) => doc.applyUpdate(ops));     // inbound — dedup'd by VV
+ *   onReceive((ops) => doc.applyUpdate(ops));     // inbound — duplicates dropped
  *   save(doc.encodeState());                      // lossless persistence
  *
  * Every update carries an `origin` so consumers can ignore their own echoes
@@ -36,7 +36,7 @@ import {
   createOpLog,
   deserializeVV,
   getOpsSince,
-  isOpKnown,
+  isOpInLog,
   mergeOps,
   registerAppliedOps,
   serializeVV,
@@ -159,9 +159,10 @@ export interface Doc<D extends SchemaDefinition = BaseSchemaDefinition> {
   /**
    * Applies edits that came from outside: a sync provider, storage, or another
    * app. Edits the doc already has are skipped, so sending the same batch twice
-   * is safe. Then `on("update")` listeners get the new edits and `origin`
-   * (default `"remote"`). If nothing is new, no update fires. New local edits
-   * are always ordered after the ones applied here.
+   * is safe. An edit that turns up late, after newer ones from the same
+   * author, is still applied. Then `on("update")` listeners get the new edits
+   * and `origin` (default `"remote"`). If nothing is new, no update fires. New
+   * local edits are always ordered after the ones applied here.
    */
   applyUpdate(ops: Operation[], origin?: unknown): void;
 
@@ -400,7 +401,7 @@ export function createDoc<D extends SchemaDefinition = BaseSchemaDefinition>(
     },
 
     applyUpdate(ops: Operation[], origin: unknown = "remote"): void {
-      const fresh = ops.filter((op) => !isOpKnown(opLog.versionVector, op));
+      const fresh = ops.filter((op) => !isOpInLog(opLog, op));
       if (fresh.length === 0) return;
       fresh.sort((a, b) => compareHLC(a.clock, b.clock));
 
