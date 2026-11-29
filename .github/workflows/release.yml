@@ -80,7 +80,7 @@ on:
       mobile_bundle:
         description: "Web bundle → installed phone apps, over the air"
         type: boolean
-        default: false
+        default: true
       ios:
         description: "App Store: beta = TestFlight; release = submit for review"
         type: choice
