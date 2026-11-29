@@ -8,7 +8,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invariant } from "@shared/invariant";
 
@@ -18,11 +18,17 @@ interface DialogContextProps {
     description,
     cancelText,
     confirmText,
+    focusConfirm,
   }: {
     title: string;
     description: string;
     cancelText?: string;
     confirmText?: string;
+    /**
+     * Start with the keyboard on the confirm button, so Enter confirms. Only
+     * for actions that are easy to take back; the default starts on Cancel.
+     */
+    focusConfirm?: boolean;
   }) => Promise<boolean>;
 }
 
@@ -35,6 +41,8 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
   const [dialogDescription, setDialogDescription] = useState("");
   const [dialogCancelText, setDialogCancelText] = useState("");
   const [dialogConfirmText, setDialogConfirmText] = useState("");
+  const [focusConfirm, setFocusConfirm] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const [confirm, setConfirm] = useState<(value: boolean) => void>(() => {});
 
   const getConfirmation = useCallback(
@@ -43,17 +51,20 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
       description,
       cancelText,
       confirmText,
+      focusConfirm,
     }: {
       title: string;
       description: string;
       cancelText?: string;
       confirmText?: string;
+      focusConfirm?: boolean;
     }) => {
       setDialogOpen(true);
       setDialogTitle(title);
       setDialogDescription(description);
       setDialogCancelText(cancelText || "");
       setDialogConfirmText(confirmText || "");
+      setFocusConfirm(focusConfirm ?? false);
       return new Promise<boolean>((resolve) => {
         setConfirm(() => resolve);
       });
@@ -65,7 +76,13 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
     <DialogContext.Provider value={{ getConfirmation }}>
       {children}
       <AlertDialog open={isDialogOpen} onOpenChange={setDialogOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onOpenAutoFocus={(e) => {
+            if (!focusConfirm) return;
+            e.preventDefault();
+            confirmRef.current?.focus();
+          }}
+        >
           <AlertDialogHeader>
             {dialogTitle && <AlertDialogTitle>{dialogTitle}</AlertDialogTitle>}
             {dialogDescription && <AlertDialogDescription>{dialogDescription}</AlertDialogDescription>}
@@ -82,6 +99,7 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
             </AlertDialogCancel>
 
             <AlertDialogAction
+              ref={confirmRef}
               onClick={() => {
                 setDialogOpen(false);
                 confirm(true);

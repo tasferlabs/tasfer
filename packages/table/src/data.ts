@@ -103,7 +103,10 @@ function renderCells(
         if (!cell) return "";
         const runs = cell.textFields[CELL_TEXT_FIELD] ?? [];
         const marks = cell.markFields?.[CELL_TEXT_FIELD] ?? [];
-        return ctx.inline([...runs], marks);
+        // A cell is read back as a line of its own, so its text is escaped
+        // like the start of one: `# x` in a cell stays text.
+        const inline = ctx.inline([...runs], marks);
+        return ctx.lineStart?.(inline) ?? inline;
       }),
     ),
   };

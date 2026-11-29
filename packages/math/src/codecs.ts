@@ -119,6 +119,7 @@ export const mathMarkCodec: MarkCodec = {
   // An empty formula (a box left without content) writes nothing: `$$` would
   // reload as two literal dollar signs, not as the box.
   toMarkdown: (text) => (text ? `$${text}$` : ""),
+  verbatim: true,
   toText: (text) => (text ? `$${text}$` : ""),
   tokens: { start: INLINE_MATH_START, end: INLINE_MATH_END },
   html: {

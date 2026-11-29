@@ -324,8 +324,8 @@ export function useCollaborativeDoc({
       saveSnapshot(doc.getRawBlocks());
     });
 
-    // Apply remote ops through the doc. applyUpdate dedups via the version
-    // vector, advances the shared binding past everything received (so local ops
+    // Apply remote ops through the doc. applyUpdate drops the ones it already
+    // holds (a late one, fetched again after it was lost, still merges), advances the shared binding past everything received (so local ops
     // stay causally ahead), drives the editor, and fires offDocUpdate — all
     // synchronously.
     const applyRemoteOps = (ops: Operation[]) => {

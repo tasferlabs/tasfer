@@ -60,6 +60,7 @@ import {
   charsToRuns,
   getVisibleTextFromRuns,
   hasBlockAuthorityContent,
+  iterateAllChars,
   iterateVisibleChars,
 } from "../sync/char-runs";
 import {
@@ -528,47 +529,47 @@ function extractFormatsForChars(
 ): MarkSpan[] {
   if (extractedChars.length === 0) return [];
 
-  const charIdSet = new Set(extractedChars.map((c) => c.id));
-  const result: MarkSpan[] = [];
-
-  // Build a map of char ID to index for original charRuns
-  const originalCharMap = new Map<string, number>();
-  let index = 0;
-  for (const { id } of iterateVisibleChars(originalCharRuns)) {
-    originalCharMap.set(id, index);
-    index++;
+  // A span runs between two character identities, and those stay put when the
+  // character is deleted. So the span is placed among ALL characters, deleted
+  // ones included — a bold run whose first letter was deleted is still bold.
+  const ordinals = new Map<string, number>();
+  let ordinal = 0;
+  for (const { id } of iterateAllChars(originalCharRuns)) {
+    ordinals.set(id, ordinal++);
   }
+  // Document order, so these ascend.
+  const extracted = extractedChars.map((c) => ordinals.get(c.id) ?? -1);
 
+  const result: MarkSpan[] = [];
   for (const span of formats) {
-    // Check if this span overlaps with extracted chars
-    const startIdx = originalCharMap.get(span.startCharId);
-    const endIdx = originalCharMap.get(span.endCharId);
+    const startOrdinal = ordinals.get(span.startCharId);
+    const endOrdinal = ordinals.get(span.endCharId);
+    if (startOrdinal === undefined || endOrdinal === undefined) continue;
 
-    if (startIdx === undefined || endIdx === undefined) continue;
-
-    // Find intersection with extracted chars
-    let newStartCharId: string | null = null;
-    let newEndCharId: string | null = null;
-
-    let currentIdx = 0;
-    for (const { id } of iterateVisibleChars(originalCharRuns)) {
-      if (currentIdx >= startIdx && currentIdx <= endIdx) {
-        if (charIdSet.has(id)) {
-          if (!newStartCharId) newStartCharId = id;
-          newEndCharId = id;
-        }
-      }
-      currentIdx++;
-      if (currentIdx > endIdx) break;
+    // First extracted char at or after the span's start.
+    let low = 0;
+    let high = extracted.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (extracted[mid] < startOrdinal) low = mid + 1;
+      else high = mid;
     }
-
-    if (newStartCharId && newEndCharId) {
-      result.push({
-        ...span,
-        startCharId: newStartCharId,
-        endCharId: newEndCharId,
-      });
+    const first = low;
+    // Last extracted char at or before the span's end.
+    high = extracted.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (extracted[mid] <= endOrdinal) low = mid + 1;
+      else high = mid;
     }
+    const last = low - 1;
+    if (first > last) continue;
+
+    result.push({
+      ...span,
+      startCharId: extractedChars[first].id,
+      endCharId: extractedChars[last].id,
+    });
   }
 
   return result;
@@ -1187,6 +1188,27 @@ export function repairMathBackslashes(markdown: string): string {
   );
 }
 
+/** A fenced code block, or an inline code span that stays in one paragraph. */
+const MARKDOWN_CODE_RE =
+  /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$|(`+)(?:(?!\n\n)[\s\S])*?\2(?!`)/gm;
+
+/**
+ * Run `rewrite` over the parts of `markdown` that are not code, leaving fenced
+ * blocks and inline code spans exactly as they are.
+ */
+function outsideCode(
+  markdown: string,
+  rewrite: (prose: string) => string,
+): string {
+  let result = "";
+  let last = 0;
+  for (const match of markdown.matchAll(MARKDOWN_CODE_RE)) {
+    result += rewrite(markdown.slice(last, match.index)) + match[0];
+    last = match.index + match[0].length;
+  }
+  return result + rewrite(markdown.slice(last));
+}
+
 /**
  * Externally pasted images (e.g. the images in a pasted article) show the
  * *whole* image, contained within the content column, rather than an
@@ -1201,6 +1223,72 @@ function containExternalImages(blocks: Block[]): Block[] {
       ? { ...b, objectFit: "contain" as const }
       : b,
   );
+}
+
+/** An element as far as its own `style` attribute goes. */
+interface StyledElement {
+  getAttribute(name: string): string | null;
+}
+
+/** The bold and italic an element's own `style` attribute asks for, if any. */
+function inlineStyleOf(node: StyledElement): {
+  bold: boolean | undefined;
+  italic: boolean | undefined;
+} {
+  const style = node.getAttribute("style") ?? "";
+  const weight = /(?:^|;)\s*font-weight\s*:\s*([a-z0-9]+)/i.exec(style)?.[1];
+  const slant = /(?:^|;)\s*font-style\s*:\s*([a-z]+)/i.exec(style)?.[1];
+  return {
+    bold:
+      weight === undefined
+        ? undefined
+        : /^(?:bold|bolder|[6-9]00)$/i.test(weight),
+    italic:
+      slant === undefined ? undefined : /^(?:italic|oblique)$/i.test(slant),
+  };
+}
+
+/**
+ * The HTML → Markdown converter for pasted content, set up to write the
+ * Markdown this editor reads: `*italic*` (not `_italic_`), and bold or italic
+ * that the source spelled with a `style` instead of a tag.
+ *
+ * Google Docs does both: it writes italics as `<span style="font-style:italic">`
+ * and wraps the whole selection in a `<b style="font-weight:normal">` that is
+ * not bold at all.
+ */
+function htmlToMarkdownConverter(): TurndownService {
+  const converter = new TurndownService({
+    bulletListMarker: "-",
+    codeBlockStyle: "fenced",
+    emDelimiter: "*",
+    headingStyle: "atx",
+    hr: "---",
+  });
+  // A <b>/<strong> whose own style says it is not bold is a plain wrapper.
+  converter.addRule("notBold", {
+    filter: (node) =>
+      (node.nodeName === "B" || node.nodeName === "STRONG") &&
+      inlineStyleOf(node).bold === false,
+    replacement: (content) => content,
+  });
+  converter.addRule("styledSpan", {
+    filter: (node) => {
+      if (node.nodeName !== "SPAN") return false;
+      const { bold, italic } = inlineStyleOf(node);
+      return bold === true || italic === true;
+    },
+    replacement: (content, node) => {
+      if (!content.trim()) return content;
+      const { bold, italic } = inlineStyleOf(node as unknown as StyledElement);
+      // Delimiters hug the text, as Markdown needs; spaces stay outside.
+      const lead = /^\s*/.exec(content)![0];
+      const trail = /\s*$/.exec(content)![0];
+      const marker = (bold ? "**" : "") + (italic ? "*" : "");
+      return lead + marker + content.trim() + marker + trail;
+    },
+  });
+  return converter;
 }
 
 /**
@@ -1275,6 +1363,7 @@ export function parseHTMLToBlocks(
         binding,
         schema,
         untypedBlockIds,
+        true,
       );
     } catch (error) {
       console.error("Failed to decode Tasfer clipboard payload:", error);
@@ -1284,12 +1373,7 @@ export function parseHTMLToBlocks(
 
   let markdown: string;
   try {
-    markdown = new TurndownService({
-      bulletListMarker: "-",
-      codeBlockStyle: "fenced",
-      headingStyle: "atx",
-      hr: "---",
-    })
+    markdown = htmlToMarkdownConverter()
       .addRule("lineBreak", {
         filter: "br",
         replacement: () => `${LINE_BREAK_SENTINEL}\n`,
@@ -1300,13 +1384,15 @@ export function parseHTMLToBlocks(
     return [];
   }
 
-  markdown = flattenBlockLevelLinks(markdown);
-  markdown = stripFragmentLinks(markdown);
-  markdown = repairMathBackslashes(markdown);
+  // Code is verbatim: a doubled backslash or a `[text](#anchor)` inside it is
+  // the code itself, not something the conversion left behind.
+  markdown = outsideCode(markdown, (prose) =>
+    repairMathBackslashes(stripFragmentLinks(flattenBlockLevelLinks(prose))),
+  );
   markdown = dropBlockSeparatorLines(markdown);
   if (!markdown.trim()) return [];
   return containExternalImages(
-    parsePlainTextToBlocks(markdown, binding, schema, untypedBlockIds),
+    parsePlainTextToBlocks(markdown, binding, schema, untypedBlockIds, true),
   );
 }
 
@@ -1319,10 +1405,14 @@ function parsePlainTextToBlocks(
   binding: CRDTbinding,
   schema?: DataSchema,
   untypedBlockIds?: Set<string>,
+  // `true` for text that was written as Markdown (a Tasfer copy, converted
+  // HTML), where a backslash escapes the character after it. Plain text from
+  // another app was not, so its backslashes are kept: `\\server\share`.
+  escapes = false,
 ): Block[] {
   try {
     // Use the markdown parser to properly handle inline formatting
-    const page = loadPage(text, schema, untypedBlockIds);
+    const page = loadPage(text, schema, untypedBlockIds, { escapes });
     return page.blocks;
   } catch (error) {
     console.error(
@@ -1785,11 +1875,6 @@ function insertBlocksAtCursor(
       textIndex,
       currentTextLength,
     );
-    const beforeFormats = extractFormatsForChars(
-      currentBlock.formats,
-      beforeChars,
-      currentBlock.charRuns,
-    );
     const afterFormats = extractFormatsForChars(
       currentBlock.formats,
       afterChars,
@@ -2026,8 +2111,12 @@ function insertBlocksAtCursor(
           ? firstBlockInPage.charRuns
           : [];
 
-      // Apply formats from first pasted block to inserted chars
-      let firstBlockFormats = beforeFormats;
+      // Apply formats from first pasted block to inserted chars. The host
+      // keeps every character it had (the tail is only tombstoned), so it keeps
+      // its own spans as they are — exactly what a peer rebuilds from the ops.
+      // A span the caret sits inside therefore covers the pasted text too, the
+      // same as typing there.
+      let firstBlockFormats = currentBlock.formats;
       // Convert firstPastedBlock.charRuns to Char[] for finding indices
       const firstPasteChars: Char[] = [];
       for (const { id, char } of iterateVisibleChars(
@@ -2079,9 +2168,7 @@ function insertBlocksAtCursor(
       const firstBlock: Block = {
         ...currentBlock,
         charRuns: firstBlockCharRuns,
-        // Keep spans over the tombstoned tail: undo revives those original
-        // character identities, and their formatting must revive with them.
-        formats: [...firstBlockFormats, ...afterFormats],
+        formats: firstBlockFormats,
         // The host keeps its own attachments (the tail's equations still live
         // here until the trailing block clones them) and gains the pasted ones.
         ...(Object.keys(adoptedFirst.structuredContent).length > 0 ||
@@ -2102,10 +2189,15 @@ function insertBlocksAtCursor(
       // standalone block is inserted right after it. One path for every such
       // type (no per-type branch): the block is cloned with fresh ids and its
       // ops come from the descriptor-driven helper.
+      // Same block a peer rebuilds from the ops: every character it had, the
+      // tail tombstoned, and its spans untouched.
+      const hostAfterDelete = findBlock(pasteWorkPage, currentBlock.id);
       const firstBlock: Block = {
         ...currentBlock,
-        charRuns: charsToRuns(beforeChars),
-        formats: [...beforeFormats, ...afterFormats],
+        charRuns:
+          hostAfterDelete && isTextualBlock(hostAfterDelete)
+            ? hostAfterDelete.charRuns
+            : charsToRuns(beforeChars),
       };
       invalidateBlockCache(firstBlock);
       resultBlocks.push(firstBlock);

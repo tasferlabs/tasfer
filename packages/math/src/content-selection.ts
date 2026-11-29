@@ -25,10 +25,13 @@ import {
   mathSourceRangeFromContentSelection,
   snapMathContentSelection,
 } from "./tree-selection";
+import type { StateResult } from "@tasfer/editor/action-bus";
+import { insertText } from "@tasfer/editor/actions/actions";
 import type {
   ContentEdgeRange,
   ContentEdgeRangeCtx,
   ContentSelectionCtx,
+  ContentSelectionPasteCtx,
   ContentSelectionSlice,
 } from "@tasfer/editor/feature-facets";
 import type { ContentSelection } from "@tasfer/editor/structured-selection";
@@ -163,7 +166,26 @@ export function mathContentEdgeRange({
 }
 
 /**
- * How math handles selection and copy. {@link mathExtension} adds it for you.
+ * A paste into a formula. A formula copied whole arrives wrapped in its
+ * delimiters (`$y^2$`, or `$$…$$` for a block one); inside another formula
+ * those are not part of the math, so only what is between them is typed in.
+ * Anything else is left to the editor, which types the text as it is.
+ */
+function pasteIntoMath({
+  state,
+  text,
+}: ContentSelectionPasteCtx): StateResult | undefined {
+  const pasted = text.trim();
+  const wrapped =
+    /^\$\$([\s\S]+)\$\$$/.exec(pasted) ?? /^\$([^$\n]+)\$$/.exec(pasted);
+  const source = wrapped?.[1].trim();
+  // Two formulas side by side (`$a$ and $b$`) are not one wrapped formula.
+  if (!source || source.includes("$")) return undefined;
+  return insertText(state, source);
+}
+
+/**
+ * How math handles selection, copy and paste. {@link mathExtension} adds it for you.
  * Add it to `structuredKinds` only when you build an interactive schema by
  * hand.
  *
@@ -175,4 +197,5 @@ export const mathContentSelectionKind = {
   resolveSelection: resolveMathContentSelection,
   edgeRange: mathContentEdgeRange,
   sliceSelection: sliceMathContentSelection,
+  paste: pasteIntoMath,
 } as const satisfies StructuredKindSpec;

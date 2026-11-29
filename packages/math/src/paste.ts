@@ -10,9 +10,10 @@ import {
  * Returns `true` when pasted text is clearly LaTeX, for example text with a
  * `\command` or `x_{1}`.
  *
- * Plain words, simple sums, URLs, file names, text over several lines, text
- * with `$` and text with unbalanced braces return `false`. They may be valid
- * TeX, but they are not meant as math.
+ * Plain words, simple sums, URLs, file names, identifiers such as `my_var`,
+ * sentences that mention a symbol, text over several lines, text with `$` and
+ * text with unbalanced braces return `false`. They may be valid TeX, but they
+ * are not meant as math.
  */
 export function isUnambiguousLatexPaste(text: string): boolean {
   const latex = text.trim();
@@ -42,16 +43,30 @@ export function isUnambiguousLatexPaste(text: string): boolean {
     return false;
   }
 
-  if (/\\[A-Za-z]+/.test(latex) || /\\[^A-Za-z\s]/.test(latex)) {
-    return true;
+  // What is left once the TeX itself is taken out: command names with a
+  // simple argument (`\text{if}`, `\dot{W}`) and braced scripts (`_{pump}`).
+  // Words still standing there are prose or an identifier, not math.
+  const rest = latex
+    .replace(/[_^]\{[^{}]*\}/g, " ")
+    .replace(/\\[A-Za-z]+\*?(?:\{[^{}\\]*\})?/g, " ");
+
+  // An escaped `%`, `&`, `#`, `_` or `$` is how prose writes that character
+  // ("50\% off"), so it is no sign of math on its own.
+  if (/\\[A-Za-z]+/.test(latex) || /\\[^A-Za-z\s%&#_$]/.test(latex)) {
+    // "the angle \theta is small" is a sentence that mentions a symbol.
+    return !/\p{L}{4,}/u.test(rest) && !/\p{L}{2,}\s+\p{L}{2,}/u.test(rest);
   }
+
+  // From here the only evidence is a `_` or `^`, which identifiers and
+  // commands use too (`my_var`, `fix_bug`, `max_len=5`). Math names are short.
+  if (/\p{L}{3,}/u.test(rest)) return false;
 
   if (/(?:^|[^\\])[_^]\{[^{}\n]+\}/u.test(latex)) return true;
 
   const script = latex.match(/[_^][\p{L}\p{N}]/u);
   if (!script || script.index === undefined) return false;
   const base = latex.slice(0, script.index).match(/[\p{L}\p{N}]+$/u)?.[0];
-  return (base?.length ?? 0) <= 2 || /[=+\-*/<>]/.test(latex);
+  return (base?.length ?? 0) <= 1 || /[=+\-*/<>]/.test(latex);
 }
 
 /**

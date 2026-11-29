@@ -24,6 +24,7 @@ import type { TextualBlock } from "@tasfer/editor/nodes/TextNode";
 import { moveCursorToPosition } from "@tasfer/editor/selection";
 import type { Block, CharRun } from "@tasfer/editor/serlization/loadPage";
 import { loadPage } from "@tasfer/editor/serlization/loadPage";
+import { serializeToMarkdown } from "@tasfer/editor/serlization/serializer";
 import type { BlockSet, EditorState } from "@tasfer/editor/state-types";
 import { createInitialState } from "@tasfer/editor/state-utils";
 import { getVisibleTextFromRuns } from "@tasfer/editor/sync/char-runs";
@@ -403,6 +404,40 @@ describe("raw LaTeX paste", () => {
     }
   });
 
+  it("keeps identifiers, shell commands and sentences plain", () => {
+    for (const text of [
+      "my_var",
+      "is_ok",
+      "git commit -m fix_bug",
+      "set max_len=5 in config",
+      "node_modules/pkg",
+      String.raw`50\% off`,
+      String.raw`the angle \theta is small`,
+    ]) {
+      expect(isUnambiguousLatexPaste(text), text).toBe(false);
+      const block = paste(text)!.state.document.page.blocks[0];
+      expect(resolveStructuredInlineMathRuns(block as never), text).toEqual([]);
+      expect(getVisibleTextFromRuns((block as TextualBlock).charRuns)).toBe(
+        text,
+      );
+    }
+  });
+
+  it("still recognizes short-name math", () => {
+    for (const text of [
+      "x^2",
+      "x_1 + y_2",
+      "E=mc^2",
+      "a_n = a_0 + nd",
+      "v_{max}",
+      String.raw`\sin x \cos y`,
+      String.raw`\text{if } x>0`,
+      String.raw`a \cdot b`,
+    ]) {
+      expect(isUnambiguousLatexPaste(text), text).toBe(true);
+    }
+  });
+
   it("keeps unknown commands and malformed groups plain", () => {
     for (const text of [
       String.raw`\notARealCommand{x}`,
@@ -429,5 +464,38 @@ describe("raw LaTeX paste", () => {
     const block = result!.state.document.page.blocks[0] as TextualBlock;
     expect(resolveStructuredInlineMathRuns(block)).toEqual([]);
     expect(getVisibleTextFromRuns(block.charRuns)).toBe(text);
+  });
+});
+
+describe("literal dollar signs", () => {
+  const schema = mathTestSchema.data;
+  const textOf = (markdown: string) => {
+    const block = loadPage(markdown, schema).blocks[0] as TextualBlock;
+    return {
+      text: getVisibleTextFromRuns(block.charRuns),
+      formulas: resolveStructuredInlineMathRuns(block).length,
+    };
+  };
+
+  it("reads an escaped dollar as a dollar, not as a formula", () => {
+    expect(textOf(String.raw`from \$5 to \$6`)).toEqual({
+      text: "from $5 to $6",
+      formulas: 0,
+    });
+  });
+
+  it("writes two prices so they read back as text", () => {
+    const page = loadPage(String.raw`from \$5 to \$6`, schema);
+    const written = serializeToMarkdown(page.blocks, undefined, { schema });
+    expect(textOf(written)).toEqual({ text: "from $5 to $6", formulas: 0 });
+  });
+
+  it("leaves a single dollar and a real formula as they are", () => {
+    for (const source of ["it costs $5", String.raw`area $\pi{r}^{2}$ here`]) {
+      const page = loadPage(source, schema);
+      expect(serializeToMarkdown(page.blocks, undefined, { schema })).toBe(
+        source,
+      );
+    }
   });
 });

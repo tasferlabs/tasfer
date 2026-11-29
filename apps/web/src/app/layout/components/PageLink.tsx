@@ -14,6 +14,7 @@ import {
   type IListPage,
   useCreatePage,
   useDeletePage,
+  restorePage,
   useUpdatePage,
   useGetPages,
 } from "../../api/pages.api";
@@ -22,6 +23,7 @@ import { useExportDialog } from "../../components/ExportDialogProvider";
 import { useImportDialog } from "../../components/ImportDialogProvider";
 import { MovePageDialog } from "../../components/MovePageDialog";
 import { RenameDialog } from "../../components/RenameDialog";
+import { useToast } from "../../components/Toast";
 import { TitlePreview } from "../../TitlePreview";
 import Icons from "../../components/uiKit/Icons/Icons";
 import VisuallyHidden from "../../components/uiKit/VisuallyHidden/VisuallyHidden";
@@ -98,6 +100,30 @@ const swatchClass =
 const menuItemClass =
   "w-full justify-start gap-3 rounded-md px-3 py-2.5 text-start text-sm font-normal hover:bg-accent [&_svg:not([class*='size-'])]:size-[18px]";
 
+/** The key hint at the end of a menu row. A keycap, so it is not translated. */
+function MenuKey({ children }: { children: string }) {
+  return (
+    <kbd
+      aria-hidden
+      className="ms-auto font-sans text-xs uppercase text-muted-foreground"
+    >
+      {children}
+    </kbd>
+  );
+}
+
+/**
+ * The letter a key press stands for, lower-cased. On a layout that types
+ * another script (Arabic, say) the letter comes from the key's position
+ * instead, so the hints shown in the menu still work.
+ */
+function shortcutLetter(e: globalThis.KeyboardEvent): string | null {
+  const key = e.key.toLowerCase();
+  if (/^[a-z]$/.test(key)) return key;
+  const match = /^Key([A-Z])$/.exec(e.code);
+  return match ? match[1].toLowerCase() : null;
+}
+
 // Global flag to track recent drag - module level to avoid React timing issues
 let recentDragEnd = false;
 export function setRecentDragEnd() {
@@ -137,6 +163,7 @@ export function PageLink({
   const queryClient = useQueryClient();
 
   const { getConfirmation } = useConfirmation();
+  const { toast } = useToast();
   const { openImport } = useImportDialog();
   const { openExport } = useExportDialog();
   const navigate = useNavigate();
@@ -317,8 +344,59 @@ export function PageLink({
     }
   }, [isDragging]);
 
+  /** Bring back a page the Undo button was pressed for. */
+  async function undoArchive(id: string, wasOpen: boolean) {
+    try {
+      await restorePage({ id });
+      queryClient.invalidateQueries({ queryKey: ["pages"] });
+      queryClient.invalidateQueries({ queryKey: ["pages-archived"] });
+      queryClient.invalidateQueries({ queryKey: ["spaces"] });
+      if (wasOpen) navigate(`/page/${id}`);
+    } catch (error) {
+      console.error("Failed to undo archive:", error);
+      toast.error(t("archive.restoreFailed", "Couldn't restore the page"));
+    }
+  }
+
+  function archiveTargets(targets: SelectedPage[]) {
+    const ids = new Set(targets.map((x) => x.page.id));
+    // If we're deleting the currently open page, navigate away first
+    if (currentPageId && ids.has(currentPageId)) {
+      // Find the first root page that is NOT on its way to the archive
+      const remainingPages = rootPages?.filter((page) => !ids.has(page.id));
+      if (remainingPages && remainingPages.length > 0) {
+        // Navigate to the first available page
+        navigate(`/page/${remainingPages[0].id}`);
+      } else {
+        // No pages left, navigate to /page which will show empty state
+        navigate("/page");
+      }
+    }
+    for (const x of targets) deletePage({ id: x.page.id });
+    selection.clear();
+  }
+
   async function handleDelete() {
     const targets = menuTargets;
+
+    // One page with nothing under it is a small, easily reversed step, so it
+    // goes at once and leaves an Undo behind. A selection or a page with
+    // subpages takes more out of view, and still asks first.
+    if (!isBatch && !data.hasChildren) {
+      const id = data.id;
+      const wasOpen = currentPageId === id;
+      archiveTargets(targets);
+      toast({
+        message: t("page.archived", "Page archived"),
+        duration: 6000,
+        action: {
+          label: t("common.undo", "Undo"),
+          onClick: () => void undoArchive(id, wasOpen),
+        },
+      });
+      return;
+    }
+
     // The dialog counts the highlighted rows, not the pruned targets: a
     // subpage archived along with its parent still disappears from view.
     const count = batchCount || 1;
@@ -336,26 +414,17 @@ export function PageLink({
           "Archiving deletes nothing. These {{count, number}} pages and their subpages move to the Timeline, where you can restore them anytime.",
       }),
       cancelText: t("common.cancel", "Cancel"),
-      confirmText: t("common.archive", "Archive"),
+      // The button says how many pages go, and starts focused: archiving is
+      // easy to take back, so Enter can confirm it.
+      confirmText: t("page.archiveCountPages", {
+        count,
+        defaultValue_one: "Archive page",
+        defaultValue_other: "Archive {{count, number}} pages",
+      }),
+      focusConfirm: true,
     });
 
-    if (confirmed) {
-      const ids = new Set(targets.map((x) => x.page.id));
-      // If we're deleting the currently open page, navigate away first
-      if (currentPageId && ids.has(currentPageId)) {
-        // Find the first root page that is NOT on its way to the archive
-        const remainingPages = rootPages?.filter((page) => !ids.has(page.id));
-        if (remainingPages && remainingPages.length > 0) {
-          // Navigate to the first available page
-          navigate(`/page/${remainingPages[0].id}`);
-        } else {
-          // No pages left, navigate to /page which will show empty state
-          navigate("/page");
-        }
-      }
-      for (const x of targets) deletePage({ id: x.page.id });
-      selection.clear();
-    }
+    if (confirmed) archiveTargets(targets);
   }
 
   function handleAdd() {
@@ -664,6 +733,7 @@ export function PageLink({
                   isCreating={isCreating}
                   color={data.color}
                   batchCount={batchCount}
+                  shortcuts
                   t={t}
                 />
               </PopoverPrimitive.Content>
@@ -800,6 +870,7 @@ function PageLinkMenuContent({
   isCreating,
   color,
   batchCount,
+  shortcuts = false,
   t,
 }: {
   onClose: () => void;
@@ -815,6 +886,11 @@ function PageLinkMenuContent({
   color: string | null | undefined;
   /** Rows the menu was opened on; 0 or 1 means the plain single-page menu. */
   batchCount: number;
+  /**
+   * Show a letter beside each row and run the row when that letter is pressed
+   * while the menu is open. Off for the touch drawer, which has no keyboard.
+   */
+  shortcuts?: boolean;
   t: TFunction;
 }) {
   // Rename, Add subpage, Import and Export each need one page to aim at — a
@@ -824,9 +900,45 @@ function PageLinkMenuContent({
   const isBatch = batchCount > 1;
   const count = batchCount || 1;
 
+  // One letter per row; a row that is hidden or busy has no action.
+  const actions: Record<string, (() => void) | undefined> = {
+    r: isBatch ? undefined : onRename,
+    m: onMove,
+    n: isBatch || isCreating ? undefined : onAdd,
+    i: isBatch ? undefined : onImport,
+    e: isBatch ? undefined : onExport,
+    a: isDeleting ? undefined : onDelete,
+  };
+  const latest = useRef({ actions, onClose });
+  useEffect(() => {
+    latest.current = { actions, onClose };
+  });
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!shortcuts) return;
+    const doc = rootRef.current?.ownerDocument;
+    if (!doc) return;
+    // The right-click menu leaves focus where it was, so the keys are heard
+    // on the document, ahead of the editor and the page tree.
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.repeat || e.isComposing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const letter = shortcutLetter(e);
+      const run = letter ? latest.current.actions[letter] : undefined;
+      if (!run) return;
+      e.preventDefault();
+      e.stopPropagation();
+      latest.current.onClose();
+      run();
+    };
+    doc.addEventListener("keydown", onKeyDown, true);
+    return () => doc.removeEventListener("keydown", onKeyDown, true);
+  }, [shortcuts]);
+
   return (
     <>
-      <div className="flex flex-col p-2 gap-1">
+      <div ref={rootRef} className="flex flex-col p-2 gap-1">
         {isBatch && (
           <div className="px-3 pb-1 pt-1 text-xs text-muted-foreground">
             {t("page.pagesCount", {
@@ -841,6 +953,7 @@ function PageLinkMenuContent({
             variant="unstyled"
             size="unstyled"
             className={menuItemClass}
+            aria-keyshortcuts={shortcuts ? "R" : undefined}
             onClick={() => {
               onClose();
               onRename();
@@ -848,6 +961,7 @@ function PageLinkMenuContent({
           >
             <Icons.Edit width={18} height={18} />
             {t("common.rename", "Rename")}
+            {shortcuts && <MenuKey>r</MenuKey>}
           </Button>
         )}
         {onMove && (
@@ -855,6 +969,7 @@ function PageLinkMenuContent({
             variant="unstyled"
             size="unstyled"
             className={menuItemClass}
+            aria-keyshortcuts={shortcuts ? "M" : undefined}
             onClick={() => {
               onClose();
               onMove();
@@ -866,6 +981,7 @@ function PageLinkMenuContent({
               defaultValue_one: "Move page",
               defaultValue_other: "Move pages",
             })}
+            {shortcuts && <MenuKey>m</MenuKey>}
           </Button>
         )}
         {!isBatch && (
@@ -874,6 +990,7 @@ function PageLinkMenuContent({
               variant="unstyled"
               size="unstyled"
               className={menuItemClass}
+              aria-keyshortcuts={shortcuts ? "N" : undefined}
               onClick={() => {
                 onClose();
                 onAdd();
@@ -886,11 +1003,13 @@ function PageLinkMenuContent({
                 <Icons.Plus width={18} height={18} />
               )}
               {t("page.addSubpage", "Add subpage")}
+              {shortcuts && <MenuKey>n</MenuKey>}
             </Button>
             <Button
               variant="unstyled"
               size="unstyled"
               className={menuItemClass}
+              aria-keyshortcuts={shortcuts ? "I" : undefined}
               onClick={() => {
                 onClose();
                 onImport();
@@ -898,11 +1017,13 @@ function PageLinkMenuContent({
             >
               <Download size={18} />
               {t("import.title", "Import")}
+              {shortcuts && <MenuKey>i</MenuKey>}
             </Button>
             <Button
               variant="unstyled"
               size="unstyled"
               className={menuItemClass}
+              aria-keyshortcuts={shortcuts ? "E" : undefined}
               onClick={() => {
                 onClose();
                 onExport();
@@ -910,6 +1031,7 @@ function PageLinkMenuContent({
             >
               <Upload size={18} />
               {t("export.title", "Export")}
+              {shortcuts && <MenuKey>e</MenuKey>}
             </Button>
           </>
         )}
@@ -917,6 +1039,7 @@ function PageLinkMenuContent({
           variant="unstyled"
           size="unstyled"
           className={menuItemClass}
+          aria-keyshortcuts={shortcuts ? "A" : undefined}
           onClick={() => {
             onClose();
             onDelete();
@@ -935,6 +1058,7 @@ function PageLinkMenuContent({
                 defaultValue_other: "Archive pages",
               })
             : t("common.archive", "Archive")}
+          {shortcuts && <MenuKey>a</MenuKey>}
         </Button>
       </div>
       <div className="px-4 pb-4 pt-1">
@@ -1039,7 +1163,7 @@ function PageLinkMenu({
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <PageLinkMenuContent {...contentProps} />
+        <PageLinkMenuContent {...contentProps} shortcuts />
       </DropdownMenuContent>
     </DropdownMenu>
   );
