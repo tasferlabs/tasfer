@@ -1225,6 +1225,72 @@ function containExternalImages(blocks: Block[]): Block[] {
   );
 }
 
+/** An element as far as its own `style` attribute goes. */
+interface StyledElement {
+  getAttribute(name: string): string | null;
+}
+
+/** The bold and italic an element's own `style` attribute asks for, if any. */
+function inlineStyleOf(node: StyledElement): {
+  bold: boolean | undefined;
+  italic: boolean | undefined;
+} {
+  const style = node.getAttribute("style") ?? "";
+  const weight = /(?:^|;)\s*font-weight\s*:\s*([a-z0-9]+)/i.exec(style)?.[1];
+  const slant = /(?:^|;)\s*font-style\s*:\s*([a-z]+)/i.exec(style)?.[1];
+  return {
+    bold:
+      weight === undefined
+        ? undefined
+        : /^(?:bold|bolder|[6-9]00)$/i.test(weight),
+    italic:
+      slant === undefined ? undefined : /^(?:italic|oblique)$/i.test(slant),
+  };
+}
+
+/**
+ * The HTML → Markdown converter for pasted content, set up to write the
+ * Markdown this editor reads: `*italic*` (not `_italic_`), and bold or italic
+ * that the source spelled with a `style` instead of a tag.
+ *
+ * Google Docs does both: it writes italics as `<span style="font-style:italic">`
+ * and wraps the whole selection in a `<b style="font-weight:normal">` that is
+ * not bold at all.
+ */
+function htmlToMarkdownConverter(): TurndownService {
+  const converter = new TurndownService({
+    bulletListMarker: "-",
+    codeBlockStyle: "fenced",
+    emDelimiter: "*",
+    headingStyle: "atx",
+    hr: "---",
+  });
+  // A <b>/<strong> whose own style says it is not bold is a plain wrapper.
+  converter.addRule("notBold", {
+    filter: (node) =>
+      (node.nodeName === "B" || node.nodeName === "STRONG") &&
+      inlineStyleOf(node).bold === false,
+    replacement: (content) => content,
+  });
+  converter.addRule("styledSpan", {
+    filter: (node) => {
+      if (node.nodeName !== "SPAN") return false;
+      const { bold, italic } = inlineStyleOf(node);
+      return bold === true || italic === true;
+    },
+    replacement: (content, node) => {
+      if (!content.trim()) return content;
+      const { bold, italic } = inlineStyleOf(node as unknown as StyledElement);
+      // Delimiters hug the text, as Markdown needs; spaces stay outside.
+      const lead = /^\s*/.exec(content)![0];
+      const trail = /\s*$/.exec(content)![0];
+      const marker = (bold ? "**" : "") + (italic ? "*" : "");
+      return lead + marker + content.trim() + marker + trail;
+    },
+  });
+  return converter;
+}
+
 /**
  * Parse pasted HTML into blocks.
  *
@@ -1263,12 +1329,7 @@ export function parseHTMLToBlocks(
 
   let markdown: string;
   try {
-    markdown = new TurndownService({
-      bulletListMarker: "-",
-      codeBlockStyle: "fenced",
-      headingStyle: "atx",
-      hr: "---",
-    }).turndown(html);
+    markdown = htmlToMarkdownConverter().turndown(html);
   } catch (error) {
     console.error("Failed to convert pasted HTML to Markdown:", error);
     return [];
