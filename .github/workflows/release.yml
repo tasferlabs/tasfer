@@ -77,8 +77,8 @@ on:
         description: "@tasfer/* packages → npm"
         type: boolean
         default: true
-      npm_verbose:
-        description: "npm: log what npm does, including the OIDC exchange"
+      mobile_bundle:
+        description: "Web bundle → installed phone apps, over the air"
         type: boolean
         default: false
       ios:
@@ -86,8 +86,8 @@ on:
         type: choice
         options: [none, beta, release]
         default: none
-      mobile_bundle:
-        description: "Web bundle → installed phone apps, over the air (no store review)"
+      npm_verbose:
+        description: "npm: log what npm does, including the OIDC exchange"
         type: boolean
         default: false
       # Android is off — uncomment these with the `android` job.
