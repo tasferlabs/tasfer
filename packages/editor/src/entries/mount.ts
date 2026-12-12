@@ -141,10 +141,10 @@ export interface MountEditorOptions<
   editable?: boolean;
   /**
    * Makes the editor grow with its content instead of filling the container.
-   * The width still follows the container. There is no scrollbar. Use it for
-   * small fields, such as a title or a one-line editor in a drawer. The
-   * container must be free to grow, so do not give it a fixed height. Default
-   * `false`.
+   * The width still follows the container. There is no scrollbar, and the
+   * mouse wheel scrolls the page around the editor. Use it for small fields,
+   * such as a title or a one-line editor in a drawer. The container must be
+   * free to grow, so do not give it a fixed height. Default `false`.
    */
   autoHeight?: boolean;
   /** Accessible name for the editor's input surface, announced by screen
