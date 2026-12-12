@@ -1,421 +1,458 @@
 /* ============================================================
-   Download page — same editorial language as the landing page
-   (serif display, green accent, dot field), scoped to `dl-`.
-   Tokens are aliased onto the app theme so light/dark follows
-   the `.dark` class like every other page.
+   Download page. It is built on the mosaic system in
+   styles/globals.css (`.lp`: boxes, buttons, device stage, tiles,
+   footer) and adds only what is its own, under `.lp.dl`.
+
+   `.lp.dl` rather than `.dl`: these rules must win over the
+   shared `.lp …` ones whichever stylesheet loads last.
    ============================================================ */
 
-.dl-page {
-  --bg: var(--background);
-  --fg: var(--foreground);
-  --dl-muted: var(--muted);
-  --dl-muted-fg: var(--muted-foreground);
+/* The top is one short box for the visitor's own device, not a hero: its
+   title says which build this is, and the other builds show right under it. */
 
-  --font-ui:
-    "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
-  --font-editorial:
-    "Libre Baskerville", Georgia, "Times New Roman", Times, serif;
-  --font-mono:
-    ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
-    "Liberation Mono", monospace;
-
-  --dl-radius: 0.45rem;
-  --dl-radius-sm: calc(var(--dl-radius) - 2px);
-  --dl-duration: 0.15s;
-
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-ui);
-  font-size: 17px;
-  line-height: 1.7;
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+.lp.dl .dl-top {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
 }
 
-.dl-page * {
-  box-sizing: border-box;
+/* The copy is a tile (`.dl-top .dl-me`, to win over `.lp.dl .tile` below). */
+.lp.dl .dl-top .dl-me {
+  grid-column: auto;
+  min-height: 460px;
 }
 
-.dl-page ::selection {
-  background: oklch(from var(--primary) l c h / 0.25);
-  color: var(--fg);
+/* The brand, top of the box: the link back home. */
+.lp.dl .dl-home {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-bottom: auto;
+  border-radius: 8px;
 }
 
-.dl-column {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 0 32px;
-  position: relative;
-}
-
-/* ── Header ── */
-
-/* Transparent until scrolled, so the hero's dot field shows through the nav —
-   same as the landing header. Backdrop arrives only once scrolled. */
-/* ── Hero ── */
-
-/* Padding matches the landing hero so the dot field lands identically. */
-.dl-hero {
-  position: relative;
-  padding: clamp(80px, 14vh, 160px) 0 clamp(80px, 12vh, 140px);
-  overflow: hidden;
-}
-
-/* Same dot field as the landing hero: a flat fill masked by the shared SVG, so
-   the texture follows the theme instead of being a baked-in colour.
-   The SVG's own fade only reaches zero near the bottom of a hero as tall as the
-   landing one; this hero is shorter, so the dots would end on a hard line. The
-   second mask layer dissolves them over whatever height this hero happens to
-   be — dot size and position stay identical to the landing page. */
-.dl-hero-grid {
-  position: absolute;
-  inset: 0;
-  background: var(--muted-foreground);
-  -webkit-mask:
-    url("/dot-grid.svg") center top / 80% auto no-repeat,
-    linear-gradient(to bottom, #000 45%, transparent 95%);
-  mask:
-    url("/dot-grid.svg") center top / 80% auto no-repeat,
-    linear-gradient(to bottom, #000 45%, transparent 95%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-  mask-mode: alpha;
-  -webkit-mask-mode: alpha;
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-@media (max-width: 720px) {
-  .dl-hero-grid {
-    -webkit-mask-size:
-      200% auto,
-      auto;
-    mask-size:
-      200% auto,
-      auto;
-  }
-}
-
-.dl-title {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: clamp(40px, 7vw, 86px);
-  line-height: 1.06;
+.lp.dl .dl-me h1 {
+  font: 400 clamp(34px, 3cqw, 50px) / 1.1 var(--serif);
   letter-spacing: -0.025em;
-  margin: 0 0 32px;
+  text-wrap: balance;
 }
 
-.dl-title em {
-  font-style: italic;
-  color: var(--primary);
+.lp.dl .dl-me .viz {
+  margin-top: 0;
+  padding-top: 18px;
 }
 
-.dl-lede {
-  font-size: 19px;
-  line-height: 1.65;
-  color: var(--dl-muted-fg);
-  max-width: 46ch;
-  margin: 0 0 40px;
-}
-
-.dl-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  flex-wrap: wrap;
-}
-
-.dl-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 15px 26px;
-  border: 1px solid transparent;
-  border-radius: var(--dl-radius-sm);
-  font-size: 16px;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    background var(--dl-duration),
-    border-color var(--dl-duration);
-}
-
-.dl-btn svg {
-  width: 17px;
-  height: 17px;
-}
-
-.dl-btn-accent {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: var(--primary);
-}
-
-.dl-btn-accent:hover {
-  background: oklch(from var(--primary) calc(l + 0.06) c h);
-  border-color: oklch(from var(--primary) calc(l + 0.06) c h);
-}
-
-.dl-btn-ghost {
-  background: transparent;
-  color: var(--fg);
-  border-color: var(--border);
-}
-
-.dl-btn-ghost:hover {
-  border-color: var(--fg);
-}
-
-/* macOS is offered as a pair rather than a guess — the two stay together when
-   the row wraps, so Intel never ends up orphaned on its own line. */
-.dl-hero-pair {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.dl-hero-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
+.lp.dl .dl-me .dl-hint {
+  max-width: 42ch;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--dl-muted-fg);
+  color: var(--muted-foreground);
 }
 
-.dl-hero-file {
-  font-family: var(--font-mono);
-  color: var(--fg);
+/* Its device, cropped by the box: a peek at the app, not a stage. The well
+   is measured both ways (`size`), so the device can be sized off its height
+   too: however narrow the well gets, the device still runs past its bottom
+   edge instead of stopping just short of it. */
+
+.lp.dl .dl-well {
+  container-type: size;
+  margin: var(--g);
+  margin-inline-start: 0;
+  border-radius: calc(var(--r) - var(--g));
 }
 
-/* ── Platform grid ── */
-
-.dl-platforms {
-  padding-bottom: clamp(64px, 10vh, 120px);
+.lp.dl .dl-well .wins {
+  position: absolute;
+  left: calc(8 * var(--s));
+  top: calc(7 * var(--s));
+  width: max(calc(84 * var(--s)), 170cqh);
+  height: auto;
+  margin: 0;
 }
 
-.dl-grid {
+.lp.dl .dl-well .win-a {
+  position: relative;
+  width: 100%;
+}
+
+.lp.dl .dl-well .solo-phone {
+  left: 0;
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
+  justify-items: center;
 }
 
-.dl-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 28px;
-  border: 1px solid var(--border);
-  border-radius: var(--dl-radius);
-  background: var(--bg);
-  transition:
-    border-color var(--dl-duration),
-    background var(--dl-duration);
+.lp.dl .dl-well .phone {
+  position: relative;
+  right: auto;
+  top: auto;
+  --pw: max(calc(27 * var(--s)), 62cqh);
 }
 
-.dl-card:hover {
-  border-color: oklch(from var(--fg) l c h / 0.35);
+/* Platform tiles: one per build. */
+
+.lp.dl .tile {
+  min-height: 380px;
 }
 
-/* The build matching the visitor's machine — tinted, not shouted. */
-.dl-card.is-detected {
-  border-color: oklch(from var(--primary) l c h / 0.55);
-  background: oklch(from var(--primary) l c h / 0.045);
+/* The card a link pointed at: ringed in its own colour, and clear of the
+   window's top edge when the page scrolls to it. */
+.lp.dl .tile[id] {
+  scroll-margin-top: var(--g);
+  transition: box-shadow 0.3s;
 }
 
-.dl-card-head {
+.lp.dl .tile.is-picked {
+  box-shadow: inset 0 0 0 1.5px oklch(from var(--c) l c h / 0.6);
+}
+
+.lp.dl .dl-krow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 30px;
 }
 
-.dl-card-title {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: 26px;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  margin: 0;
-}
-
-.dl-card-badge {
-  font-size: 12px;
-  color: var(--primary);
-  border: 1px solid oklch(from var(--primary) l c h / 0.35);
-  border-radius: 999px;
-  padding: 2px 10px;
+.lp.dl .dl-you {
+  padding: 7px 11px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px oklch(from var(--c) l c h / 0.4);
+  font: 500 12px/1 var(--font-sans);
+  color: var(--c);
   white-space: nowrap;
 }
 
-.dl-card-desc {
-  margin: 0 0 4px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--dl-muted-fg);
+/* Tile titles are the page's second-level headings, in the serif. */
+.lp.dl .tile h2 {
+  font: 400 clamp(30px, 2.6cqw, 42px) / 1.1 var(--serif);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
-.dl-card-assets {
+.lp.dl .tile .viz {
+  gap: 12px;
+}
+
+/* The checksum command, in an inset well: the command scrolls, the copy
+   button stays put at the end. */
+.lp.dl .dl-cmd {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: auto;
-}
-
-.dl-asset {
-  display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--dl-radius-sm);
-  font-size: 14px;
-  color: var(--fg);
-  text-decoration: none;
+  width: 100%;
+  padding: 6px 6px 6px 16px;
+  border-radius: 14px;
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--border);
+  text-align: left;
+}
+
+.lp.dl .dl-cmd code {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 0;
+  font: 400 13px/1.8 var(--mono);
+  color: var(--foreground);
   white-space: nowrap;
-  transition:
-    border-color var(--dl-duration),
-    background var(--dl-duration);
+  overflow-x: auto;
 }
 
-.dl-asset:hover {
-  border-color: var(--primary);
-  background: oklch(from var(--primary) l c h / 0.07);
+/* The shell prompt is drawn, not written: it is not text on the page, so no
+   selection or copy can pick it up. */
+.lp.dl .dl-cmd code::before {
+  content: "$ ";
+  color: var(--muted-foreground);
 }
 
-.dl-asset svg {
-  width: 15px;
-  height: 15px;
-  color: var(--dl-muted-fg);
+.lp.dl .dl-cmd b {
+  font-weight: 400;
+  color: var(--c);
 }
 
-.dl-asset:hover svg {
-  color: var(--primary);
+.lp.dl .dl-copy {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: 400 12.5px var(--mono);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  /* Dragging across the well selects the command, not the button's label. */
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color 0.15s;
 }
 
-/* Store builds that don't exist yet: shaped like the others so the grid stays
-   even, but visibly inert — no hover, no pointer, no promise of a link. */
-.dl-asset.is-pending {
-  border-style: dashed;
-  color: var(--dl-muted-fg);
-  cursor: default;
+.lp.dl .dl-copy:hover {
+  color: var(--foreground);
 }
 
-.dl-asset-note {
-  font-size: 12px;
-  color: oklch(from var(--dl-muted-fg) l c h / 0.75);
+.lp.dl .dl-copy.is-copied {
+  color: var(--c);
 }
 
-.dl-note {
-  margin: 32px 0 0;
-  font-size: 13px;
-  line-height: 1.8;
-  color: var(--dl-muted-fg);
-  max-width: 78ch;
+.lp.dl .dl-copy svg {
+  width: 14px;
+  height: 14px;
 }
 
-.dl-note a {
-  color: var(--fg);
-  text-decoration: none;
-  border-bottom: 1px solid var(--border);
+/* Arabic has no monospace face worth using: the label takes the UI font. */
+[dir="rtl"] .lp.dl .dl-copy {
+  font-family: var(--font-sans);
 }
 
-.dl-note a:hover {
-  border-bottom-color: var(--primary);
-  color: var(--primary);
+/* ── Tablet ── */
+
+@container lp (max-width: 1100px) {
+  .lp.dl .dl-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lp.dl .dl-top .dl-me {
+    min-height: 0;
+  }
+
+  .lp.dl .dl-home {
+    margin-bottom: 18px;
+  }
+
+  .lp.dl .dl-me h1 {
+    font-size: clamp(34px, 5.4cqw, 44px);
+  }
+
+  .lp.dl .dl-well {
+    height: 42cqw;
+    margin: 0 var(--g) var(--g);
+  }
+
+  .lp.dl .dl-well .solo-win {
+    width: calc(84 * var(--s));
+  }
+
+  .lp.dl .dl-well .phone {
+    --pw: calc(34 * var(--s));
+  }
+
+  .lp.dl .tile {
+    min-height: 320px;
+  }
+
+  .lp.dl .tile.f {
+    min-height: 0;
+  }
+
+  .lp.dl .tile h2 {
+    font-size: clamp(30px, 4.4cqw, 38px);
+  }
 }
 
-/* ── Footer ── */
+/* ── Phone ── */
 
-.dl-footer {
-  margin-top: auto;
-  border-top: 1px solid var(--border);
-  padding: 36px 0 60px;
+@container lp (max-width: 640px) {
+  .lp.dl .dl-home {
+    margin-bottom: 6px;
+  }
+
+  .lp.dl .dl-me h1 {
+    font-size: 34px;
+  }
+
+  /* A slim peek: on a phone the builds under the box matter more. */
+  .lp.dl .dl-well {
+    height: 44cqw;
+  }
+
+  .lp.dl .dl-well .wins {
+    left: calc(11 * var(--s));
+    top: calc(8 * var(--s));
+    width: calc(78 * var(--s));
+  }
+
+  .lp.dl .dl-well .solo-phone {
+    left: 0;
+    width: 100%;
+  }
+
+  .lp.dl .dl-well .phone {
+    --pw: calc(56 * var(--s));
+  }
+
+  .lp.dl .tile {
+    min-height: 0;
+  }
+
+  .lp.dl .tile h2 {
+    font-size: 30px;
+  }
+
+  .lp.dl .dl-copy {
+    min-height: 44px;
+    padding: 0 10px;
+  }
+
+  .lp.dl .tile .viz .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
 }
 
-.dl-footer-inner {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 0 32px;
+/* The "ask for the build" trigger is a <button>: without this it keeps the
+   browser's own grey fill instead of the outlined look of the links. */
+.lp.dl button.btn-ghost {
+  background: transparent;
+}
+
+/* ── "Ask for the build" dialog ──
+   Portalled to <body>, so these rules are not under `.lp`: `.lp` is a size
+   container, and a fixed panel inside one is placed against the whole page,
+   not the window. */
+
+.dl-ask-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: oklch(0 0 0 / 0.5);
+}
+
+.dl-ask {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 101;
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 24px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: var(--dl-muted-fg);
+  flex-direction: column;
+  gap: 14px;
+  width: min(440px, calc(100vw - 32px));
+  padding: 36px;
+  border-radius: 24px;
+  background: var(--background);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 24px 60px oklch(0 0 0 / 0.3);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  transform: translate(-50%, -50%);
 }
 
-.dl-footer-brand {
+.dl-ask :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.dl-ask-title {
+  margin: 0;
+  /* Clear of the close button. */
+  padding-inline-end: 36px;
+  font: 400 30px/1.1 var(--font-serif);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.dl-ask-body {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.dl-ask-close {
+  position: absolute;
+  top: 16px;
+  inset-inline-end: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.dl-ask-close:hover {
+  color: var(--foreground);
+}
+
+.dl-ask-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The address, in the same inset well as the checksum command. */
+.dl-ask-mail {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 14px;
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+  text-align: left;
 }
 
-.dl-footer-word {
-  font-weight: 600;
-  font-size: 16px;
-  letter-spacing: -0.03em;
-  color: var(--wordmark-color);
-}
-
-.dl-footer a {
-  color: var(--dl-muted-fg);
+.dl-ask-mail a {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 0;
+  overflow: hidden;
+  font: 500 16px/1.5 var(--font-sans);
+  color: var(--foreground);
   text-decoration: none;
+  text-overflow: ellipsis;
 }
 
-.dl-footer a:hover {
-  color: var(--fg);
+.dl-ask-mail a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.dl-footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
+.dl-ask-copy {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: 400 12.5px var(--font-mono);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: color 0.15s;
 }
 
-/* ── Mobile ── */
-
-@media (max-width: 960px) {
-  .dl-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
+.dl-ask-copy:hover,
+.dl-ask-copy.is-copied {
+  color: var(--foreground);
 }
 
-@media (max-width: 720px) {
-  .dl-page {
-    font-size: 16px;
+.dl-ask-copy svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Arabic has no monospace face worth using: the label takes the UI font. */
+[dir="rtl"] .dl-ask-copy {
+  font-family: var(--font-sans);
+}
+
+@media (max-width: 480px) {
+  .dl-ask {
+    padding: 28px 24px 24px;
   }
 
-  .dl-column,
-  .dl-footer-inner {
-    padding-inline: 20px;
-  }
-
-  .dl-lede {
-    font-size: 17px;
-  }
-
-  .dl-hero-actions {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .dl-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .dl-card {
-    padding: 24px;
+  .dl-ask-title {
+    font-size: 26px;
   }
 }

@@ -102,7 +102,7 @@ const PAGES = {
   },
   download: {
     outputs: { en: "public/og/download.png", ar: "public/og/download.ar.png" },
-    headline: ["download.titleA", "download.titleEm"],
+    headline: ["download.titleAny"],
     tagline: "download.metadata.description",
   },
   privacy: {

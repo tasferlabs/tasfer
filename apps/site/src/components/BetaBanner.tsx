@@ -15,6 +15,8 @@ const LS_KEY = "tasfer.banner.beta";
  * pinned to the viewport, so it would cover the bar: it reads `--site-banner-h`,
  * which tracks how much of the banner is still on screen and reaches 0 once it
  * has scrolled past. Docs uses it for the chrome pinned under its header.
+ * `--site-banner-size` is the bar's whole height, whatever the scroll position:
+ * page heights are worked out from it, so they hold still as the bar scrolls off.
  * globals.css seeds an estimate for the frames before this mounts.
  *
  * The bar is rendered server-side and hidden pre-paint by the inline script in
@@ -28,7 +30,13 @@ export function BetaBanner() {
 
   useEffect(() => {
     try {
-      if (localStorage.getItem(LS_KEY) === "dismissed") setDismissed(true);
+      if (localStorage.getItem(LS_KEY) === "dismissed") {
+        setDismissed(true);
+        // The layout's inline script marked <html> before first paint, but
+        // hydration can drop that mark. Put it back: the CSS reads it to know
+        // the banner takes no room.
+        document.documentElement.setAttribute("data-beta-banner", "off");
+      }
     } catch {
       /* ignore */
     }
@@ -39,6 +47,7 @@ export function BetaBanner() {
     const root = document.documentElement;
     if (dismissed || !bar) {
       root.style.removeProperty("--site-banner-h");
+      root.style.removeProperty("--site-banner-size");
       return;
     }
     let frame = 0;
@@ -46,6 +55,7 @@ export function BetaBanner() {
       frame = 0;
       const left = Math.max(0, bar.offsetHeight - window.scrollY);
       root.style.setProperty("--site-banner-h", `${left}px`);
+      root.style.setProperty("--site-banner-size", `${bar.offsetHeight}px`);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(sync);
@@ -59,6 +69,7 @@ export function BetaBanner() {
       observer.disconnect();
       window.removeEventListener("scroll", schedule);
       root.style.removeProperty("--site-banner-h");
+      root.style.removeProperty("--site-banner-size");
     };
   }, [dismissed]);
 

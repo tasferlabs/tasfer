@@ -85,11 +85,19 @@ export function SiteNavLinks({
   onNavigate,
   linkClassName,
   showThemeLabel = false,
+  themeToggle = false,
+  cta = true,
 }: {
   activeSection?: SiteSection | null;
   onNavigate?: () => void;
   linkClassName?: string;
   showThemeLabel?: boolean;
+  /** Off by default: the site has no theme switch, the theme follows what
+   *  the app saved, else the system setting. */
+  themeToggle?: boolean;
+  /** The "Open Tasfer" button. The docs drawer turns it off and draws its own
+   *  in a footer that stays put while the list scrolls. */
+  cta?: boolean;
 }) {
   const { t } = useTranslation();
   const cls = (section: SiteSection | null) =>
@@ -116,16 +124,18 @@ export function SiteNavLinks({
         rel="noreferrer"
         onClick={onNavigate}
       >
-        {t("site.nav.source", "source")}
+        {t("site.nav.source", "Source")}
       </a>
-      <ThemeToggle showLabel={showThemeLabel} />
-      <a
-        className={["site-nav-cta", linkClassName].filter(Boolean).join(" ")}
-        href={APP_OPEN_URL}
-        onClick={onNavigate}
-      >
-        {t("site.nav.open", "open tasfer")}
-      </a>
+      {themeToggle ? <ThemeToggle showLabel={showThemeLabel} /> : null}
+      {cta ? (
+        <a
+          className={["site-nav-cta", linkClassName].filter(Boolean).join(" ")}
+          href={APP_OPEN_URL}
+          onClick={onNavigate}
+        >
+          {t("site.nav.open", "Open Tasfer")}
+        </a>
+      ) : null}
     </>
   );
 }
@@ -184,7 +194,7 @@ export function SiteHeader({
           aria-label={t("site.a11y.home", "Tasfer home")}
         >
           <BrandMark className="site-wordmark-mark" />
-          {t("brand.wordmark", "tasfer")}
+          {t("brand.wordmark", "Tasfer")}
         </Link>
         <span className="site-header-spacer" />
         {/* Above the collapse breakpoint this is a plain row of links, so the

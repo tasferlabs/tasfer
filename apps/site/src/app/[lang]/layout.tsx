@@ -7,6 +7,7 @@ import "@fontsource/poppins/500.css";
 import "@fontsource/poppins/600.css";
 import "@fontsource/poppins/700.css";
 import "@fontsource/libre-baskerville/400.css";
+import "@fontsource/libre-baskerville/400-italic.css";
 import "@fontsource/libre-baskerville/700.css";
 import "@fontsource/space-grotesk/400.css";
 import "@fontsource/space-grotesk/500.css";
@@ -44,7 +45,7 @@ export async function generateMetadata({
 
   return {
     metadataBase: new URL(SITE_ORIGIN),
-    title: { default: title, template: `%s — ${SITE_NAME}` },
+    title: { default: title, template: `%s | ${SITE_NAME}` },
     description,
     applicationName: SITE_NAME,
     icons: { icon: "/logo.png" },

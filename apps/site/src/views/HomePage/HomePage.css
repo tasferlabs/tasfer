@@ -1,1004 +1,432 @@
-/* ============================================================
-   Tasfer landing — editorial manifesto
-   Sovereignty-first. No monospace. No SaaS chrome.
+/* Landing page. The mosaic system it is built from (the .lp wrapper, .box,
+   .btn, the hero, the device stage, .tile, .pill, .chip, the footer) lives in
+   styles/globals.css, shared with the download and docs pages. This file holds
+   what only the landing page draws. */
 
-   Design tokens are mapped onto the app's existing theme tokens
-   (defined in apps/web/styles.css) so the page inherits the
-   app's light/dark switch (the `.dark` class on <html>).
-   ============================================================ */
-
-.lp-page {
-  /* role aliases → app tokens */
-  --bg: var(--background);
-  --fg: var(--foreground);
-  --cy-muted: var(--muted);
-  --cy-muted-fg: var(--muted-foreground);
-  --surface-raised: var(--card);
-  --cy-wordmark-color: var(--wordmark-color);
-  /* --primary and --border are already global */
-
-  /* type */
-  /* Noto Sans Arabic / IBM Plex Sans Arabic carry the Arabic glyphs the Latin
-     faces lack. Arabic display text is sans here rather than a Naskh match for
-     Libre Baskerville — Plex's even proportions and clear tooth shapes read
-     better at headline size than a serif's extreme ascenders. */
-  --font-ui:
-    "Noto Sans Arabic", "Poppins", -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-editorial:
-    "IBM Plex Sans Arabic", "Libre Baskerville", Georgia, "Times New Roman",
-    Times, serif;
-  /* --font-display ("Space Grotesk") is already global */
-
-  /* radius / motion */
-  --cy-radius: 0.45rem;
-  --cy-radius-sm: calc(var(--cy-radius) - 4px);
-  --cy-radius-md: calc(var(--cy-radius) - 2px);
-  --cy-radius-lg: var(--cy-radius);
-  --cy-radius-xl: calc(var(--cy-radius) + 4px);
-  --cy-easing-standard: cubic-bezier(0.32, 0.72, 0, 1);
-  --cy-duration-fast: 0.15s;
-  --cy-duration-base: 0.28s;
-
-  position: relative;
-  width: 100%;
-  min-height: 100vh;
-  /* `clip`, not `hidden`: `overflow-x: hidden` computes `overflow-y: auto` and
-     turns this box into a scroll container, which the sticky header would then
-     stick to instead of the viewport. `clip` cuts the same overflow without
-     creating one. */
-  overflow-x: clip;
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-ui);
-  font-size: 17px;
-  line-height: 1.7;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+/* collaborator caret colours, per device */
+.lp .ov-amber {
+  --pc: var(--peer-amber);
+}
+.lp .ov-blue {
+  --pc: var(--peer-blue);
 }
 
-.lp-page * {
-  box-sizing: border-box;
-}
-
-.lp-page ::selection {
-  background: oklch(from var(--primary) l c h / 0.25);
-  color: var(--fg);
-}
-
-.lp-page img {
-  max-width: 100%;
-  display: block;
-}
-
-/* ------------------------------------------------------------
-   Layout primitives
-   ------------------------------------------------------------ */
-
-.lp-page .column {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 0 32px;
-}
-
-.lp-page .column-wide {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 0 32px;
-}
-
-/* ------------------------------------------------------------
-   Header — minimal, sticky-light
-   ------------------------------------------------------------ */
-
-/* ------------------------------------------------------------
-   Hero
-   ------------------------------------------------------------ */
-
-.lp-hero {
-  position: relative;
-  padding: clamp(80px, 14vh, 160px) 0 clamp(80px, 12vh, 140px);
-  /* overflow: hidden; */
-}
-
-.lp-hero-grid {
+/* connection state, above each device */
+.lp .net {
   position: absolute;
-  inset: 0;
-  /* Dot field masks a flat fill so the texture follows the light/dark theme;
-     the SVG carries the dots and their top-center fade. Painted in the muted
-     foreground (not the near-invisible border) for a readable contrast, and
-     scaled past 100% so the dots read larger behind the hero banner. */
-  background: var(--muted-foreground);
-  --dot-size: 1px; /* dot radius  */
-  --dot-gap: 30px; /* dot spacing */
-  /* fade — how far the field reaches before vanishing (center → edge) */
-  --fade-rx: 100%; /* horizontal reach */
-  --fade-ry: 100%; /* vertical reach   */
-  /* fade — falloff stops along that reach */
-  --fade-start: 0%; /* solid until here; small = starts fading near the middle */
-  --fade-end: 54%; /* fully gone at the reach above */
-  -webkit-mask: radial-gradient(
-    var(--fade-rx) var(--fade-ry) at center,
-    #fff var(--fade-start),
-    transparent var(--fade-end)
-  );
-  mask: radial-gradient(
-    var(--fade-rx) var(--fade-ry) at center,
-    #fff var(--fade-start),
-    transparent var(--fade-end)
-  );
-  background: radial-gradient(
-    var(--muted-foreground) var(--dot-size),
-    transparent calc(var(--dot-size) + 0.5px)
-  );
-  background-size: var(--dot-gap) var(--dot-gap);
-  mask-mode: alpha;
-  -webkit-mask-mode: alpha;
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-@media (max-width: 720px) {
-  .lp-hero {
-    padding-top: clamp(32px, 6vh, 56px);
-  }
-
-  .lp-hero-grid {
-    -webkit-mask-size: 200% auto;
-    mask-size: 200% auto;
-  }
-}
-
-/* Finale variant: paint the dots as a CSS radial-gradient (so dot size and
-   spacing tune independently, unlike the shared dot-grid.svg mask), then fade
-   the whole field from the center outward with a second radial-gradient as the
-   mask — strongest in the middle, gradually to nothing. */
-.lp-finale-grid {
-  /* dots — independent knobs */
-  --dot-size: 1px; /* dot radius  */
-  --dot-gap: 30px; /* dot spacing */
-  /* fade — how far the field reaches before vanishing (center → edge) */
-  --fade-rx: 460px; /* horizontal reach */
-  --fade-ry: 340px; /* vertical reach   */
-  /* fade — falloff stops along that reach */
-  --fade-start: 8%; /* solid until here; small = starts fading near the middle */
-  --fade-end: 100%; /* fully gone at the reach above */
-  background: radial-gradient(
-    var(--muted-foreground) var(--dot-size),
-    transparent calc(var(--dot-size) + 0.5px)
-  );
-  background-size: var(--dot-gap) var(--dot-gap);
-  /* Two-length radial gradient (implicit ellipse), opaque core fading to
-     transparent. Keep the size as plain lengths — calc(min()/2) here makes
-     Chrome drop the whole gradient, which removes the mask entirely. #fff
-     keeps it correct whether the mask reads alpha or luminance. */
-  -webkit-mask: radial-gradient(
-    var(--fade-rx) var(--fade-ry) at center,
-    #fff var(--fade-start),
-    transparent var(--fade-end)
-  );
-  mask: radial-gradient(
-    var(--fade-rx) var(--fade-ry) at center,
-    #fff var(--fade-start),
-    transparent var(--fade-end)
-  );
-  opacity: 0.5;
-}
-
-.lp-eyebrow {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--cy-muted-fg);
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 36px;
-}
-.lp-eyebrow::before {
-  content: "";
-  width: 24px;
-  height: 1px;
-  background: var(--cy-muted-fg);
-  display: inline-block;
-}
-
-.lp-hero-title {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: clamp(32px, 5vw, 62px);
-  line-height: 1.1;
-  letter-spacing: -0.025em;
-  color: var(--fg);
-  margin: 0 0 36px;
-  max-width: 21ch;
-}
-.lp-hero-title em {
-  font-style: italic;
-  color: var(--primary);
-}
-.lp-hero-title .lp-strike {
-  position: relative;
+  gap: 0.65em;
+  font: 500 clamp(11px, 1.05cqw, 13px) / 1 var(--font-sans);
+  color: var(--foreground);
   white-space: nowrap;
+  transition: color 0.3s;
 }
-.lp-hero-title .lp-strike::after {
-  content: "";
-  position: absolute;
-  left: -2%;
-  right: -2%;
-  top: 56%;
-  height: 0.08em;
-  background: currentColor;
-  transform: rotate(-2deg);
-  transform-origin: center;
-}
-
-.lp-hero-lede {
-  font-size: 19px;
-  line-height: 1.65;
-  color: var(--cy-muted-fg);
-  max-width: 52ch;
-  margin: 0 0 44px;
-}
-.lp-hero-lede strong {
-  color: var(--fg);
-  font-weight: 500;
-}
-
-.lp-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-/* Buttons */
-.lp-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 13px 22px;
-  border-radius: var(--cy-radius-md);
-  font-family: inherit;
-  font-size: 15px;
-  font-weight: 500;
-  border: 1px solid transparent;
-  cursor: pointer;
-  text-decoration: none;
-  transition:
-    background var(--cy-duration-fast),
-    color var(--cy-duration-fast),
-    border-color var(--cy-duration-fast),
-    transform var(--cy-duration-fast);
-}
-.lp-btn-primary {
-  background: var(--fg);
-  color: var(--bg);
-  border-color: var(--fg);
-}
-.lp-btn-primary:hover {
-  background: oklch(from var(--fg) calc(l + 0.12) c h);
-  border-color: oklch(from var(--fg) calc(l + 0.12) c h);
-}
-.lp-btn-ghost {
-  background: transparent;
-  color: var(--fg);
-  border-color: var(--border);
-}
-.lp-btn-ghost:hover {
-  border-color: var(--fg);
-}
-.lp-btn svg {
-  width: 16px;
-  height: 16px;
-}
-
-/* Beta caveat under the hero CTAs — same warning the top banner carries, in the
-   one place a first-time reader is deciding whether to trust the app. */
-.lp-hero-beta {
-  display: flex;
-  align-items: flex-start;
-  gap: 5px;
-  max-width: 480px;
-  margin-top: 2rem;
-  color: var(--cy-muted-fg);
-  font-size: 13px;
-  line-height: 1.6;
-}
-.lp-hero-beta strong {
-  color: var(--fg);
-  font-weight: 500;
-}
-.lp-hero-beta-dot {
-  flex-shrink: 0;
+.lp .net i {
+  width: 0.6em;
+  height: 0.6em;
   border-radius: 50%;
-  color: var(--primary);
-  scale: 0.8;
-}
-
-/* ------------------------------------------------------------
-   Section scaffolding (editorial)
-   ------------------------------------------------------------ */
-
-.lp-section {
-  padding: clamp(72px, 11vh, 128px) 0;
-  border-top: 1px solid var(--border);
-}
-
-.lp-section-num {
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-size: 18px;
-  color: var(--primary);
-  margin-bottom: 24px;
-  letter-spacing: 0.02em;
-}
-
-.lp-section-title {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: clamp(28px, 3.6vw, 44px);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  color: var(--fg);
-  margin: 0 0 36px;
-  max-width: 22ch;
-}
-.lp-section-title em {
-  font-style: italic;
-  color: var(--primary);
-}
-.lp-title-link {
-  color: inherit;
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.12em;
-}
-.lp-title-link:hover {
-  text-decoration-thickness: 2px;
-}
-
-.lp-prose p {
-  font-size: 18px;
-  line-height: 1.75;
-  color: var(--fg);
-  margin: 0 0 26px;
-}
-.lp-prose p:last-child {
-  margin-bottom: 0;
-}
-.lp-prose .lp-quiet {
-  color: var(--cy-muted-fg);
-}
-.lp-prose strong {
-  font-weight: 500;
-  color: var(--fg);
-  background: linear-gradient(
-    to top,
-    oklch(from var(--primary) l c h / 0.18) 38%,
-    transparent 38%
-  );
-  padding: 0 2px;
-}
-
-.lp-pullquote {
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-size: clamp(24px, 3vw, 34px);
-  line-height: 1.35;
-  color: var(--fg);
-  margin: 56px 0;
-  padding: 8px 0 8px 28px;
-  border-left: 2px solid var(--primary);
-  max-width: 28ch;
-  letter-spacing: -0.01em;
-}
-
-/* ------------------------------------------------------------
-   Definition — what Tasfer is, plainly
-   ------------------------------------------------------------ */
-
-.lp-define-lede {
-  font-size: 19px;
-  line-height: 1.65;
-  color: var(--cy-muted-fg);
-  max-width: 52ch;
-  margin: 0;
-}
-
-.lp-define-facts {
-  display: flex;
-  gap: clamp(28px, 6vw, 72px);
-  flex-wrap: wrap;
-  margin: 0 0 44px;
-}
-.lp-define-fact dt {
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--cy-muted-fg);
-  margin-bottom: 6px;
-}
-.lp-define-fact dd {
-  margin: 0;
-  font-size: 18px;
-  color: var(--fg);
-}
-.lp-define-fact dd a {
-  color: var(--fg);
-  text-decoration: underline;
-  text-decoration-color: var(--cy-muted-fg);
-  text-underline-offset: 3px;
-  transition: color var(--cy-duration-fast);
-}
-.lp-define-fact dd a:hover {
-  color: var(--primary);
-  text-decoration-color: var(--primary);
-}
-.lp-btn-accent {
   background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: var(--primary);
+  box-shadow: 0 0 0 0.28em color-mix(in oklab, var(--primary) 24%, transparent);
+  transition:
+    background 0.3s,
+    box-shadow 0.3s;
 }
-.lp-btn-accent:hover {
-  background: oklch(from var(--primary) calc(l + 0.06) c h);
-  border-color: oklch(from var(--primary) calc(l + 0.06) c h);
+.lp .net.off {
+  color: var(--muted-foreground);
 }
-
-/* ------------------------------------------------------------
-   Premise — the rhetorical question
-   ------------------------------------------------------------ */
-
-.lp-premise {
-  background: var(--cy-muted);
+.lp .net.off i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
 }
-.dark .lp-premise {
-  background: oklch(0.18 0.006 285.885);
+.lp .wins > .net {
+  left: calc(1 * var(--s));
+  bottom: calc(100% + calc(1.4 * var(--s)));
 }
-
-.lp-premise-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 64px;
-  align-items: start;
-}
-@media (min-width: 880px) {
-  .lp-premise-grid {
-    grid-template-columns: 220px 1fr;
-    gap: 80px;
-  }
+.lp .phone .net {
+  right: calc(var(--pw) * 0.07);
+  bottom: calc(100% + calc(1.4 * var(--s)));
 }
 
-.lp-margin-note {
-  font-family: var(--font-editorial);
+/* statement: quiet, per-word treatments instead of tags */
+.lp .say {
+  display: flex;
+  align-items: flex-end;
+  min-height: clamp(420px, 38cqw, 640px);
+  padding: clamp(40px, 5cqw, 96px);
+}
+.lp .say p {
+  max-width: 23em;
+  text-wrap: pretty;
+  font: 400 clamp(26px, 3.05cqw, 50px) / 1.5 var(--serif);
+  letter-spacing: -0.02em;
+}
+.lp .kw-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+  text-decoration-thickness: 0.055em;
+  text-underline-offset: 0.2em;
+}
+.lp .kw-here {
+  color: inherit;
+  background: none;
+}
+.lp .kw-peer {
   font-style: italic;
-  font-size: 15px;
-  line-height: 1.55;
-  color: var(--cy-muted-fg);
-  padding-top: 14px;
+  color: var(--primary);
 }
-/* Only pin the note once it has a column of its own; in the single-column
-   layout a sticky note scrolls over the prose it sits above. */
-@media (min-width: 880px) {
-  .lp-margin-note {
-    position: sticky;
-    top: 90px;
-  }
+.lp .kw-none {
+  color: color-mix(in oklab, var(--muted-foreground) 62%, var(--background));
 }
-.lp-margin-note .num {
+
+/* relay: copy and controls on one side, the diagram on the other */
+.lp .relay-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "copy fig"
+    "ctl fig";
+  min-height: 600px;
+}
+.lp .relay-copy {
+  grid-area: copy;
+  padding: 44px 44px 0;
+}
+.lp .relay {
+  grid-area: fig;
+  display: grid;
+  place-items: center;
+  padding-block: 40px;
+  padding-inline: 0 44px;
+}
+.lp .relay svg {
   display: block;
-  font-family: var(--font-ui);
-  font-style: normal;
-  font-size: 11px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--fg);
-  margin-bottom: 6px;
-}
-
-/* ------------------------------------------------------------
-   Relay diagram
-   ------------------------------------------------------------ */
-
-.lp-relay-wrap {
-  margin: 56px 0 36px;
-  padding: 48px 32px 36px;
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-xl);
-  background: var(--surface-raised);
-}
-
-.lp-relay-stage {
-  position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 360px;
-}
-
-.lp-relay-svg {
-  width: 100%;
-  height: 100%;
+  max-height: 520px;
+  aspect-ratio: 800 / 340;
   overflow: visible;
 }
-
-.lp-relay-node {
-  font-family: var(--font-ui);
-  font-size: 13px;
-  font-weight: 500;
-  fill: var(--fg);
+.lp .relay svg * {
+  transition: opacity 0.45s;
 }
-.lp-relay-sub {
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-size: 12px;
-  fill: var(--fg);
+.lp .rn {
+  font: 500 13px var(--font-sans);
+  fill: var(--foreground);
+}
+.lp .rs {
+  font: italic 400 12px var(--serif);
+  fill: var(--foreground);
   paint-order: stroke;
-  stroke: var(--bg);
+  stroke: var(--box);
   stroke-width: 3px;
   stroke-linejoin: round;
   opacity: 0.78;
 }
-
-.lp-relay-controls {
+.lp .ri {
+  font: italic 400 16px var(--serif);
+  fill: var(--foreground);
+}
+.lp .rdash {
+  animation: lp-rdash 1.3s linear infinite;
+}
+.lp .relay-ctl {
+  grid-area: ctl;
+  align-self: end;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 20px;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 16px;
-  flex-wrap: wrap;
+  padding: 40px 44px 44px;
 }
-.lp-relay-caption {
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-size: 16px;
-  color: var(--cy-muted-fg);
-  line-height: 1.5;
-  flex: 1;
-  min-width: 240px;
-  /* reserve room for the longest caption so the section doesn't jump
-     in height as the user steps through 1/3 → 2/3 → 3/3 */
-  min-height: calc(1.5em * 4);
+/* room for the longest caption, so the buttons stay put as it changes */
+.lp .relay-cap {
+  min-height: 4.65em;
+  font: 400 15px/1.55 var(--font-sans);
+  color: var(--muted-foreground);
 }
-.lp-relay-caption strong {
-  color: var(--fg);
-  font-style: normal;
-  font-weight: 500;
-  font-family: var(--font-ui);
-}
-
-.lp-relay-steps {
+.lp .steps {
   display: flex;
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: var(--cy-radius-md);
-  background: var(--bg);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
 }
-.lp-relay-step {
-  font-family: inherit;
-  font-size: 13px;
-  padding: 6px 14px;
+.lp .steps button {
+  min-height: 44px;
+  padding: 6px 16px;
   border: 0;
+  border-radius: calc(var(--radius) - 4px);
   background: transparent;
-  color: var(--cy-muted-fg);
-  border-radius: calc(var(--cy-radius-md) - 2px);
+  color: var(--muted-foreground);
+  font: 400 13px var(--font-sans);
   cursor: pointer;
   transition:
-    background var(--cy-duration-fast),
-    color var(--cy-duration-fast);
+    background 0.15s,
+    color 0.15s;
 }
-.lp-relay-step:hover {
-  color: var(--fg);
+.lp .steps button:hover {
+  color: var(--foreground);
 }
-.lp-relay-step.is-active {
-  background: var(--fg);
-  color: var(--bg);
-}
-
-@media (max-width: 720px) {
-  .lp-relay-wrap {
-    padding: 32px 20px 28px;
-  }
-  /* Segmented control gets its own full-width row and shares space
-     evenly so the labels never spill past the card edge. */
-  .lp-relay-steps {
-    width: 100%;
-  }
-  .lp-relay-step {
-    flex: 1;
-    padding: 6px 8px;
-    text-align: center;
-  }
+.lp .steps button[aria-pressed="true"] {
+  background: var(--foreground);
+  color: var(--background);
 }
 
-/* ------------------------------------------------------------
-   Refusal stack — "What is yours"
-   ------------------------------------------------------------ */
-
-.lp-refusal {
-  border-top: 1px solid var(--border);
-}
-.lp-refusal .column {
-  max-width: 1080px;
-}
-.lp-refusal-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.lp-refusal-item {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 24px;
-  padding: 26px 0;
-  cursor: pointer;
-  transition: padding var(--cy-duration-base) var(--cy-easing-standard);
-}
-
-.lp-refusal-item:not(:last-child) {
-  border-bottom: 1px solid var(--border);
-}
-@media (hover: hover) {
-  .lp-refusal-item:hover {
-    padding-left: 12px;
-  }
-}
-.lp-refusal-num {
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-size: 18px;
-  color: var(--primary);
-}
-.lp-refusal-name {
-  font-family: var(--font-editorial);
-  font-size: clamp(22px, 2.6vw, 32px);
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  color: var(--fg);
-}
-.lp-refusal-name .strike {
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-  text-decoration-color: oklch(from var(--fg) l c h / 0.45);
-  color: var(--cy-muted-fg);
-}
-.lp-refusal-detail {
-  font-size: 15px;
-  color: var(--cy-muted-fg);
-  max-width: 38ch;
-  text-align: right;
-  line-height: 1.55;
-}
-@media (max-width: 720px) {
-  /* Stack name over detail; a single column lets the name keep its full
-     width so short headers like "your sync" stay on one line. */
-  .lp-refusal-item {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .lp-refusal-detail {
-    text-align: left;
-    max-width: none;
-    padding-left: 50px;
-    margin-top: 8px;
-  }
-}
-
-/* ------------------------------------------------------------
-   Architecture (how it works) — three pillars
-   ------------------------------------------------------------ */
-
-.lp-pillars {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0;
-  margin-top: 48px;
-  border: 1px solid var(--border);
-  border-bottom: 0;
-  border-radius: var(--cy-radius-xl) var(--cy-radius-xl) 0 0;
+/* tile pictures */
+.lp .cipher {
+  width: 100%;
+  direction: ltr;
+  font: 400 13px/1.9 var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--c);
+  -webkit-mask: linear-gradient(90deg, #000 40%, transparent 96%);
+  mask: linear-gradient(90deg, #000 40%, transparent 96%);
+  white-space: nowrap;
   overflow: hidden;
-  background: var(--border);
 }
-@media (min-width: 880px) {
-  .lp-pillars {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1px;
-  }
+.lp .merge {
+  width: 100%;
+  height: 92px;
+  color: var(--c);
 }
-.lp-pillar {
-  background: var(--bg);
-  padding: 36px 32px;
+.lp .md {
+  width: 100%;
+  font: 400 13.5px/1.95 var(--mono);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.lp .md b {
+  font-weight: 400;
+  color: var(--c);
+}
+.lp .md span {
+  color: var(--foreground);
+}
+
+/* local-first tile: a storage screen. All of it on the device, none of it on
+   our servers. */
+.lp .viz.lf {
+  align-items: stretch;
+}
+.lp .lf-store {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-radius: 16px;
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.lp .lf-row {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 260px;
+  padding: 18px;
+  color: var(--muted-foreground);
 }
-.lp-pillar-icon {
-  width: 36px;
-  height: 36px;
-  color: var(--primary);
-  margin-bottom: 18px;
+.lp .lf-row + .lf-row {
+  border-top: 1px solid var(--border);
 }
-.lp-pillar-icon svg {
-  width: 36px;
-  height: 36px;
+.lp .lf-row.on {
+  color: var(--foreground);
 }
-.lp-pillar-name {
-  font-family: var(--font-editorial);
-  font-size: 22px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  margin: 0;
-  color: var(--fg);
+/* Wraps, so in a narrow tile the size drops under the name instead of
+   pushing out of the card. */
+.lp .lf-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  font: 500 14px/1.2 var(--font-sans);
 }
-.lp-pillar-body {
-  font-size: 15px;
-  line-height: 1.65;
-  color: var(--cy-muted-fg);
-  margin: 0;
+.lp .lf-line b {
+  font-weight: 500;
 }
-
-/* ------------------------------------------------------------
-   "Our file on you" reveal
-   ------------------------------------------------------------ */
-
-.lp-knows {
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-xl);
-  background: var(--surface-raised);
-  padding: clamp(32px, 5vw, 56px);
-  margin: 56px 0;
-  display: grid;
-  gap: 40px;
-  grid-template-columns: 1fr;
-  align-items: start;
-}
-@media (min-width: 880px) {
-  .lp-knows {
-    grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
-    gap: 56px;
-    align-items: center;
-  }
-}
-.lp-knows-q {
-  font-family: var(--font-editorial);
-  font-size: clamp(24px, 3vw, 36px);
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-  margin: 0;
-  color: var(--fg);
-  text-wrap: balance;
-}
-.lp-knows-q em {
-  font-style: italic;
-  color: var(--primary);
-}
-.lp-knows-table {
-  font-size: 14px;
-  min-width: 0;
-}
-.lp-knows-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px;
-  align-items: baseline;
-  gap: 20px;
-  padding: 12px 0;
-  border-bottom: 1px dashed var(--border);
-}
-.lp-knows-row:last-child {
-  border-bottom: 0;
-}
-.lp-knows-key {
-  color: var(--cy-muted-fg);
-  font-size: 14px;
-}
-.lp-knows-val {
-  font-family: var(--font-editorial);
-  font-style: italic;
-  color: var(--fg);
-  text-align: right;
+.lp .lf-line small {
+  margin-inline-start: auto;
+  font: 400 13px/1.2 var(--font-sans);
+  color: var(--muted-foreground);
   white-space: nowrap;
 }
-.lp-knows-val.zero {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--primary);
-  font-family: var(--font-ui);
-  font-style: normal;
-  font-weight: 500;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  text-transform: lowercase;
+.lp .lf-line svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
-.lp-knows-val.zero::before {
-  content: "";
-  width: 14px;
-  height: 1.5px;
-  background: var(--primary);
-  display: inline-block;
-  border-radius: 2px;
+.lp .lf-row.on svg {
+  color: var(--c);
+}
+.lp .lf-meter {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+}
+.lp .lf-row.on .lf-meter {
+  background: var(--c);
 }
 
-/* ------------------------------------------------------------
-   Code-of-trust / repo card
-   ------------------------------------------------------------ */
-
-.lp-repo {
+/* finale */
+.lp .finale {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 40px;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  padding: 56px 0;
-  margin-top: 48px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
-.lp-repo-title {
-  font-family: var(--font-editorial);
-  font-size: clamp(24px, 2.8vw, 32px);
-  margin: 0 0 10px;
-  letter-spacing: -0.01em;
-  color: var(--fg);
-}
-.lp-repo-sub {
-  color: var(--cy-muted-fg);
-  font-size: 16px;
-  margin: 0;
-  max-width: 48ch;
-}
-.lp-repo-actions {
-  margin-top: 18px;
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.lp-repo-stats {
-  display: flex;
-  gap: 28px;
-  flex-wrap: wrap;
-}
-.lp-repo-stat {
+.lp .finale-copy {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  justify-content: flex-end;
+  gap: 32px;
+  padding: 44px;
 }
-.lp-repo-stat .v {
-  font-family: var(--font-editorial);
-  font-size: 28px;
-  line-height: 1;
-  color: var(--fg);
-}
-.lp-repo-stat .k {
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--cy-muted-fg);
-}
-
-/* ------------------------------------------------------------
-   Final CTA
-   ------------------------------------------------------------ */
-
-.lp-finale {
-  padding: clamp(96px, 16vh, 180px) 0;
-  text-align: center;
-  position: relative;
-}
-.lp-finale-title {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: clamp(40px, 7vw, 88px);
-  line-height: 1.05;
+.lp .finale h2 {
+  font: 400 clamp(30px, 2.9cqw, 46px) / 1.15 var(--serif);
   letter-spacing: -0.025em;
-  color: var(--fg);
-  margin: 0 auto 28px;
-  max-width: 14ch;
+  text-wrap: balance;
 }
-.lp-finale-title em {
-  font-style: italic;
-  color: var(--primary);
+.lp .finale-copy p {
+  margin-top: 14px;
+  color: var(--muted-foreground);
 }
-.lp-finale-sub {
-  color: var(--cy-muted-fg);
-  font-size: 17px;
-  max-width: 44ch;
-  margin: 0 auto 40px;
+/* the one light box: the hero's dotted stage in daylight, the app in its
+   light theme on it (the `am-light` class beside it resets the theme tokens).
+   Like the hero stage, it does not follow the site theme. */
+.lp .fin-stage {
+  --s: 1cqw;
+  position: relative;
+  direction: ltr;
+  container-type: inline-size;
+  aspect-ratio: 1120 / 610;
+  overflow: hidden;
+  background: var(--stage-bg-light);
 }
-.lp-finale-actions {
-  display: inline-flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: center;
+.lp .fin-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(var(--stage-dot-light) 1px, transparent 1.5px);
+  background-size: 30px 30px;
+  opacity: 0.85;
+  -webkit-mask: radial-gradient(80% 80% at 50% 45%, #000 0, transparent 100%);
+  mask: radial-gradient(80% 80% at 50% 45%, #000 0, transparent 100%);
+  pointer-events: none;
+}
+.lp .win.win-f {
+  left: 7cqw;
+  top: 7cqw;
+  width: 86cqw;
+  box-shadow:
+    0 0 0 1px var(--shot-edge),
+    0 2.4cqw 5.5cqw rgb(0 0 0 / 0.16);
+  animation: lp-float 9s ease-in-out infinite alternate;
 }
 
-/* ------------------------------------------------------------
-   Footer
-   ------------------------------------------------------------ */
-
-.lp-footer {
-  border-top: 1px solid var(--border);
-  padding: 36px 0 60px;
+@keyframes lp-rdash {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
-.lp-footer-inner {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 0 32px;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 24px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: var(--cy-muted-fg);
-}
-.lp-footer-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.lp-footer-brand .lp-footer-word {
-  font-weight: 600;
-  color: var(--cy-wordmark-color);
-  font-size: 16px;
-  letter-spacing: -0.03em;
-}
-.lp-footer a {
-  color: var(--cy-muted-fg);
-  text-decoration: none;
-}
-.lp-footer a:hover {
-  color: var(--fg);
-}
-.lp-footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-}
-@media (max-width: 720px) {
-  .lp-footer-inner {
-    padding: 0 20px;
+@keyframes lp-float {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-0.9cqw);
   }
 }
 
-/* ------------------------------------------------------------
-   Arabic (RTL) type corrections
-
-   The scale above is tuned for Latin: negative tracking and sub-1.2
-   leading on display text. Neither survives the script switch —
-   Arabic is cursive, so negative tracking crowds the joins, and its
-   ascender/descender range needs more leading than 1.05 allows.
-
-   The wordmark is included: in Arabic it reads "تصفير", so it needs the
-   same tracking reset as the rest of the display type.
-   ------------------------------------------------------------ */
-[dir="rtl"] .lp-footer-brand .lp-footer-word,
-[dir="rtl"] .lp-hero-title,
-[dir="rtl"] .lp-section-title,
-[dir="rtl"] .lp-pullquote,
-[dir="rtl"] .lp-refusal-name,
-[dir="rtl"] .lp-pillar-name,
-[dir="rtl"] .lp-knows-q,
-[dir="rtl"] .lp-repo-title,
-[dir="rtl"] .lp-finale-title {
-  letter-spacing: normal;
+/* tablet */
+@container lp (max-width: 1100px) {
+  .lp .relay-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "copy" "fig" "ctl";
+    min-height: 0;
+  }
+  .lp .relay-copy {
+    padding: 36px 36px 8px;
+  }
+  .lp .relay-ctl {
+    padding: 0 36px 36px;
+  }
+  .lp .relay {
+    padding: 24px 36px 36px;
+  }
+  .lp .finale {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp .fin-stage {
+    order: -1;
+  }
+  .lp .finale-copy {
+    padding: 36px;
+  }
 }
 
-[dir="rtl"] .lp-hero-title,
-[dir="rtl"] .lp-finale-title {
-  line-height: 1.3;
+/* phone */
+@container lp (max-width: 640px) {
+  .lp .wins > .net,
+  .lp .phone .net {
+    bottom: calc(100% + 3cqw);
+  }
+  .lp .say {
+    min-height: 0;
+    padding: 36px 24px;
+  }
+  .lp .say p {
+    font-size: 25px;
+    line-height: 1.55;
+  }
+  .lp .relay-copy {
+    padding: 28px 24px 0;
+  }
+  .lp .relay {
+    padding: 20px 14px 24px;
+  }
+  .lp .relay-ctl {
+    padding: 0 24px 28px;
+  }
+  .lp .relay-cap {
+    min-height: 6.2em;
+  }
+  /* the diagram shrinks with the screen; its labels must not */
+  .lp .rn {
+    font-size: 27px;
+  }
+  .lp .rs {
+    font-size: 21px;
+    transform: translateY(14px);
+  }
+  .lp .ri {
+    font-size: 24px;
+  }
+  .lp .steps {
+    width: 100%;
+  }
+  .lp .steps button {
+    flex: 1;
+    padding: 6px 8px;
+  }
+  .lp .finale-copy {
+    gap: 26px;
+    padding: 28px 24px 32px;
+  }
+  .lp .fin-stage {
+    aspect-ratio: 100 / 94;
+  }
+  .lp .win.win-f {
+    left: 9cqw;
+    top: 9cqw;
+    width: 82cqw;
+  }
 }
 
-[dir="rtl"] .lp-section-title,
-[dir="rtl"] .lp-knows-q {
-  line-height: 1.4;
-}
-
-/* The accent word is italic in Latin. Arabic has no italic — the browser
-   would synthesize an oblique, which just shears the glyphs. Colour alone
-   carries the emphasis. */
-[dir="rtl"] .lp-hero-title em,
-[dir="rtl"] .lp-finale-title em {
-  font-style: normal;
+@media (prefers-reduced-motion: reduce) {
+  .lp .rdash,
+  .lp .win.win-f {
+    animation: none;
+  }
 }
