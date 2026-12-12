@@ -36,13 +36,13 @@ const INK = "#101012"; // iOS dark-appearance plate
 
 // ---------------------------------------------------------------------------
 // Geometry — the sifr glyph lives in a 100x140 space, matching brand/logo.svg.
-// Visual bounding box: x 17..83, y 4..136 → center (50, 70), height 132.
+// Visual bounding box: x 2..98, y 8..132 → center (50, 70), height 124.
 // ---------------------------------------------------------------------------
 const GLYPH_PATH =
-  "M 57 4 Q 79 34 83 66 Q 58 98 41 136 Q 30 98 17 64 Q 39 32 57 4 Z";
+  "M 63.7 9.87 Q 90.61 33.27 97.68 65.09 A 7.61 7.61 0 0 1 95.63 72.12 Q 66.54 101.21 43.95 129.17 A 7.61 7.61 0 0 1 31.34 128.02 Q 17.14 101.8 2.94 73.41 A 7.61 7.61 0 0 1 3.85 65.19 Q 28.02 35.52 53.31 10.23 A 7.61 7.61 0 0 1 63.7 9.87 Z";
 const GLYPH_CX = 50;
 const GLYPH_CY = 70;
-const GLYPH_HEIGHT = 132;
+const GLYPH_HEIGHT = 124;
 
 const fmt = (n) => String(Math.round(n * 1000) / 1000);
 

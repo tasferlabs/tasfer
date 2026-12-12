@@ -16,12 +16,12 @@ stroke. It is a vector; reproduce it from the path below, never re-trace it
 by eye.
 
 <svg viewBox="0 0 100 140" width="48" height="67" fill="none" role="img" aria-label="Tasfer">
-  <path d="M 57 4 Q 79 34 83 66 Q 58 98 41 136 Q 30 98 17 64 Q 39 32 57 4 Z" fill="var(--primary)" />
+  <path d="M 63.7 9.87 Q 90.61 33.27 97.68 65.09 A 7.61 7.61 0 0 1 95.63 72.12 Q 66.54 101.21 43.95 129.17 A 7.61 7.61 0 0 1 31.34 128.02 Q 17.14 101.8 2.94 73.41 A 7.61 7.61 0 0 1 3.85 65.19 Q 28.02 35.52 53.31 10.23 A 7.61 7.61 0 0 1 63.7 9.87 Z" fill="var(--primary)" />
 </svg>
 
 ```svg
 <svg viewBox="0 0 100 140" fill="none" role="img" aria-label="Tasfer">
-  <path d="M 57 4 Q 79 34 83 66 Q 58 98 41 136 Q 30 98 17 64 Q 39 32 57 4 Z"
+  <path d="M 63.7 9.87 Q 90.61 33.27 97.68 65.09 A 7.61 7.61 0 0 1 95.63 72.12 Q 66.54 101.21 43.95 129.17 A 7.61 7.61 0 0 1 31.34 128.02 Q 17.14 101.8 2.94 73.41 A 7.61 7.61 0 0 1 3.85 65.19 Q 28.02 35.52 53.31 10.23 A 7.61 7.61 0 0 1 63.7 9.87 Z"
         fill="var(--primary)" />
 </svg>
 ```
@@ -32,8 +32,8 @@ by eye.
   The mark carries the color; never outline or add a second color.
 - It scales like `object-fit: contain` (default `xMidYMid meet`) — drop it into
   any square or portrait box and it centers itself.
-- Keep clear-space around it of at least the width of the stroke's waist.
-- Minimum height ~16px; below that the stroke thins out.
+- Keep clear-space around it of at least a quarter of its width.
+- Minimum height ~16px.
 - Don't: rotate, skew, add gradients/shadows, place on a low-contrast surface,
   or recolor it to anything but the brand green (or a solid ink/paper for
   single-color contexts).
