@@ -493,6 +493,12 @@ export function mountEditor<D extends SchemaDefinition = BaseSchemaDefinition>(
   hiddenInput.style.pointerEvents = "none";
   hiddenInput.style.caretColor = "transparent";
   hiddenInput.style.color = "transparent";
+  // The canvas container turns text selection off, and only a contenteditable
+  // ignores that. A read-only surface is not one, so without this the browser
+  // moves the mirrored selection off it and fires `copy` on another element,
+  // where the editor's handler never runs and Cmd/Ctrl+C copies nothing.
+  hiddenInput.style.userSelect = "text";
+  hiddenInput.style.webkitUserSelect = "text";
   // Preserve newlines/spaces in the selection mirror text (it's never visible).
   hiddenInput.style.whiteSpace = "pre";
   // Pin the font so the surface's line box — which is what the OS reads as the
