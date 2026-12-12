@@ -9,6 +9,7 @@ directly to HTML canvas and stores document state in a CRDT.
 - Do not introduce mutable global state. Multiple editors must work on one page; keep state in instances, arguments, or scoped context.
 - The editor core must remain node- and mark-agnostic. So that users who use package can opt in what to use.
 - All user-facing strings must be i18n'd. Add translation keys with the UI text.
+- New or restyled app UI follows the `design-web-ui` skill, so screens not yet drawn still match the redesign.
 - Keep public editor documentation accurate when changing a public API.
 - Stop philosophizing and talk in way I understand, such a there are thing that explain it self and others that need the extra mile.
 - Please ask questions if you do not get me.
