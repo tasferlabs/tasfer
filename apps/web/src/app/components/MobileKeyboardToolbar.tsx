@@ -12,7 +12,6 @@ import {
   ArrowRight,
   ArrowRightToLine,
   ArrowUpToLine,
-  Bold,
   Check,
   Code,
   Columns3,
@@ -25,7 +24,6 @@ import {
   Image,
   IndentDecrease,
   IndentIncrease,
-  Italic,
   Languages,
   Link2,
   List,
@@ -44,7 +42,6 @@ import {
   Strikethrough,
   Type,
   Undo2,
-  X,
 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -60,8 +57,24 @@ import type {
 const ICONS: Record<MobileToolbarIcon, React.ReactNode> = {
   undo: <Undo2 className="size-5" />,
   redo: <Redo2 className="size-5" />,
-  bold: <Bold className="size-5" />,
-  italic: <Italic className="size-5" />,
+  // Bold and italic are drawn as the letters themselves, in the weight and
+  // slant they apply, not as stroked icons.
+  bold: (
+    <span
+      aria-hidden="true"
+      className="text-[17px] leading-none font-bold material:text-[18px]"
+    >
+      B
+    </span>
+  ),
+  italic: (
+    <span
+      aria-hidden="true"
+      className="font-serif text-[18px] leading-none italic"
+    >
+      I
+    </span>
+  ),
   code: <Code className="size-5" />,
   // A forward slash `/` — the character this button types to open math commands.
   // Inlined (Lucide has no slash glyph) with the exact same stroke as the iOS
@@ -113,7 +126,22 @@ const ICONS: Record<MobileToolbarIcon, React.ReactNode> = {
   align_left: <AlignLeft className="size-5" />,
   align_center: <AlignCenter className="size-5" />,
   align_right: <AlignRight className="size-5" />,
-  keyboard_dismiss: <X className="size-5" />,
+  // A keyboard with a chevron under it, as the redesign draws the dismiss
+  // button. Inlined (Lucide has no such glyph), stroked like the other icons.
+  keyboard_dismiss: (
+    <svg
+      className="size-5"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="4" width="18" height="11" rx="2.5" />
+      <path d="M7 8h.01M11 8h.01M15 8h.01M8 11.5h8M9.5 18.5 12 21l2.5-2.5" />
+    </svg>
+  ),
   caret_left: <ArrowLeft className="size-5" />,
   caret_right: <ArrowRight className="size-5" />,
   code_language: <Languages className="size-5" />,
@@ -125,6 +153,11 @@ interface MobileKeyboardToolbarProps {
 }
 
 type MenuItem = Extract<MobileToolbarItem, { kind: "menu" }>;
+
+// Material: a glass capsule becomes a plain 48px group of the docked bar, with
+// no fill, shape or shadow of its own.
+const CAPSULE_FLAT =
+  "material:h-12 material:rounded-none material:bg-transparent material:shadow-none";
 
 // The bar is one scroll run — the left cluster followed by the contextual
 // middle — and a pinned, non-scrolling right end (overflow and dismiss), the
@@ -152,7 +185,9 @@ export function MobileKeyboardToolbar({
   // out of `offsetHeight`. The toolbar rides the keyboard, so consumers stack:
   // base + keyboard inset + this. Cleared on unmount, so it is 0 whenever the
   // toolbar is gone. Mirrors the existing `--devtool-height` /
-  // `--safe-area-inset-*` host-chrome vars.
+  // `--safe-area-inset-*` host-chrome vars. Measured, not assumed: the glass
+  // bar (capsule plus the gap around it) is taller than the docked Material
+  // one, and consumers follow whichever is drawn.
   const containerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -217,6 +252,11 @@ export function MobileKeyboardToolbar({
     if (item.kind === "spacer") return null;
     if (item.kind === "menu") {
       const open = openPanelId === item.id;
+      // A list to choose one from (block type) shows the current choice by
+      // name, as drawn; a run of commands (the table's) keeps its icon.
+      const current = item.sticky
+        ? undefined
+        : item.options.find((option) => option.id === item.selected);
       return (
         <ToolbarButton
           key={item.id}
@@ -224,9 +264,10 @@ export function MobileKeyboardToolbar({
             togglePanel(item.id);
           }}
           active={open}
+          text={!!current}
           aria-label={item.label}
         >
-          {ICONS[item.icon]}
+          {current ? current.label : ICONS[item.icon]}
         </ToolbarButton>
       );
     }
@@ -247,7 +288,14 @@ export function MobileKeyboardToolbar({
     <div
       ref={containerRef}
       data-editor-overlay
-      className="fixed bottom-0 left-0 right-0 z-50 flex flex-col"
+      // Glass: the bar floats, two glass capsules with a gap around them, not a
+      // strip glued to the keyboard. The padding is part of the measured
+      // height, so the canvas and the bottom dock still clear the whole bar.
+      // Material: no gap, the bar docks edge to edge on top of the keyboard.
+      className={cn(
+        "fixed bottom-0 left-0 right-0 z-50 flex flex-col px-2.5 material:p-0",
+        isShort ? "pt-1 pb-1.5" : "pt-1.5 pb-2.5",
+      )}
       // Sits on the keyboard, and never below the system bars: an Android
       // gesture/nav bar taller than the reported IME inset would otherwise draw
       // its buttons straight over this row. Android injects the inset as
@@ -268,11 +316,14 @@ export function MobileKeyboardToolbar({
     >
       {/* Transient panel above the bar — a menu's options, or the more drawer. */}
       {openMenu && (
-        <PanelRow>
+        <PanelRow side="start" bottomInset={model.bottomInset}>
           {openMenu.options.map((option) => (
             <PanelCell
               key={option.id}
-              icon={option.icon}
+              // A list to choose one from (block type) is drawn as plain names
+              // with a tick on the current one; a run of commands (the table's)
+              // keeps its icons.
+              icon={openMenu.sticky ? option.icon : undefined}
               label={option.label}
               highlighted={openMenu.selected === option.id}
               onPress={() => {
@@ -288,7 +339,7 @@ export function MobileKeyboardToolbar({
         </PanelRow>
       )}
       {morePanelOpen && layout.more.length > 0 && (
-        <PanelRow>
+        <PanelRow side="end" bottomInset={model.bottomInset}>
           {layout.more.map((item) =>
             item.kind === "button" ? (
               <PanelCell
@@ -307,39 +358,46 @@ export function MobileKeyboardToolbar({
         </PanelRow>
       )}
 
-      <div
-        className={cn(
-          "flex flex-row items-stretch border-t border-border bg-background",
-          // Shorter row on a landscape phone, where the bar competes with the
-          // keyboard for what little document is left. Buttons are `h-full`.
-          isShort ? "h-10" : "h-12",
-        )}
-      >
-        {/* One scroll run: the left cluster and the contextual middle scroll
-            together, as on the native iOS bar, so a narrow phone scrolls to
-            whatever does not fit instead of squeezing the middle to nothing. */}
-        <ScrollRow className="flex min-w-0 flex-1 flex-row items-center [&>*]:shrink-0">
-          {layout.left.map(renderItem)}
-          {/* Zone divider between the left cluster and the contextual middle —
-              the in-webview counterpart to the native `zone-divider`. */}
-          {hasMiddle && <Divider />}
-          {middle.kind === "math" ? (
-            <MathRow
-              query={middle.query}
-              trigger={middle.trigger}
-              chips={mathChips}
-              onInsert={(latex) =>
-                onAction({ type: "insert-math-command", latex })
-              }
-            />
-          ) : (
-            middleItems.map(renderItem)
+      {/* Material: this row is the bar itself, one flat 48px strip with a rule
+          on its top edge. The two glass capsules inside it lose their fill,
+          shape and shadow and become plain groups of the same strip. */}
+      <div className="flex flex-row items-center gap-2 material:gap-0 material:bg-tile material:px-0.5 material:shadow-[inset_0_1px_0_var(--hairline)]">
+        <div
+          className={cn(
+            "surface-glass flex min-w-0 flex-1 flex-row items-stretch overflow-hidden rounded-full",
+            CAPSULE_FLAT,
+            // Shorter row on a landscape phone, where the bar competes with the
+            // keyboard for what little document is left. Buttons are `h-full`.
+            isShort ? "h-10" : "h-[46px]",
           )}
-        </ScrollRow>
+        >
+          {/* One scroll run: the left cluster and the contextual middle scroll
+              together, as on the native iOS bar, so a narrow phone scrolls to
+              whatever does not fit instead of squeezing the middle to nothing.
+              Glass spreads the tools across the capsule; Material packs them
+              at the start, with the overflow button right after them. */}
+          <ScrollRow className="flex min-w-0 flex-1 flex-row items-center justify-between px-1 material:flex-initial material:justify-start material:px-0 [&>*]:shrink-0">
+            {layout.left.map(renderItem)}
+            {/* Zone divider between the left cluster and the contextual middle —
+                the in-webview counterpart to the native `zone-divider`. */}
+            {hasMiddle && <Divider />}
+            {middle.kind === "math" ? (
+              <MathRow
+                query={middle.query}
+                trigger={middle.trigger}
+                chips={mathChips}
+                onInsert={(latex) =>
+                  onAction({ type: "insert-math-command", latex })
+                }
+              />
+            ) : (
+              middleItems.map(renderItem)
+            )}
+          </ScrollRow>
 
-        <div className="flex shrink-0 flex-row items-center">
+          {/* Pinned at the capsule's end, outside the scroll run. */}
           {layout.more.length > 0 && (
-            <>
+            <div className="flex shrink-0 flex-row items-stretch pe-1 material:pe-0">
               <ToolbarButton
                 onPress={() => togglePanel("more")}
                 active={morePanelOpen || moreActive}
@@ -347,9 +405,22 @@ export function MobileKeyboardToolbar({
               >
                 {ICONS.more}
               </ToolbarButton>
-              <Divider />
-            </>
+            </div>
           )}
+        </div>
+
+        {/* The pinned right end (dismiss): its own round glass button, or on
+            Material the last button of the same bar. */}
+        <div
+          className={cn(
+            "surface-glass flex shrink-0 flex-row items-stretch overflow-hidden rounded-full",
+            CAPSULE_FLAT,
+            "material:[&>button]:min-w-11",
+            isShort
+              ? "h-10 [&>button]:min-w-10"
+              : "h-[46px] [&>button]:min-w-[46px]",
+          )}
+        >
           {layout.right.map(renderItem)}
         </div>
       </div>
@@ -395,19 +466,21 @@ function MathRow({ query, trigger, chips, onInsert }: MathRowProps) {
                 name: chip.name,
               })}
               className={cn(
-                "mx-0.5 flex h-9 min-w-[44px] shrink-0 items-center justify-center rounded-md px-2.5 transition-colors active:bg-muted",
+                "mx-0.5 flex h-9 min-w-[44px] shrink-0 items-center justify-center rounded-full px-3 text-foreground transition-colors press-fill",
+                // Material: a 48px target whose fill is a 36px chip with 8px
+                // corners. The clear border is the part of the target the
+                // fill stays out of.
+                "material:h-12 material:min-w-12 material:rounded-[8px_/_14px] material:border-y-[6px] material:border-transparent material:bg-clip-padding",
                 "[&>svg]:h-auto [&>svg]:max-h-6 [&>svg]:w-auto [&>svg]:max-w-[72px]",
                 // In the live state the leftmost chip is the top match — the
                 // closest completion of the typed `\command`.
-                query !== null && index === 0
-                  ? "bg-accent text-foreground ring-1 ring-inset ring-primary/40"
-                  : "text-foreground",
+                query !== null && index === 0 && "bg-selected",
               )}
               dangerouslySetInnerHTML={{ __html: chip.svg }}
             />
           ))
       ) : (
-        <span className="shrink-0 whitespace-nowrap px-3 text-sm text-muted-foreground">
+        <span className="chrome-text-sm shrink-0 whitespace-nowrap px-3 text-muted-foreground">
           {/* Name what was searched: element names after `/`, LaTeX after `\`. */}
           {trigger === "\\"
             ? t("editor.math.noLatexCommands", "No matching LaTeX commands")
@@ -444,12 +517,47 @@ function ScrollRow({
   );
 }
 
-function PanelRow({ children }: { children: React.ReactNode }) {
+/**
+ * The transient panel above the bar, at the side of the control that opened
+ * it: a glass menu growing out of the bar, or on Material a plain menu that
+ * opens upwards from it. It floats over the document instead of adding to the
+ * bar's height, so opening it does not resize the canvas.
+ */
+function PanelRow({
+  side,
+  bottomInset,
+  children,
+}: {
+  side: "start" | "end";
+  bottomInset: number;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="w-full border-t border-border bg-background">
-      <ScrollRow className="flex w-full min-w-0 flex-row px-2 py-1.5 gap-1">
-        {children}
-      </ScrollRow>
+    <div
+      role="menu"
+      className={cn(
+        "surface-glass absolute bottom-full z-10 mb-0.5 flex w-[220px] max-w-[calc(100%-20px)] flex-col overflow-y-auto overscroll-contain rounded-menu touch-pan-y no-scrollbar",
+        // Material: the menu surface (the shared class already makes it
+        // opaque), lifted one step more, 4px above the bar, 8px of padding
+        // above and below the rows.
+        "material:mb-1 material:py-2 material:shadow-raised-2",
+        // Room for nine rows as drawn (eight 48px ones on Material), less
+        // when the keyboard leaves no space for them above the bar; then the
+        // menu scrolls.
+        "max-h-[max(126px,min(384px,var(--panel-room)))] material:max-h-[max(160px,min(400px,var(--panel-room)))]",
+        // The start menu hangs over the block-type button, which sits after
+        // undo and redo, as drawn; the overflow menu hugs the end.
+        side === "start"
+          ? "start-[min(60px,calc(100%-230px))] material:start-[min(52px,calc(100%-228px))]"
+          : "end-2.5 material:end-2",
+      )}
+      style={
+        {
+          "--panel-room": `calc(100dvh - ${bottomInset}px - 190px)`,
+        } as React.CSSProperties
+      }
+    >
+      {children}
     </div>
   );
 }
@@ -471,8 +579,11 @@ function PanelCell({
 }: PanelCellProps) {
   return (
     <button
+      type="button"
+      role="menuitemcheckbox"
+      aria-checked={highlighted}
       onMouseDown={(e) => {
-        // Preserve editor focus without cancelling the row's touch-pan scroll.
+        // Preserve editor focus without cancelling the menu's touch-pan scroll.
         e.preventDefault();
       }}
       onClick={(e) => {
@@ -481,17 +592,39 @@ function PanelCell({
       }}
       disabled={disabled}
       className={cn(
-        "flex shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-3 py-2 min-w-[52px] transition-colors",
-        highlighted
-          ? "bg-primary text-primary-foreground"
-          : "text-muted-foreground active:bg-muted",
-        disabled && "opacity-30",
+        "chrome-text flex h-[42px] w-full shrink-0 items-center gap-3 px-4 text-start text-foreground transition-colors press-fill",
+        "material:h-12 material:px-3",
+        "[&>svg]:size-5 [&>svg]:shrink-0",
+        disabled && "opacity-30 material:opacity-[0.38]",
       )}
     >
-      {icon && ICONS[icon]}
-      <span className="text-[10px] leading-none whitespace-nowrap">
-        {label}
-      </span>
+      {icon && (
+        // Green, like every icon in the phone's small menus and list rows; on
+        // Material grey and 24px, and a chosen row shows the tick instead.
+        <span
+          className={cn(
+            "shrink-0 text-primary material:size-6 material:place-items-center material:text-muted-foreground [&>svg]:size-5 material:[&>svg]:size-6",
+            highlighted ? "material:hidden" : "material:grid",
+          )}
+        >
+          {ICONS[icon]}
+        </span>
+      )}
+      {/* Material marks the chosen row with a tick at the start. A row with
+          neither a tick nor an icon keeps the slot blank, so labels line up. */}
+      {(highlighted || !icon) && (
+        <span
+          aria-hidden="true"
+          className="hidden size-6 shrink-0 material:block"
+        >
+          {highlighted && <Check className="size-6" />}
+        </span>
+      )}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {/* Glass ticks the chosen row at the end, in green. */}
+      {highlighted && (
+        <Check aria-hidden="true" className="text-primary material:hidden" />
+      )}
     </button>
   );
 }
@@ -500,6 +633,8 @@ interface ToolbarButtonProps {
   onPress: () => void;
   disabled?: boolean;
   active?: boolean;
+  /** A short text label instead of an icon: drawn as a small pill. */
+  text?: boolean;
   "aria-label"?: string;
   children: React.ReactNode;
 }
@@ -508,6 +643,7 @@ function ToolbarButton({
   onPress,
   disabled = false,
   active = false,
+  text = false,
   children,
   ...rest
 }: ToolbarButtonProps) {
@@ -528,18 +664,55 @@ function ToolbarButton({
       }}
       disabled={disabled}
       className={cn(
-        "flex items-center justify-center w-11 h-full transition-colors",
-        active ? "text-primary" : "text-muted-foreground",
-        disabled && "opacity-30",
-        !disabled && "active:bg-muted",
+        "flex items-center justify-center rounded-full transition-colors",
+        // Material: every control is a 48px-tall target. The clear border is
+        // the part of the target the pressed and chosen fills stay out of, so
+        // they draw 40px high inside it and never run into a neighbour.
+        "material:h-12 material:border-y-4 material:border-transparent material:bg-clip-padding",
+        text
+          ? cn(
+              "chrome-text-sm mx-0.5 h-9 max-w-[9.5rem] px-[13px] font-semibold text-foreground",
+              // Material: a text button with a drop-down arrow, as drawn. It
+              // shows no fill while its menu is open.
+              "material:mx-0 material:gap-0.5 material:ps-2.5 material:pe-1 material:font-medium",
+              active && "bg-selected material:bg-transparent",
+            )
+          : cn(
+              "h-full w-10 [&>svg]:size-[22px]",
+              // Material: a bare 24px icon in a 44px-wide target; a control
+              // that is on gets the grey round fill instead of a green icon.
+              "material:w-11 material:border-x-2 material:[&>svg]:size-6",
+              active
+                ? "text-primary material:bg-selected material:text-foreground"
+                : "text-foreground",
+            ),
+        disabled && "opacity-30 material:opacity-[0.38]",
+        !disabled && "press-fill",
       )}
       {...rest}
     >
-      {children}
+      {text ? (
+        <>
+          <span className="truncate">{children}</span>
+          {/* Material's filled drop-down arrow (Lucide has no filled one). */}
+          <svg
+            aria-hidden="true"
+            className="hidden size-5 shrink-0 material:block"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+          >
+            <path d="M7 10l5 5 5-5z" />
+          </svg>
+        </>
+      ) : (
+        children
+      )}
     </button>
   );
 }
 
 function Divider() {
-  return <div className="w-px h-6 bg-border mx-0.5 shrink-0" />;
+  return (
+    <div className="mx-1 h-[22px] w-px shrink-0 bg-hairline material:h-6" />
+  );
 }

@@ -10,6 +10,8 @@ import {
   LinkMark,
   ListNode,
   type MarkOverlayCtx,
+  type MarkStyle,
+  type MarkStyleCtx,
   QuoteNode,
   type NodeActivateCtx,
   type NodeActivation,
@@ -162,6 +164,14 @@ export function openImageUploadMenu(
  * `"link-tooltip"` / `"link-edit"` keys to the React components (`NODE_OVERLAYS`).
  */
 class TasferLinkMark extends LinkMark {
+  /** A link keeps the colour of the text around it; only its underline is tinted. */
+  override style({ styles }: MarkStyleCtx): MarkStyle {
+    const link = styles.textFormats.link;
+    return {
+      underline: { color: link.color, thickness: link.underlineThickness },
+    };
+  }
+
   override overlays(c: MarkOverlayCtx): readonly NodeOverlay[] {
     const menu = c.state.ui.activeMenu;
     // The edit popover must take precedence over the hover tooltip. Opening the

@@ -4,22 +4,79 @@ import {
   AlignJustify,
   AlignLeft,
   AlignRight,
-  ArrowDownToLine,
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ArrowUpToLine,
+  ArrowLeft,
+  ArrowRight,
   Check,
-  Columns3,
-  MoveLeft,
-  MoveRight,
-  Rows3,
-  Table2,
-  Trash2,
+  Table,
+  X,
 } from "lucide-react";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TableAlign, TableInsertSide, TableShape } from "@tasfer/table";
 import { cn } from "@/lib/utils";
+import {
+  DRAWN_MENU_PANEL_PADDING as MENU_PANEL_PADDING,
+  DRAWN_MENU_ROW as MENU_ROW,
+  DRAWN_MENU_ROW_ICON as MENU_ROW_ICON,
+  DRAWN_MENU_SEPARATOR as MENU_SEPARATOR,
+  DRAWN_POPUP_PANEL as POPUP_PANEL,
+  MENU_ROW_IDLE,
+} from "./menuStyles";
+
+/** A row of the grid, lying flat, and a column of it, standing. */
+const ROW_BAR =
+  "M5 9h14a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z";
+const COLUMN_BAR =
+  "M10 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z";
+
+/**
+ * The row and column glyphs. "Select" is the bar alone; "add" is the bar that
+ * is there now, pushed aside, with a plus on the side the new one lands. The
+ * icon set has no such glyphs, so they are drawn here in its style (24px grid,
+ * round strokes).
+ */
+const LINE_ICONS = {
+  row: [ROW_BAR],
+  column: [COLUMN_BAR],
+  "row-above": [
+    "M5 14h14a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z",
+    "M12 5v6",
+    "M9 8h6",
+  ],
+  "row-below": [
+    "M5 5h14a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+    "M12 13v6",
+    "M9 16h6",
+  ],
+  "column-before": [
+    "M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z",
+    "M5 12h6",
+    "M8 9v6",
+  ],
+  "column-after": [
+    "M6 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z",
+    "M13 12h6",
+    "M16 9v6",
+  ],
+};
+
+function LineIcon({ kind }: { kind: keyof typeof LINE_ICONS }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {LINE_ICONS[kind].map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
 
 interface TableToolsProps {
   /** The grid at the caret — the source of truth for every control's state. */
@@ -70,9 +127,10 @@ interface TableToolsRow {
  *
  * The commands read as a menu rather than a strip of glyphs: they are named
  * operations ("Add row above", "Align center"), and a row of unlabeled arrows
- * asked the user to decode which arrow meant which axis. So the grip opens the
- * same popover shell the canvas context menu uses — same rows, same check-marked
- * state — and only the way in differs. That includes how it goes away: a press
+ * asked the user to decode which arrow meant which axis. So the grip opens a
+ * popover menu built like the canvas context menu (named rows, a check-marked
+ * state) in the look the redesign canvas draws for it, beside the grip rather
+ * than over the cell. It goes away the way that menu does, too: a press
  * outside dismisses it, wherever it lands. A press on another cell still moves
  * the caret there (the menu never swallows it), so the grip is waiting in the
  * new cell, one click from the same commands.
@@ -133,11 +191,13 @@ export function TableTools({
   useLayoutEffect(() => {
     const width = gripRef.current?.offsetWidth ?? 0;
     const height = gripRef.current?.offsetHeight ?? 0;
-    const GAP = 6;
+    const GAP = 4;
+    // Tucked in from the cell's edge, so it reads as that cell's handle.
+    const INSET = 8;
     const gridLeft = grid.x - anchor.x;
     const gridRight = gridLeft + grid.width;
     const left = Math.min(
-      Math.max(gridLeft, 0),
+      Math.max(gridLeft, INSET),
       Math.max(gridLeft, gridRight - width),
     );
     // Above the cell, unless the table's top row is where the caret is and the
@@ -157,19 +217,19 @@ export function TableTools({
     {
       id: "row-select",
       label: t("editor.table.selectRow", "Select row"),
-      icon: <Rows3 className="size-4" />,
+      icon: <LineIcon kind="row" />,
       onSelect: onSelectRow,
     },
     {
       id: "row-above",
       label: t("editor.table.addRowAbove", "Add row above"),
-      icon: <ArrowUpToLine className="size-4" />,
+      icon: <LineIcon kind="row-above" />,
       onSelect: () => onInsertRow("before"),
     },
     {
       id: "row-below",
       label: t("editor.table.addRowBelow", "Add row below"),
-      icon: <ArrowDownToLine className="size-4" />,
+      icon: <LineIcon kind="row-below" />,
       onSelect: () => onInsertRow("after"),
     },
     ...(shape.rows > 1
@@ -177,7 +237,7 @@ export function TableTools({
           {
             id: "row-delete",
             label: t("editor.table.removeRow", "Remove row"),
-            icon: <Trash2 className="size-4" />,
+            icon: <X />,
             onSelect: onDeleteRow,
             destructive: true,
           },
@@ -189,19 +249,19 @@ export function TableTools({
     {
       id: "column-select",
       label: t("editor.table.selectColumn", "Select column"),
-      icon: <Columns3 className="size-4" />,
+      icon: <LineIcon kind="column" />,
       onSelect: onSelectColumn,
     },
     {
       id: "column-before",
       label: t("editor.table.addColumnBefore", "Add column before"),
-      icon: <ArrowLeftToLine className="size-4" />,
+      icon: <LineIcon kind="column-before" />,
       onSelect: () => onInsertColumn("before"),
     },
     {
       id: "column-after",
       label: t("editor.table.addColumnAfter", "Add column after"),
-      icon: <ArrowRightToLine className="size-4" />,
+      icon: <LineIcon kind="column-after" />,
       onSelect: () => onInsertColumn("after"),
     },
     // A move with nowhere to go is left out the way an impossible delete is:
@@ -212,7 +272,7 @@ export function TableTools({
           {
             id: "column-left",
             label: t("editor.table.moveColumnLeft", "Move column left"),
-            icon: <MoveLeft className="size-4" />,
+            icon: <ArrowLeft />,
             onSelect: () => onMoveColumn(shape.columnIndex - 1),
           },
         ]
@@ -222,7 +282,7 @@ export function TableTools({
           {
             id: "column-right",
             label: t("editor.table.moveColumnRight", "Move column right"),
-            icon: <MoveRight className="size-4" />,
+            icon: <ArrowRight />,
             onSelect: () => onMoveColumn(shape.columnIndex + 1),
           },
         ]
@@ -232,7 +292,7 @@ export function TableTools({
           {
             id: "column-delete",
             label: t("editor.table.removeColumn", "Remove column"),
-            icon: <Trash2 className="size-4" />,
+            icon: <X />,
             onSelect: onDeleteColumn,
             destructive: true,
           },
@@ -244,28 +304,28 @@ export function TableTools({
     {
       id: "align-default",
       label: t("editor.table.alignDefault", "Default alignment"),
-      icon: <AlignJustify className="size-4" />,
+      icon: <AlignJustify />,
       onSelect: () => onAlign(null),
       active: shape.align === null,
     },
     {
       id: "align-left",
       label: t("editor.table.alignLeft", "Align left"),
-      icon: <AlignLeft className="size-4" />,
+      icon: <AlignLeft />,
       onSelect: () => onAlign("left"),
       active: shape.align === "left",
     },
     {
       id: "align-center",
       label: t("editor.table.alignCenter", "Align center"),
-      icon: <AlignCenter className="size-4" />,
+      icon: <AlignCenter />,
       onSelect: () => onAlign("center"),
       active: shape.align === "center",
     },
     {
       id: "align-right",
       label: t("editor.table.alignRight", "Align right"),
-      icon: <AlignRight className="size-4" />,
+      icon: <AlignRight />,
       onSelect: () => onAlign("right"),
       active: shape.align === "right",
     },
@@ -285,26 +345,31 @@ export function TableTools({
             aria-label={t("editor.table.tools", "Table tools")}
             title={t("editor.table.tools", "Table tools")}
             className={cn(
-              "flex size-6 items-center justify-center rounded-md border border-border bg-popover shadow-sm",
+              "flex size-6 items-center justify-center rounded-(--radius-button-xs) bg-panel outline-none transition-colors [box-shadow:inset_0_0_0_1px_var(--hairline),0_4px_12px_color-mix(in_oklab,var(--float-shade)_56%,transparent)] focus-visible:ring-3 focus-visible:ring-ring",
               open
                 ? "text-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <Table2 className="size-3.5" />
+            <Table
+              aria-hidden="true"
+              className="size-3.5 [stroke-width:var(--icon-stroke)]"
+            />
           </button>
         </Popover.Trigger>
         <Popover.Portal container={container}>
           <Popover.Content
             ref={contentRef}
-            className="bg-popover/95 backdrop-blur-xl rounded-xl border border-border/60 p-1.5 min-w-[200px] z-50 select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-100"
-            style={{
-              boxShadow:
-                "0 0 0 0.5px rgba(0,0,0,0.03), 0 2px 4px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.1), 0 24px 48px rgba(0,0,0,0.06)",
-            }}
-            side="top"
+            className={cn(
+              POPUP_PANEL,
+              MENU_PANEL_PADDING,
+              "z-50 flex w-56 flex-col pointer-events-auto animate-in fade-in zoom-in-95 duration-100",
+            )}
+            // Beside the grip, top edges level, so the menu covers neither the
+            // cell being changed nor the rows above it.
+            side="right"
             align="start"
-            sideOffset={6}
+            sideOffset={8}
             collisionBoundary={container}
             collisionPadding={10}
             // Focus stays on the editor's hidden input: the commands act on the
@@ -326,7 +391,7 @@ export function TableTools({
 }
 
 function Separator() {
-  return <div aria-hidden className="my-1 h-px bg-border/60" />;
+  return <div aria-hidden className={cn(MENU_SEPARATOR, "shrink-0")} />;
 }
 
 /**
@@ -344,26 +409,28 @@ function Rows({ rows }: { rows: TableToolsRow[] }) {
           onClick={row.onSelect}
           aria-pressed={row.active}
           className={cn(
-            "group w-full px-2.5 py-[7px] flex items-center gap-2.5 rounded-[9px] text-[13px] font-medium transition-all duration-75",
-            "hover:bg-accent hover:text-accent-foreground active:bg-accent/80 active:scale-[0.98]",
-            row.active ? "text-primary" : "text-popover-foreground",
-            row.destructive && "hover:bg-destructive/10 hover:text-destructive",
+            MENU_ROW,
+            "shrink-0",
+            MENU_ROW_IDLE,
+            // A delete is red, icon included; it lights up grey like the rest.
+            row.destructive && "text-destructive",
           )}
         >
-          {/* The icon sits a shade back from its label, but takes the row's own
-              colour on hover so a destructive row goes red as one piece. */}
           <span
-            className={cn(
-              "w-4 h-4 flex items-center justify-center shrink-0",
-              row.active
-                ? "text-primary"
-                : "text-muted-foreground group-hover:text-inherit",
-            )}
+            className={cn(MENU_ROW_ICON, row.destructive && "text-destructive")}
           >
             {row.icon}
           </span>
-          <span className="flex-1 text-start">{row.label}</span>
-          {row.active && <Check size={13} className="text-primary" />}
+          <span className="min-w-0 flex-1 truncate">{row.label}</span>
+          {row.active && (
+            // The chosen alignment is marked by a green tick, not by colour or
+            // weight on the row itself.
+            <Check
+              aria-hidden="true"
+              strokeWidth={2.2}
+              className="size-[15px] shrink-0 text-primary"
+            />
+          )}
         </button>
       ))}
     </>

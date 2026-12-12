@@ -29,6 +29,8 @@ import { ScrollArea } from "../components/ui/scroll-area";
 import { shouldOpenKeyboardMenu } from "./keyboardMenuInput";
 import { activeTreeMath } from "./treeMath";
 import { rankSlashItems } from "../lib/slashRanking";
+import { cn } from "../lib/utils";
+import { MENU_LABEL, MENU_ROW, MENU_ROW_IDLE, POPUP_PANEL } from "./menuStyles";
 
 /** Block types the slash menu can insert. Assignable to the engine's `Block["type"]`. */
 export type SlashBlockType =
@@ -590,7 +592,10 @@ const SlashMenuList: React.FC<SlashMenuListProps> = ({
       />
       <Popover.Portal>
         <Popover.Content
-          className="bg-popover rounded-xl shadow-lg border border-border/50 min-w-[320px] max-w-[380px] z-50 select-none overflow-hidden"
+          className={cn(
+            POPUP_PANEL,
+            "z-50 min-w-[300px] max-w-[380px] overflow-hidden",
+          )}
           side="bottom"
           align="start"
           sideOffset={5}
@@ -598,10 +603,10 @@ const SlashMenuList: React.FC<SlashMenuListProps> = ({
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
           <ScrollArea style={{ maxHeight }}>
-            <div className="py-2">
+            <div className="p-1 mobile:p-0 mobile:py-1">
               {Object.entries(groupedActions).map(([category, actions]) => (
                 <div key={category}>
-                  <div className="px-4 py-2 text-xs font-medium text-muted-foreground/70 uppercase tracking-wide">
+                  <div className={MENU_LABEL}>
                     {categoryLabels[category] || category}
                   </div>
                   {actions.map((action) => {
@@ -610,38 +615,37 @@ const SlashMenuList: React.FC<SlashMenuListProps> = ({
                     return (
                       <button
                         key={action.id}
+                        type="button"
                         ref={isSelected ? selectedRef : null}
-                        className={`w-full px-3 py-2 flex items-center gap-3 transition-colors ${
-                          isSelected ? "bg-accent" : "hover:bg-accent/50"
-                        }`}
+                        className={cn(
+                          MENU_ROW,
+                          "gap-2.5 py-1.5",
+                          isSelected ? "bg-selected" : MENU_ROW_IDLE,
+                        )}
                         onClick={() => onSelect(action)}
                         onMouseDown={(e) => {
                           e.preventDefault();
                         }}
                       >
-                        <div
-                          className={`flex-shrink-0 w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "flex size-8 shrink-0 items-center justify-center rounded-control-sm bg-hover transition-colors mobile:size-9 mobile:rounded-control",
                             isSelected
-                              ? "bg-primary/15 text-primary"
-                              : "bg-muted/60 text-muted-foreground"
-                          }`}
+                              ? "text-foreground"
+                              : "text-muted-foreground",
+                          )}
                         >
                           {action.icon}
-                        </div>
-                        <div className="flex-1 text-start min-w-0">
-                          <div
-                            className={`font-medium text-sm ${
-                              isSelected
-                                ? "text-primary"
-                                : "text-popover-foreground"
-                            }`}
-                          >
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col text-start">
+                          <span className="truncate font-medium">
                             {action.label}
-                          </div>
-                          <div className="text-xs text-muted-foreground truncate">
+                          </span>
+                          <span className="chrome-text-sm truncate text-muted-foreground">
                             {action.description}
-                          </div>
-                        </div>
+                          </span>
+                        </span>
                       </button>
                     );
                   })}

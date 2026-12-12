@@ -84,23 +84,23 @@ function UserAvatarItem({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className={style.avatarSlot} onClick={onClick}>
-          <div
-            className={style.userAvatar}
-            style={{
-              ['--avatar-color' as string]: color,
-              ['--avatar-color-text' as string]: '#ffffff',
-              borderColor: color,
-            }}
-          >
-            {avatarUrl ? (
-              <img src={avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            ) : (
-              initials
-            )}
-          </div>
-          <DeviceCountBadge count={devices.length} color={color} />
-        </div>
+        <button
+          type="button"
+          className={style.avatarSlot}
+          data-clickable={user.avatar ? "" : undefined}
+          aria-label={displayName}
+          onClick={onClick}
+        >
+          <span className={style.avatarBox}>
+            <span
+              className={style.userAvatar}
+              style={{ ['--avatar-color' as string]: color }}
+            >
+              {avatarUrl ? <img src={avatarUrl} alt="" /> : initials}
+            </span>
+            <DeviceCountBadge count={devices.length} color={color} />
+          </span>
+        </button>
       </TooltipTrigger>
       <TooltipContent>
         {multiDevice ? (

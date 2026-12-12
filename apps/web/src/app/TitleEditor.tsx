@@ -15,7 +15,7 @@ import { appSchema } from "../editorSchema";
 import { getAppFontRegistry, onAppFontRegistryChange } from "../fonts";
 import { cn } from "../lib/utils";
 import { useEditorCore } from "./editorCore";
-import useResponsive from "./hooks/useResponsive";
+import useMobileLayout from "./hooks/useMobileLayout";
 import { suppressFormattingToolbar } from "./mobileToolbarSuppression";
 
 /**
@@ -31,19 +31,20 @@ const titleSchema = appSchema.restrict({
 
 /**
  * The `Input` component's box metrics (see `components/ui/input.tsx`), which
- * this surface reproduces on canvas. They are authored in rem, exactly like the
- * component's Tailwind classes — `h-9` (2.25rem) box, `px-2.5` (0.625rem)
- * horizontal padding, typography `text-base` (1rem/1.5rem) dropping to
- * `md:text-sm` (0.875rem/1.25rem) on desktop — and resolved against the live
- * root font size in {@link titleInputTheme}, so the canvas follows a browser
- * font-size / rem-scale change the same way its DOM siblings do. Only the 1px
- * border is px-authored and never scales. Text weight/color are the input's
- * inherited defaults, not the page-heading style — the title should be
- * indistinguishable from a native text field.
+ * this surface reproduces on canvas. They mirror the tokens the component reads
+ * from `styles.css`, which are authored in px and change with the layout:
+ * `--field-h` (32px, 44px on phone), `--field-px` (10px, 16px on phone) and the
+ * `chrome-text` size (13px on an 18px line, 17px on a 22px line on phone). The
+ * phone set applies under the same query as the `mobile:` variant, read here
+ * through `useMobileLayout()`. Text weight/color are the input's inherited
+ * defaults, not the page-heading style — the title should sit next to a native
+ * text field without looking like a different control.
  */
-const INPUT_BOX = { height: 2.25, borderPx: 1, paddingX: 0.625 } as const;
-const INPUT_TEXT = { fontSize: 1, lineHeight: 1.5 } as const; // text-base
-const INPUT_TEXT_MD = { fontSize: 0.875, lineHeight: 1.25 } as const; // md:text-sm
+const INPUT_BORDER_PX = 1;
+const INPUT_BOX = { height: 32, paddingX: 10 } as const; // --field-h, --field-px
+const INPUT_BOX_MOBILE = { height: 44, paddingX: 16 } as const;
+const INPUT_TEXT = { fontSize: 13, lineHeight: 18 } as const; // chrome-text
+const INPUT_TEXT_MOBILE = { fontSize: 17, lineHeight: 22 } as const;
 const INPUT_FONT_WEIGHT = "normal";
 
 /**
@@ -59,24 +60,18 @@ const INPUT_FONT_WEIGHT = "normal";
  * fixed input height instead of overflowing and clipping.
  *
  * Recomputed (and re-pushed via `setTheme`) whenever an input dependency
- * changes: the `md` breakpoint, font faces finishing loading, the font
+ * changes: the phone/desktop layout, font faces finishing loading, the font
  * registry swapping stacks, or a dark-mode toggle changing the CSS variables
  * read here.
  */
-function titleInputTheme(isDesktop: boolean): EditorTheme {
+function titleInputTheme(isMobile: boolean): EditorTheme {
   // Placeholder in every empty state — a text field shows its placeholder
   // whether or not it is focused, unlike the body editor's caret-block ghosts.
   const placeholder = { showUnfocused: true };
   if (typeof document === "undefined") return { styles: { placeholder } };
 
-  // Resolve the rem scale the moment the theme is built — every re-push
-  // trigger (breakpoint, fonts, dark-mode class) recomputes from the current
-  // root font size, keeping the canvas in step with its rem-sized DOM chrome.
-  const rem =
-    parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const text = isDesktop ? INPUT_TEXT_MD : INPUT_TEXT;
-  const fontSize = text.fontSize * rem;
-  const lineHeight = text.lineHeight * rem;
+  const box = isMobile ? INPUT_BOX_MOBILE : INPUT_BOX;
+  const { fontSize, lineHeight } = isMobile ? INPUT_TEXT_MOBILE : INPUT_TEXT;
   const fonts = getAppFontRegistry();
   const metrics = getFontMetrics(
     fontSize,
@@ -93,7 +88,7 @@ function titleInputTheme(isDesktop: boolean): EditorTheme {
     ? metrics.descent
     : fontSize * 0.2;
   const lineBox = Math.max(lineHeight, ascent + descent);
-  const innerHeight = INPUT_BOX.height * rem - 2 * INPUT_BOX.borderPx;
+  const innerHeight = box.height - 2 * INPUT_BORDER_PX;
   const padY = Math.max(0, (innerHeight - lineBox) / 2);
 
   // The input's text and placeholder colors are the app-wide `--foreground` /
@@ -121,8 +116,8 @@ function titleInputTheme(isDesktop: boolean): EditorTheme {
       canvas: {
         paddingTop: padY,
         paddingBottom: padY,
-        paddingLeft: INPUT_BOX.paddingX * rem,
-        paddingRight: INPUT_BOX.paddingX * rem,
+        paddingLeft: box.paddingX,
+        paddingRight: box.paddingX,
       },
       // A native input's caret is a bare bar. The engine's touch drag handle
       // (stem + circle under the caret) extends ~13px below the caret, which
@@ -193,7 +188,8 @@ export function TitleEditor({
   className,
   style,
 }: TitleEditorProps) {
-  const isDesktop = useResponsive("(min-width: 768px)");
+  // The same switch the `Input` makes in CSS with the `mobile:` variant.
+  const { isMobile } = useMobileLayout();
 
   // useEditorCore supplies the shared theme, strings, and live re-theming — the
   // same core the body PageEditor mounts on. We add only the title-specific
@@ -205,7 +201,7 @@ export function TitleEditor({
     window: titleBlockWindow(),
     editable,
     autoHeight,
-    theme: titleInputTheme(isDesktop),
+    theme: titleInputTheme(isMobile),
     ariaLabel: i18next.t("editor.titleAriaLabel", "Page title"),
     placeholder: {
       heading1: placeholder ?? i18next.t("common.title", "Title"),
@@ -214,16 +210,13 @@ export function TitleEditor({
 
   // Keep the Input-mirroring overrides current after mount. The core's live
   // theming re-pushes tokens/fonts, but this surface's overrides also depend on
-  // the breakpoint, the measured font metrics (which change when faces finish
-  // loading or the registry swaps stacks), CSS variables that flip with the
-  // `.dark` class, and the root font size (the rem scale all the box metrics
-  // resolve against) — each re-push deep-merges over the core's theme. `style`
-  // is observed alongside `class` so an app-set inline root font-size (a UI
-  // scale setting) re-derives the rem metrics; a browser-level font-size change
-  // has no event and is picked up on the next push.
+  // the phone/desktop layout, the measured font metrics (which change when
+  // faces finish loading or the registry swaps stacks) and CSS variables that
+  // flip with the `.dark` class — each re-push deep-merges over the core's
+  // theme.
   useEffect(() => {
     if (!editor) return;
-    const push = () => editor.setTheme(titleInputTheme(isDesktop));
+    const push = () => editor.setTheme(titleInputTheme(isMobile));
     push();
     const darkObserver = new MutationObserver(push);
     darkObserver.observe(document.documentElement, {
@@ -237,7 +230,7 @@ export function TitleEditor({
       offFontsReady();
       offRegistry();
     };
-  }, [editor, isDesktop]);
+  }, [editor, isMobile]);
 
   // A single-line title has no block formatting, so while it holds focus the
   // mobile formatting toolbar (native iOS accessory / Android-web React bar,
@@ -283,16 +276,16 @@ export function TitleEditor({
   return (
     <div
       ref={containerRef}
-      // The Input component's chrome (border, radius, shadow, dark surface),
+      // The Input component's chrome (border, radius, page-colour fill),
       // minus its px/py/text classes — spacing and typography are painted by
       // the canvas from the same metrics. Focus lands on the editor's hidden
       // input inside the container, so the ring uses focus-within.
       className={cn(
         "tasfer-title-editor",
-        "border-input dark:bg-input/30 w-full min-w-0 rounded-md border bg-transparent shadow-xs transition-[color,box-shadow] outline-none",
+        "w-full min-w-0 rounded-(--radius-field) border border-input bg-background transition-[color,box-shadow] outline-none",
         editable &&
-          "focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-3",
-        autoHeight ? "min-h-9" : "h-9",
+          "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring",
+        autoHeight ? "min-h-(--field-h)" : "h-(--field-h)",
         className,
       )}
       style={style}

@@ -3,7 +3,9 @@ import * as Popover from "@radix-ui/react-popover";
 import { useTranslation } from "react-i18next";
 import { Input } from "../components/ui/input";
 import { Button } from "../components/ui/button";
-import { Link2, Trash2 } from "lucide-react";
+import { Link, Trash } from "lucide-react";
+import { cn } from "../lib/utils";
+import { DRAWN_POPUP_PANEL as POPUP_PANEL } from "./menuStyles";
 
 interface LinkEditPopoverProps {
   x: number;
@@ -63,59 +65,59 @@ export const LinkEditPopover: React.FC<LinkEditPopoverProps> = ({
       />
       <Popover.Portal container={container}>
         <Popover.Content
-          className="bg-popover border border-border rounded-lg shadow-lg p-4 min-w-[320px] max-w-[400px] z-50 select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+          className={cn(
+            POPUP_PANEL,
+            "z-50 flex w-[340px] flex-col gap-2.5 p-3 pointer-events-auto animate-in fade-in zoom-in-95 duration-150",
+          )}
           side="bottom"
           align="start"
-          sideOffset={8}
+          // The anchor sits 2px under the link's line; the panel hangs 6px
+          // below that line.
+          sideOffset={4}
           collisionBoundary={collisionBoundary}
           collisionPadding={10}
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
-          <div className="space-y-4">
-            {/* Header */}
-            <div className="flex items-center gap-2 pb-2 border-b border-border">
-              <Link2 className="w-4 h-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold text-foreground">
-                {t("editor.link.editLinkTitle", "Edit Link")}
-              </h3>
-            </div>
-
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="link-url"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  URL
-                </label>
-                <Input
-                  id="link-url"
-                  type="url"
-                  value={editedUrl}
-                  onChange={(e) => handleUrlChange(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="https://example.com"
-                  className="h-9"
-                  autoFocus
-                />
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="flex items-center justify-start pt-2 border-t border-border">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleClear}
-                onMouseDown={(e) => e.preventDefault()}
-                className="text-destructive hover:text-destructive hover:bg-destructive/10"
-              >
-                <Trash2 className="w-4 h-4 me-2" />
-                {t("editor.link.clearLink", "Clear Link")}
-              </Button>
-            </div>
+          {/* Header, ruled off from the field */}
+          <div className="flex items-center gap-2 border-b border-hairline pb-2.5">
+            <Link
+              aria-hidden="true"
+              className="size-[15px] shrink-0 text-muted-foreground [stroke-width:var(--icon-stroke)]"
+            />
+            <h3 className="font-semibold text-foreground">
+              {t("editor.link.editLinkTitle", "Edit Link")}
+            </h3>
           </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="link-url" className="font-medium text-foreground">
+              {t("image.url", "URL")}
+            </label>
+            <Input
+              id="link-url"
+              type="url"
+              value={editedUrl}
+              onChange={(e) => handleUrlChange(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="https://example.com"
+              // The address is drawn at the label's weight.
+              className="font-medium"
+              autoFocus
+            />
+          </div>
+
+          <Button
+            variant="ghost"
+            onClick={handleClear}
+            onMouseDown={(e) => e.preventDefault()}
+            // 7px + the button's own 1px edge: the icon lines up with the
+            // field above.
+            className="-ms-1.5 self-start px-[7px] text-destructive hover:text-destructive"
+          >
+            <Trash className="size-3.5 [stroke-width:var(--icon-stroke)]" />
+            {t("editor.link.clearLink", "Clear Link")}
+          </Button>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

@@ -14,6 +14,7 @@ import {
   type SelectionSpan,
 } from "@/lib/documentStats";
 import useLocalStorage from "../hooks/useLocalStorage";
+import { isPhoneLayout } from "../../editorTheme";
 import type { CursorUser } from "@tasfer/provider-core/cursors";
 import type { Block } from "@tasfer/editor";
 
@@ -52,9 +53,83 @@ export const applyDensityToRoot = (density: number): void => {
   }
 };
 
-// Flow-text blocks the canvas scale resizes. The horizontal rule (`line`) and
-// non-text blocks (image, math) are excluded — they carry no `fontSize`.
-const DENSITY_SCALED_BLOCKS = [
+// The engine's default block styles, resolved once. Only the code block still
+// scales from these; the prose blocks use the document type below.
+const BASE_BLOCK_STYLES = resolveTheme().blocks;
+
+/** One prose block's type, in px at 1.0× density. */
+interface BlockType {
+  fontSize: number;
+  /** Line box in px (the engine takes a multiple of `fontSize`). */
+  line: number;
+  fontWeight: string;
+  /** Space above the block; the engine skips it on the document's first block. */
+  paddingTop: number;
+  /** Space below the block. */
+  paddingBottom: number;
+}
+
+interface DocumentType {
+  heading1: BlockType;
+  heading2: BlockType;
+  heading3: BlockType;
+  paragraph: BlockType;
+  bulletList: BlockType;
+  numberedList: BlockType;
+  todoList: BlockType;
+  quote: {
+    /** Above the quote, on top of the previous block's own space below. */
+    marginTop: number;
+    /** Below the quote; the next block adds nothing of its own. */
+    marginBottom: number;
+    /** Rule to text. */
+    accentGap: number;
+  };
+}
+
+const BODY: BlockType = {
+  fontSize: 16,
+  line: 26,
+  fontWeight: "normal",
+  paddingTop: 0,
+  paddingBottom: 12,
+};
+// Items of one list sit 4px apart; to-dos keep the flat 12px between blocks.
+const LIST_ITEM: BlockType = { ...BODY, paddingBottom: 4 };
+
+/**
+ * The document's type: a bold title, semibold section headings, and body text
+ * at 16 on a 26 line with a flat 12px between blocks. Headings follow the
+ * redesign drawing. The body is looser than the drawing's 16 on 24 with 8px
+ * between blocks, to suit IBM Plex Sans, the default document face. Desktop and
+ * phone differ only in heading sizes and the space around headings and quotes.
+ * Heading 3 is not in the drawing; it continues the scale one step down.
+ *
+ * The title's space below is 2px under the drawn 18 / 14.
+ */
+const DESKTOP_TYPE: DocumentType = {
+  heading1: { fontSize: 34, line: 44, fontWeight: "700", paddingTop: 26, paddingBottom: 16 },
+  heading2: { fontSize: 22, line: 32, fontWeight: "600", paddingTop: 18, paddingBottom: 8 },
+  heading3: { fontSize: 18, line: 28, fontWeight: "600", paddingTop: 12, paddingBottom: 8 },
+  paragraph: BODY,
+  bulletList: LIST_ITEM,
+  numberedList: LIST_ITEM,
+  todoList: BODY,
+  quote: { marginTop: 8, marginBottom: 16, accentGap: 16 },
+};
+
+const PHONE_TYPE: DocumentType = {
+  heading1: { fontSize: 28, line: 36, fontWeight: "700", paddingTop: 20, paddingBottom: 12 },
+  heading2: { fontSize: 20, line: 28, fontWeight: "600", paddingTop: 12, paddingBottom: 8 },
+  heading3: { fontSize: 17, line: 24, fontWeight: "600", paddingTop: 10, paddingBottom: 8 },
+  paragraph: BODY,
+  bulletList: LIST_ITEM,
+  numberedList: LIST_ITEM,
+  todoList: BODY,
+  quote: { marginTop: 6, marginBottom: 14, accentGap: 14 },
+};
+
+const TEXT_BLOCKS = [
   "heading1",
   "heading2",
   "heading3",
@@ -62,34 +137,53 @@ const DENSITY_SCALED_BLOCKS = [
   "bulletList",
   "numberedList",
   "todoList",
-  "quote",
-  "code",
 ] as const;
 
-// The engine's default block styles, resolved once. The density scale multiplies
-// these engine numbers rather than duplicating them here, so the two can't drift.
-const BASE_BLOCK_STYLES = resolveTheme().blocks;
-
 /**
- * A theme patch that scales the editor canvas by `density` to match the rem
- * scale applied to the rest of the app. The canvas is headless and sizes in px,
- * so rem changes don't reach it — instead each flow-text block's `fontSize` and
- * inter-block gap are multiplied (unitless `lineHeight` rides on `fontSize`, so
- * it needs no separate scaling). Applied per editor instance via
+ * The document's type (sizes, weights, line heights and the space between
+ * blocks) as a theme patch, scaled by `density` to match the rem scale applied
+ * to the rest of the app. The canvas is headless and sizes in px, so rem changes
+ * don't reach it — instead every size and gap is multiplied here (unitless
+ * `lineHeight` rides on `fontSize`). Applied per editor instance via
  * `editor.setTheme(...)`, the same headless path used for font family and width;
  * `setTheme` deep-merges, so this rides alongside those patches and reflows the
  * canvas without a re-mount.
+ *
+ * `phone` picks the phone type; it defaults to the current window, by the same
+ * rule as the page gutter.
  */
-export const editorThemeForDensity = (density: number): EditorTheme => {
-  const blocks: Record<string, { fontSize: number; paddingBottom: number }> =
-    {};
-  for (const key of DENSITY_SCALED_BLOCKS) {
-    const base = BASE_BLOCK_STYLES[key];
+export const editorThemeForDensity = (
+  density: number,
+  phone: boolean = isPhoneLayout(),
+): EditorTheme => {
+  const type = phone ? PHONE_TYPE : DESKTOP_TYPE;
+  const blocks: Record<string, Record<string, number | string>> = {};
+  for (const key of TEXT_BLOCKS) {
+    const block = type[key];
     blocks[key] = {
-      fontSize: base.fontSize * density,
-      paddingBottom: base.paddingBottom * density,
+      fontSize: block.fontSize * density,
+      fontWeight: block.fontWeight,
+      lineHeight: block.line / block.fontSize,
+      paddingTop: block.paddingTop * density,
+      paddingBottom: block.paddingBottom * density,
     };
   }
+  // The quote is body text behind a rule: no inner padding, so the rule is
+  // exactly as tall as the text and the margins carry all the space around it.
+  blocks.quote = {
+    fontSize: BODY.fontSize * density,
+    lineHeight: BODY.line / BODY.fontSize,
+    paddingY: 0,
+    paddingBottom: 0,
+    joinedPaddingY: 2 * density,
+    marginTop: type.quote.marginTop * density,
+    marginBottom: type.quote.marginBottom * density,
+    accentGap: type.quote.accentGap * density,
+  };
+  blocks.code = {
+    fontSize: BASE_BLOCK_STYLES.code.fontSize * density,
+    paddingBottom: BASE_BLOCK_STYLES.code.paddingBottom * density,
+  };
   // `blocks` is a DeepPartial<BlockStyles>; the Record shape widens the keys, so
   // assert back to the theme's partial style tree.
   return { styles: { blocks } } as EditorTheme;
@@ -142,6 +236,19 @@ interface PageSettingsContextType {
   // Find in document
   onOpenFind: (() => void) | null;
   setOnOpenFind: (callback: (() => void) | null) => void;
+  /**
+   * The find bar is open on the page. On phone it takes the place of the
+   * page's bottom bar, which reads this to step aside.
+   */
+  isFindOpen: boolean;
+  setIsFindOpen: (open: boolean) => void;
+  /**
+   * Starts the cover flow on the open page: adds an image at the top and opens
+   * its upload picker. Null when the page already has a cover or cannot be
+   * edited, so the page menu knows to leave its row out.
+   */
+  onAddCover: (() => void) | null;
+  setOnAddCover: (callback: (() => void) | null) => void;
 }
 
 const PageSettingsContext = createContext<PageSettingsContextType | undefined>(
@@ -149,21 +256,22 @@ const PageSettingsContext = createContext<PageSettingsContextType | undefined>(
 );
 
 export const fontStyleToFamily = (style: FontStyle): FontFamily => {
-  return style === "serif" ? "libre-baskerville" : "poppins";
+  return style === "serif" ? "libre-baskerville" : "ibm-plex-sans";
 };
 
 // Target reading-column width (px) for the "narrow" editor-width setting. The
 // canvas is headless, so width is expressed as horizontal padding rather than a
 // CSS max-width (see horizontalPaddingForWidth).
 export const NARROW_CONTENT_WIDTH = 720;
-// Mirrors the engine's default horizontal gutters (packages/editor styles.ts).
+// Mirrors the engine's default desktop gutter (packages/editor styles.ts).
 const WIDE_HORIZONTAL_PADDING = 40;
-const MOBILE_HORIZONTAL_PADDING = 16;
+// The phone page gutter in the redesign (the engine's own default is 16).
+const MOBILE_HORIZONTAL_PADDING = 20;
 
 /**
  * Symmetric horizontal canvas padding (px) for the selected editor width. The
- * width control is desktop-only, so on narrow (mobile) screens we mirror the
- * engine's small default gutter and ignore the setting. On wide screens "wide"
+ * width control is desktop-only, so on narrow (mobile) screens we use the
+ * phone gutter and ignore the setting. On wide screens "wide"
  * keeps the default gutter while "narrow" centers a fixed reading column,
  * clamped so it never shrinks below the default gutter on smaller containers.
  */
@@ -198,6 +306,8 @@ export const PageSettingsProvider: React.FC<{ children: React.ReactNode }> = ({
   const [permission, setPermission] = useState<PagePermission>("owner");
   const [isPageArchived, setIsPageArchived] = useState(false);
   const [onOpenFind, setOnOpenFindState] = useState<(() => void) | null>(null);
+  const [isFindOpen, setIsFindOpen] = useState(false);
+  const [onAddCover, setOnAddCoverState] = useState<(() => void) | null>(null);
 
   // The selected family is applied per editor instance: MountedEditor reads
   // `fontStyle` and pushes it via `editor.setTheme({ fontFamily })` (no global).
@@ -245,6 +355,10 @@ export const PageSettingsProvider: React.FC<{ children: React.ReactNode }> = ({
     setOnOpenFindState(() => callback);
   }, []);
 
+  const setOnAddCover = useCallback((callback: (() => void) | null) => {
+    setOnAddCoverState(() => callback);
+  }, []);
+
   return (
     <PageSettingsContext.Provider
       value={{
@@ -277,6 +391,10 @@ export const PageSettingsProvider: React.FC<{ children: React.ReactNode }> = ({
         setIsPageArchived,
         onOpenFind,
         setOnOpenFind,
+        isFindOpen,
+        setIsFindOpen,
+        onAddCover,
+        setOnAddCover,
       }}
     >
       {children}

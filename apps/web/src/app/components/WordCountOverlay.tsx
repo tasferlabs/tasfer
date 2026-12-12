@@ -2,7 +2,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveEditor } from "../contexts/ActiveEditorContext";
+import { cn } from "@/lib/utils";
 import { usePageSettings } from "../contexts/PageSettingsContext";
+import useMobileLayout from "../hooks/useMobileLayout";
 import { WordCountDetails } from "./WordCountDetails";
 
 export function WordCountOverlay() {
@@ -11,6 +13,7 @@ export function WordCountOverlay() {
   const { t } = useTranslation();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const reduceMotion = useReducedMotion();
+  const { isMobile } = useMobileLayout();
 
   const openDetails = useCallback(() => {
     // Drop the editor's focus so the soft keyboard retracts: these are read-only
@@ -34,8 +37,16 @@ export function WordCountOverlay() {
         defaultValue_other: "{{count, number}} words",
       });
 
-  const pillClass =
-    "flex h-8 cursor-pointer select-none items-center rounded-full border border-border bg-popover/95 px-3 shadow-lg backdrop-blur-xl transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  // Desktop: the quiet count at the bottom corner of the page, as plain grey
+  // text on the page colour (so document text scrolling under it stays
+  // readable). Phone: a glass capsule, like the other floating controls; on
+  // Material a small opaque tonal chip above the bottom bar.
+  const pillClass = cn(
+    "chrome-text-sm cursor-pointer select-none tabular-nums text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring",
+    isMobile
+      ? "glass-button w-auto px-4 material:h-8 material:rounded-[8px] material:bg-tonal material:px-3 material:font-medium material:text-on-tonal material:hover:text-on-tonal material:data-pressed:bg-[color-mix(in_oklab,var(--on-tonal)_12%,var(--tonal))]"
+      : "flex h-[30px] items-center rounded-control bg-background px-2",
+  );
   const motionProps = {
     initial: { opacity: 0, y: 4, scale: 0.96 },
     animate: { opacity: 1, y: 0, scale: 1 },
@@ -68,9 +79,7 @@ export function WordCountOverlay() {
             }
             aria-haspopup="dialog"
           >
-            <span className="text-xs font-medium text-muted-foreground">
-              {label}
-            </span>
+            {label}
           </motion.button>
         )}
       </AnimatePresence>

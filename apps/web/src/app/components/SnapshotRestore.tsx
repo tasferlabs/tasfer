@@ -2,11 +2,7 @@ import { Button } from "@/components/ui/button";
 import {
   Drawer,
   DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
   DrawerDescription,
-  DrawerFooter,
-  DrawerClose,
 } from "@/components/ui/drawer";
 import {
   Sheet,
@@ -16,18 +12,8 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Eye,
-  FilePlus2,
-  History,
-  Paintbrush,
-  PencilLine,
-  Plus,
-  RefreshCw,
-  Replace,
-  Trash2,
-} from "lucide-react";
-import { useState, useMemo, useCallback } from "react";
+import { History } from "lucide-react";
+import { Fragment, useState, useMemo, useCallback } from "react";
 import { RelativeDate } from "@/components/ui/relative-date";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -36,7 +22,9 @@ import { formatDatePreferred } from "@/lib/dateTimePreferences";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
 import { cn } from "@/lib/utils";
 import useMobileLayout from "../hooks/useMobileLayout";
+import usePhoneLook from "../hooks/usePhoneLook";
 import { useConfirmation } from "./ConfirmationDialog";
+import { SheetHeader as PhoneSheetHeader } from "./PageDialogShell";
 import { usePageSettings } from "../contexts/PageSettingsContext";
 import { useAuth } from "../contexts/AuthContext";
 import {
@@ -62,17 +50,8 @@ import { versionCharDelta, versionLabel } from "./versionLabel";
  * Radix's own `min-width: 100%` on that div is left alone — as a block it means
  * "fill the viewport", which is what a short list wants.
  */
-const SCROLL_VIEWPORT_BLOCK = "[&_[data-radix-scroll-area-viewport]>div]:!block";
-
-const KIND_ICON = {
-  created: FilePlus2,
-  replaced: Replace,
-  deletion: Trash2,
-  addition: Plus,
-  rewrite: RefreshCw,
-  formatting: Paintbrush,
-  edit: PencilLine,
-} as const;
+const SCROLL_VIEWPORT_BLOCK =
+  "[&_[data-radix-scroll-area-viewport]>div]:!block";
 
 /**
  * Maps the CRDT peer ids on a version entry to the person who was editing.
@@ -111,41 +90,45 @@ function VersionRow({
   onSelect,
 }: VersionRowProps) {
   const { t } = useTranslation();
-  const Icon = KIND_ICON[version.kind] ?? PencilLine;
   const delta = versionCharDelta(version, t);
   const label = versionLabel(version, t);
+  // When, how much, and who: one quiet line, the parts set off by dots.
+  const meta = [
+    version.createdAt > 0 && (
+      <RelativeDate key="when" date={new Date(version.createdAt)} />
+    ),
+    delta && <span key="delta">{delta}</span>,
+    authorName && (
+      <span key="who" className="truncate">
+        {authorName}
+      </span>
+    ),
+  ].filter(Boolean);
 
   return (
     <button
       type="button"
       onClick={() => onSelect(version)}
-      aria-current={selected}
-      className={cn(
-        "w-full min-w-0 text-start flex items-start gap-3 rounded-md px-2 py-2.5 transition-colors",
-        selected ? "bg-accent" : "hover:bg-accent/50",
-      )}
+      aria-pressed={selected}
+      // `list-row` brings the hover, selected and focus looks, and on phone the
+      // hairline between rows. A version is two lines of text and no icon, a
+      // little more curved on desktop than a one-line row. Material: a 72px
+      // two-line tile, regular weight, and the chosen one tonal (from
+      // `list-row`).
+      className="list-row min-w-0 flex-col items-stretch justify-center gap-[3px] py-2 font-medium desktop:rounded-[10px] desktop:px-2.5 mobile:gap-0.5 mobile:py-[11px] material:min-h-[72px] material:gap-0 material:py-2 material:font-normal"
     >
-      <Icon
-        className={cn(
-          "h-4 w-4 mt-0.5 shrink-0",
-          version.kind === "deletion"
-            ? "text-destructive"
-            : "text-muted-foreground",
-        )}
-      />
-      <span className="min-w-0 flex-1">
-        {/* A label naming a heading can outrun the column; the row shows what
-            fits and the title carries the rest. */}
-        <span className="block text-sm font-medium truncate" title={label}>
-          {label}
-        </span>
-        <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-          {version.createdAt > 0 && (
-            <RelativeDate date={new Date(version.createdAt)} />
-          )}
-          {delta && <span className="tabular-nums">{delta}</span>}
-          {authorName && <span className="truncate">{authorName}</span>}
-        </span>
+      {/* A label naming a heading can outrun the column; the row shows what
+          fits and the title carries the rest. */}
+      <span className="block truncate" title={label}>
+        {label}
+      </span>
+      <span className="flex min-w-0 items-center gap-x-1 text-[12px] leading-4 font-normal text-muted-foreground tabular-nums mobile:text-[13px] mobile:leading-[18px] material:text-[14px] material:leading-5">
+        {meta.map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && <span aria-hidden>·</span>}
+            {part}
+          </Fragment>
+        ))}
       </span>
     </button>
   );
@@ -167,21 +150,28 @@ function VersionList({
   onSelect,
 }: VersionListProps) {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
   // Re-render when this person changes a date or time setting on any device.
   useDateTimePrefs();
   const { selfKey, nameFor } = useVersionAuthors(spaceId);
 
   // A date heading only where the day actually turns over — the list is short
   // enough now that bucketing it into "last 5 minutes / last hour / earlier"
-  // would split a handful of rows across more headings than rows.
-  const rows = useMemo(() => {
+  // would split a handful of rows across more headings than rows. Each day is
+  // its own group, so on phone it can sit in its own card.
+  const days = useMemo(() => {
     let lastDay: string | null = null;
-    return versions.map((version) => {
+    const groups: {
+      heading: number | null;
+      rows: { version: IVersion; authorName: string | null }[];
+    }[] = [];
+    for (const version of versions) {
       const day =
         version.createdAt > 0
           ? new Date(version.createdAt).toDateString()
           : null;
-      const heading = day !== null && day !== lastDay ? version.createdAt : null;
+      const heading =
+        day !== null && day !== lastDay ? version.createdAt : null;
       if (day !== null) lastDay = day;
 
       // Name the author only when it wasn't just this device: on a page nobody
@@ -189,14 +179,18 @@ function VersionList({
       const others = version.peerIds.filter((id) => id !== selfKey);
       const authorName = others.length > 0 ? nameFor(others[0]) : null;
 
-      return { version, heading, authorName };
-    });
+      if (heading !== null || groups.length === 0) {
+        groups.push({ heading, rows: [] });
+      }
+      groups[groups.length - 1].rows.push({ version, authorName });
+    }
+    return groups;
   }, [versions, selfKey, nameFor]);
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground mb-4" />
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
+        <div className="mb-3 size-6 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-muted-foreground" />
         <p className="text-muted-foreground">
           {t("snapshot.loading", "Loading versions...")}
         </p>
@@ -206,12 +200,12 @@ function VersionList({
 
   if (versions.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
-        <History className="h-12 w-12 text-muted-foreground/50 mb-4" />
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
+        <History className="mb-3 size-8 text-muted-foreground/50" />
         <p className="text-muted-foreground">
           {t("snapshot.noSnapshots", "No version history available")}
         </p>
-        <p className="text-xs text-muted-foreground/70 mt-1">
+        <p className="chrome-text-sm mt-1 text-muted-foreground/70">
           {t(
             "snapshot.createdAutomatically",
             "Versions are derived from your edit history",
@@ -223,24 +217,34 @@ function VersionList({
 
   return (
     <ScrollArea className={cn("flex-1 overflow-hidden", SCROLL_VIEWPORT_BLOCK)}>
-      <div className="min-w-0 p-4 pt-0 space-y-0.5">
-        {rows.map(({ version, heading, authorName }) => (
-          <div key={version.id}>
-            {heading !== null && (
-              <p className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">
-                {formatDatePreferred(new Date(heading), {
+      <div className="flex min-w-0 flex-col gap-3 px-0.5 pb-1 mobile:gap-[18px] mobile:px-0 mobile:pb-0 material:gap-4">
+        {days.map((day) => (
+          <div
+            key={day.rows[0].version.id}
+            className="flex min-w-0 flex-col mobile:gap-2"
+          >
+            {day.heading !== null && (
+              // Material: a section label, 14/20 medium.
+              <p className="chrome-text-xs flex h-[26px] items-center px-2 font-semibold text-muted-foreground tabular-nums mobile:h-auto mobile:px-4 mobile:font-normal material:text-[14px] material:leading-5 material:font-medium">
+                {formatDatePreferred(new Date(day.heading), {
                   month: "short",
                   day: "numeric",
                   year: "numeric",
                 })}
               </p>
             )}
-            <VersionRow
-              version={version}
-              selected={version.id === selectedId}
-              authorName={authorName}
-              onSelect={onSelect}
-            />
+            {/* Phone: each day's versions sit in one curved card. */}
+            <div className={isMobile ? "list-card" : "flex flex-col gap-px"}>
+              {day.rows.map(({ version, authorName }) => (
+                <VersionRow
+                  key={version.id}
+                  version={version}
+                  selected={version.id === selectedId}
+                  authorName={authorName}
+                  onSelect={onSelect}
+                />
+              ))}
+            </div>
           </div>
         ))}
       </div>
@@ -268,6 +272,9 @@ export function SnapshotRestore({
   const [internalOpen, setInternalOpen] = useState(false);
   const [selected, setSelected] = useState<IVersion | null>(null);
   const { isMobile } = useMobileLayout();
+  // Material swaps the bottom sheet for a full-screen dialog, so this reads
+  // the look. Everything else Material changes is in the classes.
+  const material = usePhoneLook() === "material";
   const isRtl = i18n.dir() === "rtl";
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -375,8 +382,6 @@ export function SnapshotRestore({
     t,
   ]);
 
-  const handleBack = useCallback(() => setSelected(null), []);
-
   const list = (
     <VersionList
       versions={versions ?? []}
@@ -393,11 +398,11 @@ export function SnapshotRestore({
       blocks={selectedBlocks ?? null}
       previousBlocks={previousBlocks ?? null}
       isLoading={isLoadingBlocks}
-      onBack={handleBack}
       onRestore={handleRestore}
       onFork={handleFork}
       isForking={isForking}
       forkOnly={forkOnly}
+      hideActions={isMobile}
     />
   ) : null;
 
@@ -406,62 +411,122 @@ export function SnapshotRestore({
     : t("snapshot.restorePrevious", "Restore a previous version of this page");
 
   if (isMobile) {
+    // Same guards the preview's own buttons use on desktop.
+    const noContent = !selectedBlocks || selectedBlocks.length === 0;
+    const forkButtonLabel = isForking
+      ? t("snapshot.forking", "Forking...")
+      : t("snapshot.fork", "Fork");
+    const hasVersions = !isLoading && (versions?.length ?? 0) > 0;
+
     return (
-      <>
-        <Drawer open={open} onOpenChange={handleOpenChange}>
-          <DrawerContent className="desktop:max-h-[85vh] flex flex-col">
-            <DrawerHeader className="shrink-0">
-              <DrawerTitle>
-                {t("snapshot.versionHistory", "Version history")}
-              </DrawerTitle>
-              <DrawerDescription>{description}</DrawerDescription>
-            </DrawerHeader>
-            {/* The ScrollArea sizes off its parent, so the parent has to be a
-                column flex box with a real height — otherwise the list grows to
-                its content and gets clipped by the drawer with no scrollbar. */}
-            <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+      <Drawer
+        open={open}
+        onOpenChange={handleOpenChange}
+        // A full-screen dialog is closed with its X, not dragged away.
+        handleOnly={material}
+      >
+        {/* Glass: a sheet as tall as its content; a long list scrolls inside
+            it. Material: a full-screen dialog. */}
+        <DrawerContent fit={!material} fullScreen className="flex flex-col">
+          {/* Close on the leading side, the title, and the sheet's one main
+              action on the trailing side: a pill on glass, a text button in
+              the bar on Material. */}
+          <PhoneSheetHeader
+            title={t("snapshot.versionHistory", "Version history")}
+            onLeading={() => handleOpenChange(false)}
+            fullScreen
+            action={
+              forkOnly ? (
+                <Button onClick={handleFork} disabled={isForking || noContent}>
+                  {forkButtonLabel}
+                </Button>
+              ) : (
+                <Button onClick={handleRestore} disabled={noContent}>
+                  {t("common.restore", "Restore")}
+                </Button>
+              )
+            }
+          />
+          <DrawerDescription className="sr-only">
+            {description}
+          </DrawerDescription>
+          {/* The ScrollArea sizes off its parent, so the parent has to be a
+              column flex box with a real height — otherwise the list grows to
+              its content and gets clipped by the drawer with no scrollbar. */}
+          <div className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-hidden px-3 pt-1.5 pb-[30px] material:gap-4 material:px-4 material:pt-2 material:pb-4">
+            {/* The preview takes its room only once a version is picked.
+                Material: a 12px outlined card. */}
+            {preview && (
+              <div className="surface-well flex h-[236px] shrink-0 flex-col overflow-hidden rounded-(--radius-card) material:h-[228px] material:rounded-xl">
+                {preview}
+              </div>
+            )}
+            {/* Material: the dialog fills the screen, so the list is only as
+                tall as its rows and Fork sits right under it; a long list
+                still shrinks and scrolls. */}
+            <div
+              className={cn(
+                "flex min-h-0 flex-1 flex-col overflow-hidden",
+                hasVersions && "material:flex-initial",
+              )}
+            >
               {list}
             </div>
-            <DrawerFooter className="shrink-0">
-              <DrawerClose asChild>
-                <Button variant="outline">{t("common.cancel", "Cancel")}</Button>
-              </DrawerClose>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-
-        <Drawer
-          open={!!selected}
-          onOpenChange={(next) => !next && setSelected(null)}
-        >
-          <DrawerContent className="desktop:h-[95vh]">{preview}</DrawerContent>
-        </Drawer>
-      </>
+            {!forkOnly && hasVersions && (
+              <Button
+                variant="secondary"
+                size="lg"
+                className="w-full shrink-0"
+                onClick={handleFork}
+                disabled={isForking || noContent}
+              >
+                {forkButtonLabel}
+              </Button>
+            )}
+          </div>
+        </DrawerContent>
+      </Drawer>
     );
   }
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
+      {/* The shared sheet floats 8px inside the window with its own height;
+          only the width is set here. It opens as the list alone, and grows to
+          nearly the whole window (up to 1152px) once a version is picked and
+          there is something to preview. On the macOS app it stops short of
+          the window buttons instead of sliding under them, leaving the same
+          28px after them that the window leaves before them. */}
       <SheetContent
         side={isRtl ? "left" : "right"}
-        className="w-full sm:!max-w-xl md:!max-w-4xl lg:!max-w-5xl xl:!max-w-6xl flex flex-col"
+        className={cn(
+          "!max-w-none transition-[width] motion-reduce:transition-none",
+          selected
+            ? "!w-[min(calc(100%-1rem),1152px)] [body.electron-mac_&]:!w-[min(calc(100%-1.5rem-var(--mac-traffic-light-inset)),1152px)]"
+            : "!w-[min(calc(100%-1rem),340px)]",
+        )}
       >
-        <SheetHeader>
+        <SheetHeader className="shrink-0 gap-[3px] pe-12">
           <SheetTitle>
             {t("snapshot.versionHistory", "Version history")}
           </SheetTitle>
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>
-        <div className="flex flex-1 basis-full gap-4 overflow-hidden mt-4">
-          <div className="flex-1 overflow-hidden h-full">
-            {preview ?? (
-              <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
-                <Eye className="h-12 w-12 mb-4 opacity-50" />
-                <p>{t("snapshot.selectToPreview", "Select a version to preview")}</p>
-              </div>
+        <div className="flex min-h-0 flex-1 gap-2.5 px-2.5 pb-2.5">
+          {/* The preview well: page colour inside the grey sheet. */}
+          {preview && (
+            <div className="surface-well min-w-0 flex-1 overflow-hidden rounded-[12px]">
+              {preview}
+            </div>
+          )}
+          {/* Alone, the list fills the slim sheet. Beside the preview it keeps
+              its own column, slimmer in a narrow window. */}
+          <div
+            className={cn(
+              "flex flex-col overflow-hidden",
+              preview ? "w-64 shrink-0 lg:w-80" : "min-w-0 flex-1",
             )}
-          </div>
-          <div className="w-80 shrink-0 border-s pe-4 flex flex-col h-full overflow-hidden">
+          >
             {list}
           </div>
         </div>
