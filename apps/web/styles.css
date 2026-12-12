@@ -121,6 +121,7 @@
   --color-hairline: var(--hairline);
   --color-glass: var(--glass);
   --color-scrim: var(--scrim);
+  --color-scrim-strong: var(--scrim-strong);
   --color-scrim-soft: var(--scrim-soft);
   /* Material surfaces (see the Material block further down). */
   --color-tile: var(--tile);
@@ -224,6 +225,9 @@
   --radius-button-xs: 6px;
   --scrim: oklch(0 0 0 / 50%);
   --scrim-soft: oklch(0 0 0 / 18%);
+  /* Behind a picture shown on its own, where the page is not blurred: dark
+     enough that the page's text does not read through the caption. */
+  --scrim-strong: oklch(0 0 0 / 88%);
   /* The canvas draws the drop under a dialog or sheet, and under a glass
      button, the same in light and dark. */
   --float-shade: oklch(0 0 0 / 45%);

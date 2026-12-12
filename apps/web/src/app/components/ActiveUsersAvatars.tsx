@@ -87,7 +87,6 @@ function UserAvatarItem({
         <button
           type="button"
           className={style.avatarSlot}
-          data-clickable={user.avatar ? "" : undefined}
           aria-label={displayName}
           onClick={onClick}
         >
@@ -139,8 +138,17 @@ function UserAvatarItem({
 
 export function ActiveUsersAvatars({ users }: ActiveUsersAvatarsProps) {
   const nameFallback = useNameFallback();
-  const [previewUser, setPreviewUser] = useState<CursorUser | null>(null);
+  const deviceLabel = useDeviceLabel();
+  // The person whose avatar was opened, with the devices they are here from.
+  const [preview, setPreview] = useState<{
+    user: CursorUser;
+    devices: CursorUser[];
+  } | null>(null);
+  const previewUser = preview?.user ?? null;
   const previewAvatarUrl = useAssetUrl(previewUser?.avatar);
+  const previewName = previewUser
+    ? getDisplayName(previewUser, nameFallback(previewUser))
+    : null;
 
   if (users.length === 0) return null;
 
@@ -164,17 +172,39 @@ export function ActiveUsersAvatars({ users }: ActiveUsersAvatarsProps) {
             displayName={displayNames[i]}
             showDevice={isCollidingName(displayNames[i], colliding)}
             devices={devices}
-            onClick={() => user.avatar && setPreviewUser(user)}
+            onClick={() => setPreview({ user, devices })}
           />
         ))}
       </div>
 
       <AvatarPreviewDialog
-        open={!!previewUser}
-        onOpenChange={(open) => { if (!open) setPreviewUser(null); }}
+        open={!!preview}
+        onOpenChange={(open) => { if (!open) setPreview(null); }}
         imageUrl={previewAvatarUrl}
-        name={previewUser ? getDisplayName(previewUser, nameFallback(previewUser)) : null}
-      />
+        name={previewName}
+        // Only for someone with no picture, so a picture that is still
+        // loading does not flash the initial first.
+        initials={
+          previewUser?.avatar ? null : previewName?.charAt(0).toUpperCase()
+        }
+        color={
+          previewUser &&
+          (previewUser.color ??
+            getColorForPeer(previewUser.name || previewUser.peerId))
+        }
+      >
+        {/* A phone has no hover tooltip, so this is where the devices show. */}
+        {preview && (
+          <ul className="chrome-text flex flex-col items-center gap-1 text-white/70 drop-shadow-md">
+            {preview.devices.map((device) => (
+              <li key={device.peerId} className="flex items-center gap-1.5">
+                <DeviceIcon deviceType={device.deviceType} />
+                <span>{deviceLabel(device.deviceType)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </AvatarPreviewDialog>
     </TooltipProvider>
   );
 }

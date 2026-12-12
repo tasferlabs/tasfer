@@ -398,15 +398,11 @@
   border-radius: var(--radius-control);
   color: var(--foreground);
   font-weight: 500;
-  cursor: default;
-}
-
-.appSidebarHeader .appSidebarProfile[data-clickable] {
   cursor: pointer;
 }
 
 @media (hover: hover) {
-  .appSidebarHeader .appSidebarProfile[data-clickable]:hover {
+  .appSidebarHeader .appSidebarProfile:hover {
     background-color: var(--hover);
   }
 }
@@ -1550,10 +1546,6 @@
   transition:
     margin-inline-start 0.2s ease,
     transform 0.2s ease;
-  cursor: default;
-}
-
-.avatarSlot[data-clickable] {
   cursor: pointer;
 }
 

@@ -1474,8 +1474,7 @@ export function SidebarContent({
                     variant="unstyled"
                     size="unstyled"
                     className={style.appSidebarProfile}
-                    data-clickable={avatarUrl ? "" : undefined}
-                    onClick={() => avatarUrl && setAvatarPreviewOpen(true)}
+                    onClick={() => setAvatarPreviewOpen(true)}
                   >
                     {avatarMark}
                     <span className="truncate">{displayName}</span>
@@ -1722,6 +1721,7 @@ export function SidebarContent({
         onOpenChange={setAvatarPreviewOpen}
         imageUrl={avatarUrl}
         name={displayName}
+        initials={user?.avatar ? null : initials}
       />
     </>
   );

@@ -437,9 +437,9 @@ function MemberAvatar({
       <div
         // Material: the 40px mark of a two-line tile.
         className="chrome-text-xs flex size-7 items-center justify-center overflow-hidden rounded-full avatar-tint material:size-10 material:text-[15px] material:font-medium"
-        style={{ cursor: avatar ? "pointer" : undefined }}
+        style={{ cursor: "pointer" }}
         // Lets the shared press feedback treat it as a control (see press.ts).
-        data-pressable={avatar ? "" : undefined}
+        data-pressable=""
         onClick={onClick}
       >
         {avatarUrl ? (
@@ -616,7 +616,7 @@ function MemberRow({
   member: ISpacePerson;
   spaceId: string;
   dimmed?: boolean;
-  onPreview: (avatar: string, name: string | null) => void;
+  onPreview: (avatar: string | null, name: string | null) => void;
   /** Public key of the device this app runs on, when known. */
   selfDeviceId?: string;
 }) {
@@ -657,11 +657,10 @@ function MemberRow({
         name={member.userName}
         deviceCount={deviceCount}
         onClick={(event) => {
-          if (!member.userAvatar) return;
           // Inside an expandable row the avatar keeps its own job: opening the
           // picture, not the device list.
           event.stopPropagation();
-          onPreview(member.userAvatar, member.userName);
+          onPreview(member.userAvatar ?? null, member.userName);
         }}
       />
       <div className="min-w-0 flex-1 text-start">
@@ -836,7 +835,7 @@ function MembersTab({
   const { isMobile } = useMobileLayout();
 
   const [previewMember, setPreviewMember] = useState<{
-    avatar: string;
+    avatar: string | null;
     name: string | null;
   } | null>(null);
   const previewAvatarUrl = useAssetUrl(previewMember?.avatar);
@@ -883,7 +882,7 @@ function MembersTab({
     if (confirmed) makePersonal(spaceId);
   }
 
-  const handlePreview = (avatar: string, name: string | null) =>
+  const handlePreview = (avatar: string | null, name: string | null) =>
     setPreviewMember({ avatar, name });
 
   // Split by activity tier so stale / never-seen members can be folded away
@@ -1084,6 +1083,11 @@ function MembersTab({
         onOpenChange={(open) => { if (!open) setPreviewMember(null); }}
         imageUrl={previewAvatarUrl}
         name={previewMember?.name}
+        initials={
+          previewMember?.avatar
+            ? null
+            : previewMember?.name?.charAt(0).toUpperCase() || "?"
+        }
       />
     </div>
   );
