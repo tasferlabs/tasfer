@@ -63,7 +63,7 @@ export const YearPicker = ({
 
   return (
     <div className="max-h-[280px] w-full overflow-y-auto">
-      <div className="grid grid-cols-4 gap-y-2 gap-x-4 w-full">
+      <div className="grid w-full grid-cols-4 gap-x-2 gap-y-1 p-1">
         {years.map((year) => (
           <button
             type="button"
@@ -80,10 +80,12 @@ export const YearPicker = ({
               setYearView(false);
             }}
             className={cn(
-              'rounded-md p-1 cursor-pointer transition-colors text-base',
+              'chrome-text min-h-(--control-h-sm) cursor-pointer rounded-(--radius-button) px-1 tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring mobile:min-h-11',
+              // Same marks as the day grid: the picked year is a green fill,
+              // this year is green type.
               selectedYearNum === year
-                ? 'bg-primary text-primary-foreground hover:bg-primary/80'
-                : 'hover:bg-accent'
+                ? 'bg-primary font-semibold text-primary-foreground'
+                : cn('hover:bg-hover press-fill', year === currentYear && 'font-semibold text-primary')
             )}
           >
             {year}

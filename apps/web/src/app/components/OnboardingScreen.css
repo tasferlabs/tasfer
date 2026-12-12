@@ -1,42 +1,43 @@
 /* OnboardingScreen.css — Tasfer first-run flow.
  *
- * Ported from the Claude Design handoff bundle (onboarding/Onboarding.css +
- * extra.css). The prototype referenced its own `--cy-*` token mirror; here the
- * `ob-*` classes are rewired onto the app's real design tokens (--background,
- * --foreground, --primary, --muted, --border, --radius, …) so the flow themes
- * with the app's light/dark switch automatically.
+ * Phone: the drawn first-run screen. A hero (mark, headline, grey paragraph)
+ * fills the page, and the choices sit at the bottom in thumb reach: a curved
+ * card of rows, the main button as a full-width pill, quiet text buttons
+ * under it.
+ *
+ * Desktop: the same steps inside the app's dialog panel, buttons bottom right.
+ *
+ * The phone rules here are the glass look (Apple devices). The Material look
+ * (every other phone) redraws them at the end of this file.
+ *
+ * Colours, sizes and corners come from the shared tokens in styles.css, so the
+ * flow follows light/dark and the phone/desktop switch by itself. This file is
+ * unlayered on purpose: its rules win over the utility classes the shared
+ * Button and Dialog ship with.
  */
 
-/* Tokens + typography for every shell the flow renders in. The dialog shells
-   are portaled to <body>, so they can't inherit these from `.ob-wrap`. */
 .ob-wrap,
 .ob-dialog,
 .ob-cam-dialog {
-  /* tokens the prototype pulled from its DS mirror, inlined onto real values */
   --ob-dur-fast: 0.15s;
   --ob-dur-base: 0.28s;
   --ob-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --ob-shadow-xs: 0 1px 2px oklch(0 0 0 / 0.04);
-  --ob-shadow-sm: 0 1px 3px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.04);
-  --ob-shadow-popover:
-    0 0 0 0.5px oklch(0 0 0 / 0.04),
-    0 2px 6px oklch(0 0 0 / 0.04),
-    0 12px 32px oklch(0 0 0 / 0.10),
-    0 28px 56px oklch(0 0 0 / 0.06);
-  /* Noto Sans Arabic sits behind Poppins, which has no Arabic coverage: Latin
-     runs stay in Poppins, Arabic resolves here instead of the OS fallback. The
-     face is only present once `loadArabicFonts()` has run (Arabic locale only);
-     until then this entry is inert. */
-  --ob-font-sans:
-    "Poppins", "Noto Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, sans-serif;
 
   color: var(--foreground);
-  font-family: var(--ob-font-sans);
+  font-family: var(--font-chrome);
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── shell: full-screen page (mobile) ──────────────────────────────────── */
+/* The shared Button keeps a 1px see-through border, which makes its fill 2px
+   smaller than its box. The drawn buttons are filled edge to edge. */
+.ob-wrap .button-square-ripple,
+.ob-dialog .button-square-ripple {
+  background-clip: border-box;
+}
+
+/* ── shell: full-screen page (phone) ───────────────────────────────────── */
 .ob-wrap {
   /* Fixed (not min-) height so this element is itself the bounded scroll
      container — with min-height it would grow to fit content and overflow-y
@@ -46,10 +47,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* Content starts at the top and the action row sits at the bottom, in thumb
-     reach — see the `.ob-wrap .ob-card` rules below. */
-  padding: calc(16px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))
-    16px calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  /* The drawing leaves 34px under the last button, home bar included. */
+  padding: max(
+      80px,
+      calc(21px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))
+    )
+    0
+    max(34px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
   background: var(--background);
   overflow-y: auto;
 }
@@ -64,27 +68,32 @@
   z-index: 60;
 }
 
-/* The dialog content is only a positioner here — `.ob-card` stays the surface,
-   so these strip its own padding, background and ring. Unlayered, so they win
-   over the utility classes the primitive ships with. */
+/* The dialog keeps its own panel (fill, hairline, corners, padding); it only
+   has to scroll when a step is taller than the window. */
 .ob-dialog {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  width: 100%;
-  /* the card's 420px plus room for its shadow inside the scroll box */
-  max-width: 436px;
-  max-height: calc(100dvh - 48px);
-  padding: 8px;
   gap: 0;
-  background: transparent;
-  box-shadow: none;
+  max-height: calc(100dvh - 48px);
   overflow-y: auto;
 }
 
-/* The QR scanner's own dialog keeps the primitive's surface. */
+/* The QR scanner's own dialog. */
 .ob-cam-dialog {
   display: block;
+}
+
+/* ── card: one step ────────────────────────────────────────────────────── */
+.ob-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+/* On phone the card is the page: it fills it (and may grow past it and
+   scroll), so the hero can centre and the choices can sit at the bottom. */
+.ob-wrap .ob-card {
+  flex: 1 0 auto;
+  max-width: 480px;
 }
 
 /* ── card head: progress dots + escape hatch ───────────────────────────── */
@@ -93,34 +102,26 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  /* The height "Skip setup" gives the row, kept on the last step where it is
-     hidden, so the page doesn't shift up between steps. */
-  min-height: 18px;
+  min-height: 6px;
   margin-bottom: 16px;
 }
+.ob-wrap .ob-head {
+  min-height: 0;
+  margin-bottom: 0;
+}
+/* Phone: the drawn first-run screen has no progress dots. The step count stays
+   for screen readers. */
+.ob-wrap .ob-dots {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Desktop: the quiet way out sits at the start of the button row. */
 .ob-skip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  font: 500 12.5px var(--ob-font-sans);
+  margin-inline: -8px auto;
   color: var(--muted-foreground);
-  transition: color var(--ob-dur-fast);
-}
-.ob-skip:hover:not(:disabled) {
-  color: var(--foreground);
-}
-.ob-skip:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-  border-radius: 3px;
-}
-.ob-skip:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .ob-dots {
@@ -132,240 +133,216 @@
   height: 6px;
   width: 6px;
   border-radius: 999px;
-  background: var(--border);
-  transition: width var(--ob-dur-base) var(--ob-ease), background var(--ob-dur-fast);
+  background: color-mix(in oklab, var(--foreground) 16%, transparent);
+  transition:
+    width var(--ob-dur-base) var(--ob-ease),
+    background var(--ob-dur-fast);
 }
 .ob-dot-active {
-  width: 24px;
-  background: var(--primary);
+  width: 22px;
+  background: var(--foreground);
 }
 .ob-dot-done {
-  background: oklch(from var(--primary) l c h / 0.4);
+  background: var(--muted-foreground);
 }
 
-/* ── card ──────────────────────────────────────────────────────────────── */
-.ob-card {
-  width: 100%;
-  max-width: 420px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px 28px 24px;
+/* ── hero: mark or icon, headline, grey paragraph, fields ──────────────── */
+.ob-hero {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  box-shadow: var(--ob-shadow-sm);
+  gap: 8px;
 }
-
-/* On the full-screen shell the card *is* the page, so its surface, ring and
-   shadow would only draw a box around the whole viewport. */
-.ob-wrap .ob-card {
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-
-/* The card fills the page (but may still grow past it and scroll), and the
-   action row's auto margin takes the gap, which pins it to the bottom. */
-.ob-wrap .ob-card {
+.ob-wrap .ob-hero {
   flex: 1 0 auto;
-}
-.ob-wrap .ob-actions {
-  margin-top: auto;
-  padding-top: 18px;
-}
-.ob-wrap .ob-actions .ob-btn {
-  flex: 1;
   justify-content: center;
-  height: 44px;
-  white-space: nowrap;
+  gap: 14px;
+  padding: 0 28px;
 }
-/* Back takes only its own width; the primary gets the rest. */
-.ob-wrap .ob-actions .ob-btn-ghost {
-  flex: none;
+
+.ob-mark {
+  width: 30px;
+  height: 42px;
+  margin-bottom: 6px;
 }
-/* Identity step: the alternate-path line ("Already using Tasfer?") goes above
-   the buttons instead of beside them. */
-.ob-wrap .ob-actions-split {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-.ob-wrap .ob-actions-split .ob-alt {
-  text-align: center;
-}
-.ob-wrap .ob-actions-split > .ob-btn-primary {
-  flex: none;
-  margin-inline-start: 0;
+.ob-wrap .ob-mark {
+  width: 44px;
+  height: 62px;
+  margin-bottom: 10px;
 }
 
 .ob-icon-wrap {
   width: 44px;
   height: 44px;
-  border-radius: var(--radius);
-  background: oklch(from var(--primary) l c h / 0.10);
-  color: var(--primary);
+  border-radius: 999px;
+  background: var(--pressed);
+  color: var(--foreground);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
+}
+.ob-wrap .ob-icon-wrap {
+  margin-bottom: 10px;
 }
 
 .ob-title {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 22px;
-  font-weight: 600;
+  line-height: 28px;
+  font-weight: 700;
   color: var(--foreground);
   letter-spacing: -0.01em;
   /* Keeps a short last line ("you.") from sitting alone. */
   text-wrap: balance;
 }
+.ob-wrap .ob-title {
+  font-size: 32px;
+  line-height: 38px;
+}
 
 .ob-sub {
-  margin: 0 0 14px;
-  font-size: 13.5px;
-  line-height: 1.6;
+  margin: 0;
   color: var(--muted-foreground);
+}
+.ob-wrap .ob-sub {
+  line-height: 24px;
+  text-wrap: pretty;
 }
 
 .ob-label {
   display: block;
-  font-size: 13px;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   font-weight: 500;
   color: var(--foreground);
-  margin: 10px 0 6px;
+  margin-top: 8px;
+}
+.ob-wrap .ob-label {
+  padding-inline: 16px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  margin-bottom: -6px;
 }
 
 /* ── inputs ────────────────────────────────────────────────────────────── */
-.ob-input {
-  width: 100%;
-  box-sizing: border-box;
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--ob-font-sans);
-  font-size: 14px;
-  border: 1px solid var(--input);
-  border-radius: var(--radius);
-  padding: 0 12px;
-  height: 36px;
-  outline: none;
-  transition: box-shadow var(--ob-dur-fast), border-color var(--ob-dur-fast);
+/* The fields are the shared `Input` and `Textarea`. Desktop and glass keep a
+   hairline around them, and glass fills them with the panel colour; those are
+   utility classes on the fields themselves (see `FIELD` in the component). */
+
+/* ── start: the choices at the bottom ──────────────────────────────────── */
+.ob-start {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
 }
-.ob-input::placeholder {
-  color: var(--muted-foreground);
-}
-.ob-input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--ring);
-}
-.ob-textarea {
-  padding: 8px 12px;
-  height: auto;
-  min-height: 70px;
-  resize: vertical;
-  line-height: 1.6;
-}
-.ob-mono {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
+.ob-wrap .ob-start {
+  flex: none;
+  gap: 10px;
+  margin-top: 0;
+  padding: 0 16px;
 }
 
-/* ── action row + buttons ──────────────────────────────────────────────── */
+/* A choice as a row in the shared curved card: question on top, answer under
+   it, chevron at the end. */
+.ob-dialog .ob-choices {
+  border-radius: var(--radius-control);
+}
+.ob-wrap .ob-choices {
+  margin-bottom: 8px;
+}
+.ob-choice {
+  cursor: pointer;
+}
+.ob-dialog .ob-choice {
+  padding: 7px 10px;
+}
+.ob-choice-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ob-choice-text span {
+  color: var(--muted-foreground);
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+}
+.ob-choice-text b {
+  font-weight: 500;
+}
+.ob-wrap .ob-choice-text span {
+  font-size: 13px;
+  line-height: 18px;
+}
+.ob-wrap .ob-choice-text b {
+  line-height: 22px;
+}
+.ob-choice > .ob-choice-chev {
+  width: 14px;
+  height: 14px;
+  color: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+}
+/* The icon at the start of the row is Material's; see the end of this file. */
+.ob-choice > .ob-choice-lead {
+  display: none;
+}
+
+/* ── action row ────────────────────────────────────────────────────────── */
+/* Desktop: Back, then the main button, bottom right. */
 .ob-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-}
-.ob-actions .ob-btn-primary {
-  margin-inline-start: auto;
-}
-/* The identity step puts the alternate path on the action row itself. */
-.ob-actions-split {
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.ob-btn {
-  height: 36px;
-  padding: 0 14px;
-  font-family: var(--ob-font-sans);
-  font-size: 14px;
-  font-weight: 500;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: opacity var(--ob-dur-fast), background var(--ob-dur-fast), border-color var(--ob-dur-fast);
-}
-.ob-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.ob-btn-primary {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-.ob-btn-primary:hover:not(:disabled) {
-  filter: brightness(0.95);
-}
-.ob-btn-ghost {
-  background: transparent;
-  color: var(--muted-foreground);
-}
-.ob-btn-ghost:hover {
-  background: var(--muted);
-  color: var(--foreground);
-}
-.ob-btn-outline {
-  background: var(--background);
-  color: var(--foreground);
-  border-color: var(--border);
-}
-.ob-btn-outline:hover {
-  background: var(--muted);
-}
-
-/* ── identity bullets ──────────────────────────────────────────────────── */
-.ob-bullets {
-  list-style: none;
-  margin: 14px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.ob-bullets li {
-  display: flex;
-  align-items: flex-start;
+  justify-content: flex-end;
   gap: 8px;
-  font-size: 13px;
-  line-height: 1.5;
-  text-wrap: pretty;
+}
+.ob-actions-quiet {
+  display: flex;
+  gap: 8px;
+}
+/* Phone: the main button is a full-width pill on top; the quiet ones sit
+   under it as grey text, side by side. */
+.ob-wrap .ob-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.ob-wrap .ob-actions-quiet {
+  order: 1;
+  gap: 4px;
+}
+.ob-wrap .ob-btn-primary {
+  height: var(--control-h-lg);
+}
+.ob-wrap .ob-btn-quiet {
+  font-weight: 500;
+}
+/* Glass: the quiet ones are grey and share the row. Material leaves them to
+   the shared Button, which draws a text-sized ghost button as a text button. */
+[data-look="glass"] .ob-wrap .ob-btn-quiet {
+  flex: 1;
+  min-width: 0;
   color: var(--muted-foreground);
 }
-/* Sits on the first line when a bullet wraps (13px × 1.5 line, 14px icon). */
-.ob-bullets li svg {
-  color: var(--primary);
-  flex-shrink: 0;
-  margin-top: 2.75px;
-}
 
+/* ── small print under a field ─────────────────────────────────────────── */
 .ob-note {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  margin-top: 14px;
-  font-size: 12px;
-  line-height: 1.5;
+  margin-top: 6px;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
 }
+.ob-wrap .ob-note {
+  padding-inline: 16px;
+  margin-top: 0;
+}
 .ob-note svg {
-  color: var(--primary);
   flex-shrink: 0;
-  margin-top: 1px;
+  margin-top: calc((var(--chrome-leading-sm) - 14px) / 2);
 }
 
 /* ── avatar ────────────────────────────────────────────────────────────── */
@@ -373,7 +350,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-top: 12px;
+  margin-top: 6px;
 }
 .ob-avatar {
   width: 56px;
@@ -384,11 +361,11 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  font-family: var(--font-display);
   font-size: 22px;
-  font-weight: 500;
-  color: var(--primary-foreground);
-  background: var(--primary);
+  font-weight: 600;
+  color: var(--foreground);
+  background: var(--pressed);
+  box-shadow: inset 0 0 0 1px var(--hairline);
   position: relative;
   user-select: none;
 }
@@ -398,81 +375,112 @@
   object-fit: cover;
 }
 .ob-avatar.empty {
-  background: var(--muted);
   color: var(--muted-foreground);
 }
 .ob-avatar-actions {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.ob-avatar-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  font: 500 13px var(--ob-font-sans);
-  color: var(--primary);
-}
-.ob-avatar-btn:hover {
-  text-decoration: underline;
+  align-items: flex-start;
+  gap: 4px;
 }
 .ob-avatar-hint {
-  font-size: 11.5px;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
   color: var(--muted-foreground);
+}
+.ob-wrap .ob-avatar-hint {
+  padding-inline-start: 4px;
 }
 
-/* ── link: segmented method switch ─────────────────────────────────────── */
-.ob-seg {
+/* ── link: method switch ───────────────────────────────────────────────── */
+/* The switch is the shared `Tabs`. Material draws it exactly as the shared
+   block does (segmented buttons). Desktop and glass keep the sizes this flow
+   was drawn with, set here on top of the block. */
+.ob-dialog .ob-seg {
   display: flex;
-  gap: 4px;
-  margin-top: 4px;
-  background: var(--muted);
-  border-radius: var(--radius);
-  padding: 4px;
+  gap: 3px;
+  height: auto;
+  margin-top: 6px;
+  padding: 3px;
+  border-radius: var(--radius-field);
+  background: var(--pressed);
 }
-.ob-seg button {
-  flex: 1;
+.ob-dialog .ob-seg button {
   min-width: 0;
-  appearance: none;
+  gap: 6px;
+  height: var(--control-h-sm);
+  padding: 0 8px;
   border: none;
+  border-radius: calc(var(--radius-field) - 3px);
+  font: inherit;
+  font-weight: 500;
   cursor: pointer;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 10px 4px;
-  border-radius: var(--radius-md);
-  font: 500 12px var(--ob-font-sans);
-  white-space: nowrap;
   color: var(--muted-foreground);
   background: transparent;
-  transition: background var(--ob-dur-fast), color var(--ob-dur-fast);
+  box-shadow: none;
+  transition:
+    background var(--ob-dur-fast),
+    color var(--ob-dur-fast);
 }
-.ob-seg button svg {
-  flex-shrink: 0;
-}
-.ob-seg button[aria-current="true"] {
-  background: var(--card);
+.ob-dialog .ob-seg button[data-state="active"] {
+  background: var(--background);
   color: var(--foreground);
-  box-shadow: var(--ob-shadow-xs);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
-.ob-seg button:hover:not([aria-current="true"]) {
+.ob-dialog .ob-seg button:hover:not([data-state="active"]) {
   color: var(--foreground);
+}
+.ob-dialog .ob-seg button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -1px;
+}
+/* A full tap target on the glass phone, in the drawn segment style: every
+   label in the text colour, the pressed one told apart by its fill. */
+[data-look="glass"] .ob-wrap .ob-seg {
+  display: flex;
+  gap: 2px;
+  height: auto;
+  padding: 2px;
+  border-radius: 24px;
+  background: var(--pressed);
+}
+[data-look="glass"] .ob-wrap .ob-seg button {
+  min-width: 0;
+  gap: 6px;
+  height: 44px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 22px;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--foreground);
+  background: transparent;
+  box-shadow: none;
+  transition: background var(--ob-dur-fast);
+}
+[data-look="glass"] .ob-wrap .ob-seg button[data-state="active"] {
+  background: color-mix(in oklab, var(--foreground) 16%, transparent);
+}
+[data-look="glass"] .ob-wrap .ob-seg button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -1px;
 }
 
 /* ── link: connecting / done / error states ────────────────────────────── */
+/* Centred and quiet: a grey disc, a title, a line, at most one button. */
 .ob-status {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding: 28px 0 18px;
+  gap: 12px;
+  padding: 22px 0 6px;
   text-align: center;
+}
+.ob-wrap .ob-status {
+  flex: 1 0 auto;
+  justify-content: center;
+  padding: 24px 28px;
 }
 .ob-status-ico {
   width: 56px;
@@ -481,11 +489,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: oklch(from var(--primary) l c h / 0.10);
-  color: var(--primary);
+  background: var(--pressed);
+  color: var(--foreground);
 }
-.ob-status-ico.spin svg,
-.ob-spin-icon {
+.ob-status-ico.spin svg {
   animation: ob-spin 1s linear infinite;
 }
 @keyframes ob-spin {
@@ -493,127 +500,277 @@
     transform: rotate(360deg);
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .ob-status-ico.spin svg {
+    animation-duration: 3s;
+  }
+}
 .ob-status-title {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
+  font-weight: 600;
   color: var(--foreground);
 }
 .ob-status-sub {
-  font-size: 12.5px;
   color: var(--muted-foreground);
-  margin-top: -8px;
+  margin-top: -6px;
+  max-width: 320px;
+  text-wrap: balance;
 }
 .ob-status-error {
-  font-size: 13px;
   color: var(--destructive);
+  max-width: 320px;
+  text-wrap: balance;
+}
+.ob-btn-status {
+  margin-top: 6px;
+}
+.ob-wrap .ob-btn-status {
+  height: var(--control-h-lg);
+  width: 100%;
+  max-width: 320px;
 }
 .ob-error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--destructive);
 }
+.ob-wrap .ob-start .ob-error {
+  text-align: center;
+}
 
-/* ── camera drawer (bottom sheet hosting the QR scanner) ───────────────── */
+/* ── camera sheet (phone): floats 8px in from the edges, grabber on top ── */
 .ob-scrim {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: oklch(0 0 0 / 0.45);
+  background: var(--scrim);
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  padding: 8px 8px
+    calc(8px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
 .ob-drawer {
   width: 100%;
   max-width: 460px;
+  max-height: 100%;
+  overflow-y: auto;
   box-sizing: border-box;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-bottom: none;
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  padding: 14px 20px 24px;
-  box-shadow: var(--ob-shadow-popover);
+  background: var(--panel);
+  border-radius: var(--radius-sheet);
+  padding: 8px 20px 20px;
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    0 24px 60px var(--float-shade);
 }
 .ob-drawer-grip {
   width: 36px;
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
-  background: var(--border);
-  margin: 0 auto 14px;
+  background: color-mix(in oklab, var(--foreground) 20%, transparent);
+  margin: 0 auto 10px;
 }
 .ob-drawer-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 4px;
 }
-/* h3 in the mobile sheet, the dialog's own <h2> title on desktop */
+/* h3 in the phone sheet, the dialog's own <h2> title on desktop */
 .ob-drawer-head :is(h2, h3) {
-  font-size: 16px;
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
   font-weight: 600;
   color: var(--foreground);
   margin: 0;
 }
 .ob-drawer-sub {
-  font-size: 13px;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
-  line-height: 1.55;
-  margin: 0 0 16px;
+  margin: 0 0 14px;
 }
 .ob-icon-btn {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-md);
+  margin-inline-end: -6px;
   color: var(--muted-foreground);
-  cursor: pointer;
-  transition: background var(--ob-dur-fast), color var(--ob-dur-fast);
-}
-.ob-icon-btn:hover {
-  background: var(--muted);
-  color: var(--foreground);
 }
 .ob-drawer-foot {
-  margin-top: 16px;
+  margin-top: 14px;
   display: flex;
 }
-.ob-drawer-foot .ob-btn {
+.ob-drawer-foot > * {
   flex: 1;
-  justify-content: center;
 }
-
-/* ── alternate path (bring an existing device in) ──────────────────────── */
-.ob-alt {
-  font: 400 13px var(--ob-font-sans);
-  line-height: 1.5;
-  color: var(--muted-foreground);
+.ob-cam-dialog .ob-drawer-foot {
+  justify-content: flex-end;
 }
-.ob-alt-link {
-  padding: 0;
-  background: none;
-  border: none;
-  cursor: pointer;
-  font: 500 13px var(--ob-font-sans);
-  color: var(--primary);
-  transition: opacity var(--ob-dur-fast);
-}
-.ob-alt-link:hover {
-  opacity: 0.8;
-}
-.ob-alt-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-  border-radius: 3px;
+.ob-cam-dialog .ob-drawer-foot > * {
+  flex: none;
 }
 
 /* Standalone hint line under the link step's method switch. */
 .ob-hint {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  line-height: 1.5;
+  margin: 0;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
+}
+.ob-wrap .ob-hint {
+  padding-inline: 16px;
+}
+
+/* ── Material look ─────────────────────────────────────────────────────────
+   Phones that are not Apple's (`<html data-look="material">`). Same markup,
+   drawn Material's way: the other way in is a two-line tile with an icon at
+   its start, the main button is a 48px filled pill, the quiet ones are text
+   buttons, fields are outlined, and the camera sheet docks to the bottom
+   edge. Sizes that only follow a token (field height, corners, small type)
+   change by themselves and are not repeated here. Phone layout only: the
+   desktop dialog and the glass look never match these rules. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  /* The drawing leaves 36px under the last button, gesture bar included. */
+  [data-look="material"] .ob-wrap {
+    padding-bottom: max(
+      36px,
+      calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))
+    );
+  }
+
+  /* Hero: 24px from the sides. */
+  [data-look="material"] .ob-wrap .ob-hero {
+    padding: 0 24px;
+  }
+  /* Every icon in the flow is drawn with Material's 2px line. */
+  [data-look="material"] .ob-wrap svg.lucide[stroke-width="1.5"] {
+    stroke-width: 2;
+  }
+  /* The disc that stands in for the mark on later steps: a tonal step, with
+     a 24px icon. */
+  [data-look="material"] .ob-wrap .ob-icon-wrap {
+    width: 48px;
+    height: 48px;
+    background: var(--tile);
+  }
+  [data-look="material"] .ob-wrap .ob-icon-wrap svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Field labels read as section labels: 14/20 medium, grey. */
+  [data-look="material"] .ob-wrap .ob-label {
+    font-weight: 500;
+  }
+  /* The fields are the shared outlined `Input` and `Textarea`. */
+
+  /* The choices at the bottom, 12px apart. */
+  [data-look="material"] .ob-wrap .ob-start,
+  [data-look="material"] .ob-wrap .ob-actions {
+    gap: 12px;
+  }
+  [data-look="material"] .ob-wrap .ob-choices {
+    margin-bottom: 0;
+  }
+  /* The other way in: a two-line tile. Icon at the start, the answer first
+     in regular weight, the question under it in grey, and no chevron. */
+  [data-look="material"] .ob-wrap .ob-choice {
+    min-height: 72px;
+  }
+  [data-look="material"] .ob-choice > .ob-choice-lead {
+    display: block;
+  }
+  [data-look="material"] .ob-choice > .ob-choice-chev {
+    display: none;
+  }
+  [data-look="material"] .ob-wrap .ob-choice-text {
+    flex-direction: column-reverse;
+  }
+  [data-look="material"] .ob-wrap .ob-choice-text b {
+    font-weight: 400;
+    line-height: 24px;
+  }
+  [data-look="material"] .ob-wrap .ob-choice-text span {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  /* The buttons are the shared Button, which draws Material's filled pill,
+     tonal and text buttons by itself (14/20 medium, 48px). Only the icon
+     size is this flow's own. */
+  [data-look="material"] .ob-wrap :is(.ob-btn-primary, .ob-btn-status, .ob-avatar-btn) svg {
+    width: 18px;
+    height: 18px;
+  }
+  /* Back and Skip setup: text buttons, centred under the pill. */
+  [data-look="material"] .ob-wrap .ob-actions-quiet {
+    justify-content: center;
+    gap: 8px;
+  }
+
+  /* The avatar well is a tonal step with no line around it. */
+  [data-look="material"] .ob-wrap .ob-avatar {
+    background: var(--tile);
+    box-shadow: none;
+  }
+
+  /* Scan / paste is the shared `Tabs`: Material segmented buttons. */
+
+  /* Connecting, linked, error: the same centred column, with a tonal disc
+     and the title in regular weight. */
+  [data-look="material"] .ob-wrap .ob-status {
+    padding: 24px;
+  }
+  [data-look="material"] .ob-wrap .ob-status-ico {
+    background: var(--tile);
+  }
+  [data-look="material"] .ob-wrap .ob-status-title {
+    font-weight: 400;
+  }
+
+  /* Camera sheet: docked to the bottom edge, full width, only its top
+     corners round, a 32x4 grabber, the title at the start in regular
+     weight, and Close as a text button at the end. */
+  [data-look="material"] .ob-scrim {
+    padding: 0;
+  }
+  [data-look="material"] .ob-drawer {
+    max-width: none;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    padding: 0 24px
+      max(
+        24px,
+        calc(8px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))
+      );
+    box-shadow: var(--shadow-raised-3);
+  }
+  [data-look="material"] .ob-drawer-grip {
+    width: 32px;
+    height: 4px;
+    margin: 22px auto;
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+  }
+  [data-look="material"] .ob-drawer-head {
+    margin-bottom: 8px;
+  }
+  [data-look="material"] .ob-drawer-head h3 {
+    font-weight: 400;
+  }
+  /* The text button below closes the sheet; a second way in the corner is
+     not Material's. */
+  [data-look="material"] .ob-drawer-head .ob-icon-btn {
+    display: none;
+  }
+  [data-look="material"] .ob-drawer-foot {
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+  /* `data-buttons="text"` on the foot makes Close a text button; it only
+     has to line its label up with the sheet's edge. */
+  [data-look="material"] .ob-drawer-foot > * {
+    flex: none;
+    margin-inline-end: -12px;
+  }
 }

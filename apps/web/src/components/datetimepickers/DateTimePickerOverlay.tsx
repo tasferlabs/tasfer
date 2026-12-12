@@ -14,7 +14,12 @@ import { useTranslation } from "react-i18next";
 import { getLuxon, padValue, plusDatetime } from "./utils";
 import { TimePicker } from "./TimePicker";
 import { YearPicker } from "./YearPicker";
-import { getWeekStart, formatDatePreferred } from "@/lib/dateTimePreferences";
+import {
+  getHour12,
+  getWeekStart,
+  formatDatePreferred,
+} from "@/lib/dateTimePreferences";
+import { hasNativeDateTimePicker, pickNativeDateTime } from "@/native/nativeUi";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
 import useResponsive from "@/app/hooks/useResponsive";
 import useMobileLayout from "@/app/hooks/useMobileLayout";
@@ -64,7 +69,7 @@ export function DateTimePickerOverlay({
   minDate: string;
   activateTodayButton?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const datePickerGridRef = useRef(null);
   const dayButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const shouldFocusDayRef = useRef(false);
@@ -102,6 +107,7 @@ export function DateTimePickerOverlay({
   // Landscape phone: the mobile dialog's portrait sizing (48px day cells,
   // text-lg headers) would fill the screen, so it steps down a size.
   const { isShort } = useMobileLayout();
+  const phoneGrid = !isDesktop && !isShort;
 
   const [yearView, setYearView] = useState(false);
   const [displayedDate, setDisplayedDate] = useState(() => {
@@ -230,6 +236,69 @@ export function DateTimePickerOverlay({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // In the iOS app, opening the overlay opens the system date/time picker
+  // instead. Done commits its answer the way Apply does; Cancel changes nothing.
+  const systemPicker = hasNativeDateTimePicker();
+  useEffect(() => {
+    if (!open || !systemPicker) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const now = DateTime.now().setZone(timezone);
+      const parts = (d: DateTime) =>
+        d.isValid
+          ? { year: d.year, month: d.month, day: d.day, hour: d.hour, minute: d.minute }
+          : null;
+      const hour12 = getHour12();
+      const pending = pickNativeDateTime({
+        mode: type,
+        value: {
+          year: Number(selectedYear) || now.year,
+          month: Number(selectedMonth) || now.month,
+          day: Number(selectedDay) || now.day,
+          hour: selectedHour ? Number(selectedHour) : now.hour,
+          minute: selectedMinute
+            ? Number(selectedMinute)
+            : selectedHour
+              ? 0
+              : now.minute,
+        },
+        // The open-ended defaults (year 1 to 9999) are not limits.
+        min: minLuxon.year > 1 ? parts(minLuxon) : null,
+        max: maxLuxon.year < 9999 ? parts(maxLuxon.endOf("day")) : null,
+        locale: i18n.language,
+        firstWeekday: weekStart,
+        hourCycle: hour12 === undefined ? undefined : hour12 ? "h12" : "h23",
+        // Date and time together need no title: the picker shows both.
+        title:
+          type === "time"
+            ? t("common.time", "Time")
+            : type === "date"
+              ? t("common.date", "Date")
+              : undefined,
+        doneTitle: t("common.apply", "Apply"),
+        cancelTitle: t("common.cancel", "Cancel"),
+      });
+      void pending?.then((picked) => {
+        if (cancelled) return;
+        if (picked && type !== "time") {
+          setSelectedYear(padValue(String(picked.year), "year"));
+          setSelectedMonth(padValue(String(picked.month), "month"));
+          setSelectedDay(padValue(String(picked.day), "day"));
+        }
+        if (picked && type !== "date") {
+          setSelectedHour(padValue(String(picked.hour), "hour"));
+          setSelectedMinute(padValue(String(picked.minute), "minute"));
+        }
+        onClose();
+      });
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, systemPicker]);
+
   useEffect(() => {
     if (value) {
       setDisplayedDate(value);
@@ -318,7 +387,7 @@ export function DateTimePickerOverlay({
   const component = (
     <div className="flex flex-col gap-1">
       {type !== "datetime" && (
-        <div className="mb-2 border-b border-border pb-2 text-base font-semibold text-foreground">
+        <div className="chrome-title px-2 pb-2 text-foreground material:font-normal">
           {type === "time"
             ? t("timePicker.title", "Select Time")
             : t("datePicker.title", "Select Date")}
@@ -330,7 +399,9 @@ export function DateTimePickerOverlay({
           onValueChange={(v) => setCurrentTab(v as "date" | "time")}
         >
           <div className="px-[0.5rem]">
-            <TabsList className="w-full">
+            {/* Date and Time are two views of one picker: underlined tabs on
+                Material, the usual segmented control everywhere else. */}
+            <TabsList variant="underline" className="w-full">
               <TabsTrigger value="date" className="flex-1">
                 {t("common.date", "Date")}
               </TabsTrigger>
@@ -345,11 +416,20 @@ export function DateTimePickerOverlay({
       )}
       {type === "date" && renderDateContent()}
       {type === "time" && renderTimeContent()}
-      <div className="mt-2 flex items-center justify-end gap-2 border-t border-border pt-3">
-        <Button variant="ghost" size="sm" onClick={onClose}>
+      {/* Cancel first, the green main action last. On a phone the two are
+          full-size taps. Material: two text buttons, as in any dialog. */}
+      <div
+        data-buttons="text"
+        className="mt-3 flex items-center justify-end gap-2 px-2 material:px-0"
+      >
+        <Button
+          variant="secondary"
+          size={isDesktop ? "sm" : "default"}
+          onClick={onClose}
+        >
           {t("common.cancel", "Cancel")}
         </Button>
-        <Button size="sm" onClick={handleApply}>
+        <Button size={isDesktop ? "sm" : "default"} onClick={handleApply}>
           {t("common.apply", "Apply")}
         </Button>
       </div>
@@ -374,7 +454,8 @@ export function DateTimePickerOverlay({
           <div className="flex items-center">
             <button
               type="button"
-              className="text-base font-medium cursor-pointer hover:text-foreground/80 ps-[0.5rem]"
+              // Material: the month is a 14/20 medium label, not a title.
+              className="chrome-title cursor-pointer rounded-control-sm ps-2 outline-none hover:text-foreground/80 focus-visible:ring-3 focus-visible:ring-ring material:text-[14px] material:leading-5 material:font-medium"
               aria-expanded={yearView}
               aria-label={t("calendar.toggleYearView", "Switch year")}
               onClick={() => setYearView(!yearView)}
@@ -383,7 +464,7 @@ export function DateTimePickerOverlay({
             </button>
             <Button
               variant="ghost"
-              size="icon-xs"
+              size={isDesktop ? "icon-xs" : "icon"}
               aria-expanded={yearView}
               aria-label={t("calendar.toggleYearView", "Switch year")}
               onClick={() => setYearView(!yearView)}
@@ -398,12 +479,12 @@ export function DateTimePickerOverlay({
             </Button>
           </div>
           {!yearView && (
-            <div className="flex items-center gap-1">
+            // `data-buttons`: Today is a text button on Material.
+            <div data-buttons="text" className="flex items-center gap-1">
               {activateTodayButton && (
                 <Button
                   variant="outline"
                   size="sm"
-                  className="text-xs h-7 px-2"
                   onClick={() => {
                     const today = DateTime.now().setZone(timezone);
                     handleDaySelect(today);
@@ -460,7 +541,7 @@ export function DateTimePickerOverlay({
             ref={datePickerGridRef}
             role="grid"
             aria-label={t("calendar.gridLabel", "Calendar")}
-            className="w-full overflow-y-auto"
+            className="w-full overflow-y-auto tabular-nums"
             onKeyDown={handleGridKeyDown}
           >
             <div role="row" className="flex w-full justify-between">
@@ -470,8 +551,8 @@ export function DateTimePickerOverlay({
                   role="columnheader"
                   aria-label={day.name}
                   className={cn(
-                    "flex-1 flex items-center justify-center p-0.5",
-                    isShort ? "text-sm" : isDesktop ? "text-base" : "text-lg",
+                    "flex h-[22px] flex-1 items-center justify-center font-semibold text-muted-foreground material:font-normal",
+                    isShort || isDesktop ? "text-[11px]" : "text-xs",
                   )}
                 >
                   <span aria-hidden="true">{day.abbr}</span>
@@ -495,7 +576,12 @@ export function DateTimePickerOverlay({
                         key={date.day}
                         role="gridcell"
                         aria-selected={active}
-                        className="aspect-square h-full flex-1 flex items-center justify-center"
+                        className={cn(
+                          "flex flex-1 items-center justify-center p-px",
+                          // Phone: 40px pills as wide as their column, 2px
+                          // apart, the way the canvas draws a month.
+                          phoneGrid ? "h-[42px]" : "aspect-square h-full",
+                        )}
                       >
                         <button
                           type="button"
@@ -509,13 +595,18 @@ export function DateTimePickerOverlay({
                           onClick={() => handleDaySelect(date)}
                           disabled={disabled || disabledByChoice}
                           className={cn(
-                            "aspect-square w-full h-full rounded-full cursor-pointer",
-                            isShort ? "text-sm" : "text-base",
+                            "h-full w-full cursor-pointer rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                            !phoneGrid && "aspect-square",
+                            isShort ? "text-sm" : "chrome-text",
+                            // The picked day is a green disc; today is green
+                            // type. Nothing else in the grid is green.
+                            // Material: medium weight, and today also wears
+                            // a thin green ring.
                             active &&
-                              "bg-primary text-primary-foreground hover:bg-primary/80",
+                              "bg-primary font-semibold text-primary-foreground material:font-medium",
                             today &&
                               !active &&
-                              "ring-1 ring-inset ring-primary/60 font-medium",
+                              "font-semibold text-primary material:font-medium material:text-accent-text material:shadow-[inset_0_0_0_1px_var(--primary)]",
                             disabledByChoice &&
                               "text-muted-foreground opacity-50 cursor-not-allowed",
                             disabled &&
@@ -524,7 +615,7 @@ export function DateTimePickerOverlay({
                             !active &&
                               !disabled &&
                               !disabledByChoice &&
-                              "hover:bg-accent",
+                              "hover:bg-hover press-fill",
                           )}
                         >
                           {date.day}
@@ -540,6 +631,9 @@ export function DateTimePickerOverlay({
       </>
     );
   }
+
+  // In the iOS app the system picker is shown instead (see the effect above).
+  if (systemPicker) return null;
 
   if (!isDesktop) {
     return (
@@ -564,7 +658,7 @@ export function DateTimePickerOverlay({
   return (
     <Popover open={open} onOpenChange={(v) => !v && onClose()}>
       <PopoverAnchor />
-      <PopoverContent className="w-auto min-w-[300px] p-2 py-4" align="center">
+      <PopoverContent className="w-auto min-w-[300px] p-2 py-3" align="center">
         {component}
       </PopoverContent>
     </Popover>

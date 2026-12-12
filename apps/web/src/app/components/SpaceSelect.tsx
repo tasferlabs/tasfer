@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { Check, ChevronsUpDown } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -7,9 +8,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { getRememberedChoice, rememberChoice } from "@/lib/rememberedChoice";
 import { useSpaces } from "../contexts/SpaceContext";
 import type { ISpace } from "../api/spaces.api";
+
+/**
+ * Material's radio button: a 20px ring, green with a dot in it when chosen.
+ * Drawn on Material only; the row it sits in is the real control.
+ */
+function RadioMark({ checked }: { checked: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "mx-0.5 hidden size-5 shrink-0 place-items-center rounded-full border-2 material:grid",
+        checked ? "border-primary" : "border-muted-foreground",
+      )}
+    >
+      {checked && <span className="size-2.5 rounded-full bg-primary" />}
+    </span>
+  );
+}
 
 interface SpaceSelectProps {
   /** The chosen space; an empty string while none is settled yet. */
@@ -25,6 +45,11 @@ interface SpaceSelectProps {
   /** Defaults to every space the person is a member of. */
   spaces?: ISpace[];
   size?: "sm" | "default";
+  /**
+   * `list` lays every space out as a row in one curved card, the way the
+   * phone's sheets pick from a short list. Defaults to the dropdown.
+   */
+  variant?: "select" | "list";
   /** Applied to the trigger, which is the whole visible control. */
   className?: string;
   /** Only needed where no visible label names the control. */
@@ -42,6 +67,7 @@ export function SpaceSelect({
   remember,
   spaces: spacesProp,
   size,
+  variant = "select",
   className,
   "aria-label": ariaLabel,
 }: SpaceSelectProps) {
@@ -71,10 +97,52 @@ export function SpaceSelect({
     [remember, onChange],
   );
 
+  if (variant === "list") {
+    return (
+      // A pick list: the row itself stays plain (a radio, not a pressed
+      // button, so it takes no fill). Glass and desktop mark the choice with
+      // a check at the end; Material with a radio button at the start.
+      <div
+        role="radiogroup"
+        aria-label={ariaLabel}
+        className={cn("list-card", className)}
+      >
+        {spaces.map((space) => (
+          <button
+            key={space.id}
+            type="button"
+            role="radio"
+            className="list-row"
+            aria-checked={space.id === value}
+            onClick={() => handleChange(space.id)}
+          >
+            <RadioMark checked={space.id === value} />
+            <span className="min-w-0 flex-1 truncate">
+              {space.name || t("space.untitled", "Untitled space")}
+            </span>
+            {space.id === value && (
+              <Check aria-hidden className="material:hidden" />
+            )}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <Select value={value ?? ""} onValueChange={handleChange}>
-      <SelectTrigger size={size} className={className} aria-label={ariaLabel}>
+      {/* The drawn pop-up button ends in a small up-down chevron; the shared
+          trigger's own arrow is hidden in its favour. */}
+      <SelectTrigger
+        size={size}
+        className={cn("[&>svg:last-child]:hidden", className)}
+        aria-label={ariaLabel}
+      >
         <SelectValue placeholder={t("space.selectSpace", "Select space")} />
+        <ChevronsUpDown
+          aria-hidden
+          className="size-3.5! text-muted-foreground"
+        />
       </SelectTrigger>
       <SelectContent>
         {spaces.map((space) => (

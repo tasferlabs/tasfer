@@ -5,7 +5,12 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { detectAdapter } from "@/platform";
 import { useVersion } from "../contexts/VersionContext";
-import { NudgeCard } from "./NudgeCard";
+import {
+  NudgeCard,
+  NudgePanel,
+  nudgeCollapsedRowClass,
+  nudgeTrailingButtonClass,
+} from "./NudgeCard";
 
 /**
  * Sidebar accordion for the desktop auto-updater, in the same family as the
@@ -86,7 +91,7 @@ export function DesktopUpdateBanner() {
   };
 
   return (
-    <div className="shrink-0 overflow-hidden border-t border-border">
+    <NudgePanel>
       <AnimatePresence initial={false} mode="wait">
         {collapsed ? (
           <motion.div
@@ -103,13 +108,11 @@ export function DesktopUpdateBanner() {
               aria-expanded={false}
               aria-label={t("common.expand", "Expand")}
               onClick={() => setCollapsed(false)}
-              className="w-full justify-start gap-2 px-3.5 py-2.5 text-[11.5px] font-normal text-muted-foreground hover:text-foreground"
+              className={nudgeCollapsedRowClass}
             >
-              <Download
-                className={`size-3.5 shrink-0 ${updateDownloaded ? "text-success" : ""}`}
-              />
+              <Download className="size-4 shrink-0" />
               <span>{collapsedLabel}</span>
-              <ChevronUp className="ms-auto size-3.5 shrink-0" />
+              <ChevronUp className="ms-auto size-4 shrink-0" />
             </Button>
           </motion.div>
         ) : (
@@ -119,13 +122,6 @@ export function DesktopUpdateBanner() {
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeInOut" }}
-            // Tinted like the sibling banners — in the success hue once the
-            // update is installed and waiting, neutral while it downloads.
-            className={
-              updateDownloaded
-                ? "md:bg-[color-mix(in_oklab,var(--success)_9%,var(--sidebar))]"
-                : "md:bg-[color-mix(in_oklab,var(--muted-foreground)_6%,var(--sidebar))]"
-            }
           >
             <NudgeCard
               role="status"
@@ -134,22 +130,13 @@ export function DesktopUpdateBanner() {
               // screen-reader users.
               onClick={() => setCollapsed(true)}
               className="cursor-pointer select-none"
-              icon={
-                <Download
-                  className={`size-4 ${updateDownloaded ? "text-success" : "text-muted-foreground"}`}
-                />
-              }
-              title={
-                <span className={updateDownloaded ? "text-success" : undefined}>
-                  {title}
-                </span>
-              }
+              icon={<Download className="size-4 text-muted-foreground" />}
+              title={title}
               description={description}
               action={
                 updateDownloading ? undefined : (
                   <Button
-                    size="xs"
-                    className="mt-[5px] cursor-pointer self-start rounded-[7px]"
+                    className="mt-2 self-start"
                     loading={isActing}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -165,20 +152,20 @@ export function DesktopUpdateBanner() {
               trailing={
                 <Button
                   type="button"
-                  variant="unstyled"
-                  size="unstyled"
+                  variant="ghost"
+                  size="icon"
                   aria-expanded
                   aria-label={t("common.collapse", "Collapse")}
                   onClick={() => setCollapsed(true)}
-                  className="-me-1.5 -mt-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                  className={nudgeTrailingButtonClass}
                 >
-                  <ChevronDown className="size-3.5" />
+                  <ChevronDown className="size-4" />
                 </Button>
               }
             />
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </NudgePanel>
   );
 }

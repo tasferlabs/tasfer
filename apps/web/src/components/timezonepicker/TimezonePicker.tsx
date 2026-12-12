@@ -304,46 +304,52 @@ export function TimezonePicker({
         // the placeholder size is exact and the scrollbar never shifts.
         className={cn(
           "cursor-default select-none [content-visibility:auto]",
-          "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
+          "data-[selected=true]:bg-selected",
           isMobile
-            ? "flex min-h-11 items-center gap-3 rounded-lg px-3 py-1.5 [contain-intrinsic-size:auto_44px]"
-            : "flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm [contain-intrinsic-size:auto_32px]",
+            ? // Material: a plain two-line row, 72px, edge to edge in the
+              // sheet with its content 24px in.
+              "flex min-h-[52px] items-center gap-3 rounded-2xl px-3 py-1.5 [contain-intrinsic-size:auto_52px] material:min-h-[72px] material:gap-4 material:rounded-none material:px-6 material:py-2 material:[contain-intrinsic-size:auto_72px]"
+            : "chrome-text flex min-h-(--menu-row-h) items-center gap-2 rounded-control px-2 [contain-intrinsic-size:auto_30px]",
         )}
       >
         <span
           aria-hidden
           className={cn(
             "shrink-0 rounded-full ring-1 ring-foreground/15",
-            isMobile ? "size-2.5" : "size-2",
+            // Material: the dot stands where a row's 24px icon would.
+            isMobile ? "size-2.5 material:mx-[7px]" : "size-2",
           )}
           style={{ background: color }}
         />
         {isMobile ? (
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px]">{title}</span>
-            <span className="block truncate text-xs text-muted-foreground">
+            <span className="chrome-text block truncate">{title}</span>
+            <span className="chrome-text-xs block truncate text-muted-foreground material:text-[14px] material:leading-5">
               {subtitle}
             </span>
           </span>
         ) : (
           <>
             <span className="truncate">{title}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">
+            <span className="chrome-text-xs shrink-0 text-muted-foreground tabular-nums">
               {formatGmtOffset(offset)}
             </span>
           </>
         )}
         <span
           className={cn(
-            "shrink-0 text-xs tabular-nums text-muted-foreground",
-            !isMobile && "ms-auto",
+            "chrome-text-xs shrink-0 tabular-nums text-muted-foreground",
+            // Material: what a row says at its end is 14/20.
+            isMobile ? "material:text-[14px] material:leading-5" : "ms-auto",
           )}
         >
           {time}
         </span>
         {isMobile ? (
-          <span className="flex size-4 shrink-0 items-center justify-center">
-            {isSelected && <CheckIcon className="size-4" />}
+          <span className="flex size-4 shrink-0 items-center justify-center material:size-6">
+            {isSelected && (
+              <CheckIcon className="size-4 material:size-6 material:text-accent-text" />
+            )}
           </span>
         ) : (
           isSelected && <CheckIcon className="size-4 shrink-0" />
@@ -384,7 +390,7 @@ export function TimezonePicker({
       <Command.Empty
         className={cn(
           "px-3 py-3 text-center text-muted-foreground",
-          isMobile ? "text-[15px]" : "text-sm",
+          isMobile ? "chrome-text-sm" : "chrome-text",
         )}
       >
         {t(
@@ -419,8 +425,11 @@ export function TimezonePicker({
       onClick={isMobile ? () => handleOpenChange(true) : undefined}
       disabled={isMobile ? disabled : undefined}
       className={cn(
-        "flex h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none transition-[color,box-shadow] dark:bg-input/30",
-        "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+        // The same box as the shared text field and select trigger: on
+        // Material an outlined field with no fill.
+        "chrome-text flex h-(--field-h) w-full items-center gap-2 rounded-(--radius-field) border border-input bg-background px-(--field-px) outline-none transition-[color,box-shadow]",
+        "focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring",
+        "material:border-edge material:bg-transparent material:focus-visible:border-primary",
         disabled && "pointer-events-none opacity-50",
         className,
       )}
@@ -430,10 +439,10 @@ export function TimezonePicker({
           ? t("timezone.deviceZone", "Device time zone")
           : cityLabel(value)}
       </span>
-      <span className="shrink-0 text-xs text-muted-foreground">
+      <span className="chrome-text-xs shrink-0 text-muted-foreground tabular-nums">
         {formatGmtOffset(selectedOffset)}
       </span>
-      <ChevronDownIcon className="ms-auto size-4 shrink-0 text-muted-foreground" />
+      <ChevronDownIcon className="ms-auto size-4 shrink-0 text-muted-foreground material:size-6" />
     </button>
   );
 
@@ -455,16 +464,22 @@ export function TimezonePicker({
               // Sticky headings: with ~400 rows under a thumb, the heading is
               // the only thing telling you where in the list you are.
               "[&_[cmdk-group-heading]]:sticky [&_[cmdk-group-heading]]:top-0 [&_[cmdk-group-heading]]:z-10",
-              "[&_[cmdk-group-heading]]:bg-background [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2",
-              "[&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground",
+              // The sheet is the panel colour, so the heading that covers the
+              // rows scrolling under it is painted in that colour too.
+              "[&_[cmdk-group-heading]]:bg-panel [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2",
+              "[&_[cmdk-group-heading]]:text-[13px] [&_[cmdk-group-heading]]:leading-[18px] [&_[cmdk-group-heading]]:text-muted-foreground",
+              // Material: section labels, 14/20 medium, 24px in.
+              "material:[&_[cmdk-group-heading]]:px-6 material:[&_[cmdk-group-heading]]:pt-[18px] material:[&_[cmdk-group-heading]]:pb-[10px] material:[&_[cmdk-group-heading]]:text-[14px] material:[&_[cmdk-group-heading]]:leading-5 material:[&_[cmdk-group-heading]]:font-medium",
             )}
           >
-            <div className="shrink-0 px-4 pt-1 pb-3">
-              <p className="pb-2 text-base font-medium">
+            {/* Material: the title at the start in regular weight, then a
+                search bar: a 56px pill one tonal step up, with no outline. */}
+            <div className="shrink-0 px-4 pt-1 pb-3 material:pt-0 material:pb-2">
+              <p className="chrome-title pb-3 text-center material:px-2 material:text-start material:font-normal">
                 {t("timezone.pickerLabel", "Time zone")}
               </p>
-              <div className="flex h-11 items-center gap-2 rounded-lg bg-muted px-3">
-                <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+              <div className="surface-well flex h-11 items-center gap-2 rounded-(--radius-field) px-4 material:h-14 material:gap-4 material:rounded-full material:bg-surface-high material:shadow-none">
+                <SearchIcon className="size-5 shrink-0 text-muted-foreground material:size-6" />
                 {/* Not autofocused: the keyboard would cover the list it is
                     meant to narrow. Tapping the field opens it, and the sheet
                     lifts its content above the keyboard. `text-base` keeps iOS
@@ -483,7 +498,7 @@ export function TimezonePicker({
             </div>
             <Command.List
               ref={listRef}
-              className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2"
+              className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2 material:px-0"
             >
               {list}
             </Command.List>
@@ -506,7 +521,7 @@ export function TimezonePicker({
           sideOffset={6}
           collisionPadding={8}
           className={cn(
-            "z-50 w-[min(21rem,var(--radix-popover-content-available-width))] overflow-hidden rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
+            "surface-popup z-50 w-[min(21rem,var(--radix-popover-content-available-width))] overflow-hidden rounded-popup text-foreground",
             "animate-in fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2",
           )}
           onOpenAutoFocus={(event) => {
@@ -521,13 +536,13 @@ export function TimezonePicker({
             shouldFilter={false}
             value={highlighted}
             onValueChange={setHighlighted}
-            className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
+            className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:text-muted-foreground"
           >
             <Command.Input
               ref={inputRef}
               value={search}
               onValueChange={handleSearchChange}
-              className="h-8 w-full border-b border-input/30 bg-input/30 px-3 text-sm outline-none placeholder:text-muted-foreground"
+              className="chrome-text h-9 w-full border-b border-hairline bg-transparent px-3 outline-none placeholder:text-muted-foreground"
               placeholder={t(
                 "timezone.searchPlaceholder",
                 "Search city or GMT offset…",

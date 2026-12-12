@@ -26,7 +26,7 @@ import { getVisitCount } from "@/lib/appVisits";
 import { usePopupQueue } from "@/app/contexts/PopupQueueContext";
 import { Button } from "@/components/ui/button";
 import { BottomPopover } from "../BottomPopover";
-import { NudgeCard } from "../NudgeCard";
+import { NudgeCard, nudgeTrailingButtonClass } from "../NudgeCard";
 import { InstallAppDialog } from "../InstallAppDialog";
 
 /** Phone-sized viewport with a touch primary pointer (excludes narrow desktop
@@ -128,7 +128,7 @@ export function MobileAppNudge() {
               aria-hidden="true"
             >
               <path
-                d="M 57 4 Q 79 34 83 66 Q 58 98 41 136 Q 30 98 17 64 Q 39 32 57 4 Z"
+                d="M 63.7 9.87 Q 90.61 33.27 97.68 65.09 A 7.61 7.61 0 0 1 95.63 72.12 Q 66.54 101.21 43.95 129.17 A 7.61 7.61 0 0 1 31.34 128.02 Q 17.14 101.8 2.94 73.41 A 7.61 7.61 0 0 1 3.85 65.19 Q 28.02 35.52 53.31 10.23 A 7.61 7.61 0 0 1 63.7 9.87 Z"
                 fill="var(--brand-mark-color)"
               />
             </svg>
@@ -140,8 +140,7 @@ export function MobileAppNudge() {
           )}
           action={
             <Button
-              size="default"
-              className="mt-[5px] self-start rounded-[7px]"
+              className="mt-2 self-start"
               onClick={() => {
                 dismiss();
                 setDialogOpen(true);
@@ -151,14 +150,16 @@ export function MobileAppNudge() {
             </Button>
           }
           trailing={
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               aria-label={t("mobileNudge.dismiss", "Dismiss")}
               onClick={dismiss}
-              className="-me-1.5 -mt-1 cursor-pointer rounded-md p-1.5 text-muted-foreground transition-colors hover:text-foreground"
+              className={nudgeTrailingButtonClass}
             >
-              <X className="size-4" />
-            </button>
+              <X className="size-5" />
+            </Button>
           }
         />
       </BottomPopover>

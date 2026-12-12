@@ -1,13 +1,5 @@
 import { PagePicker } from "@/components/PagePicker";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { SpaceSelect } from "./SpaceSelect";
 import { forkPageToSpace, movePageAcrossSpaces } from "@/lib/spaceMove";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,6 +9,8 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { PopoverButton } from "@/components/ui/popover-button";
 import { type ISearchPage, useMovePage } from "../api/pages.api";
+import useMobileLayout from "../hooks/useMobileLayout";
+import { DialogField, ResponsiveDialog } from "./PageDialogShell";
 import { useToast } from "./Toast";
 
 interface MovePageDialogProps {
@@ -147,6 +141,16 @@ export function MovePageDialog({
     }
   }
 
+  const { isMobile } = useMobileLayout();
+  const title = t("page.movePages", {
+    count,
+    defaultValue_one: "Move page",
+    defaultValue_other: "Move pages",
+  });
+
+  // Desktop only: the list behind the split button's arrow.
+  const actionRow =
+    "w-full justify-start gap-2 rounded-(--radius-control-sm) px-2 font-normal hover:bg-hover focus-visible:bg-hover";
   const actions = (
     <div className="grid gap-0.5">
       <Button
@@ -154,16 +158,10 @@ export function MovePageDialog({
         disabled={isSamePosition || isWorking}
         loading={isMoving}
         variant="unstyled"
-        className="w-full justify-start gap-2 px-2.5 hover:bg-muted focus-visible:bg-muted"
+        className={actionRow}
       >
-        <MoveRight className="text-primary rtl:rotate-180" />
-        <span>
-          {t("page.movePages", {
-            count,
-            defaultValue_one: "Move page",
-            defaultValue_other: "Move pages",
-          })}
-        </span>
+        <MoveRight className="text-muted-foreground rtl:rotate-180" />
+        <span>{title}</span>
       </Button>
 
       <Button
@@ -171,7 +169,7 @@ export function MovePageDialog({
         disabled={isWorking}
         loading={isForking}
         variant="unstyled"
-        className="w-full justify-start gap-2 px-2.5 hover:bg-muted focus-visible:bg-muted"
+        className={actionRow}
       >
         <GitFork className="text-muted-foreground" />
         <span>{t("page.fork", "Fork")}</span>
@@ -180,68 +178,21 @@ export function MovePageDialog({
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {t("page.movePages", {
-              count,
-              defaultValue_one: "Move page",
-              defaultValue_other: "Move pages",
-            })}
-          </DialogTitle>
-          <DialogDescription>
-            {t("page.movePagesDescription", {
-              count,
-              defaultValue_one:
-                "Choose a space and, optionally, a parent page. Sub-pages move with it.",
-              defaultValue_other:
-                "Choose a space and, optionally, a parent page. Sub-pages move with them.",
-            })}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="grid gap-4">
-          <label className="grid gap-2">
-            <span className="text-sm font-medium">
-              {t("space.space", "Space")}
-            </span>
-            <SpaceSelect
-              value={selectedSpaceId}
-              onChange={handleSpaceChange}
-              className="w-full"
-            />
-          </label>
-
-          <label className="grid gap-2">
-            <span className="text-sm font-medium">
-              {t("page.parentPageOptional", "Parent page (optional)")}
-            </span>
-            <PagePicker
-              spaceId={selectedSpaceId}
-              value={selectedParent}
-              onChange={setSelectedParent}
-              excludeIds={
-                selectedSpaceId === sourceSpaceId
-                  ? pages.map((p) => p.id)
-                  : undefined
-              }
-              showNoneOption
-              noneLabel={t("page.spaceRoot", "Space root (no parent)")}
-            />
-          </label>
-
-          <p className="text-muted-foreground text-xs">
-            {t(
-              "page.copyStartsFresh",
-              "Forking a page, or moving it into another space, starts it fresh: the content comes along, but its version history stays behind.",
-            )}
-          </p>
-        </div>
-
-        <DialogFooter>
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={t("page.movePagesDescription", {
+        count,
+        defaultValue_one:
+          "Choose a space and, optionally, a parent page. Sub-pages move with it.",
+        defaultValue_other:
+          "Choose a space and, optionally, a parent page. Sub-pages move with them.",
+      })}
+      footer={
+        <>
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={() => onOpenChange(false)}
             disabled={isWorking}
           >
@@ -250,10 +201,12 @@ export function MovePageDialog({
           <PopoverButton
             content={actions}
             contentProps={{
-              className: "w-44 gap-0 rounded-lg p-1",
+              className: "w-44 gap-0 p-1",
               sideOffset: 6,
             }}
             disabled={isWorking}
+            // The drawn split button: a 26px arrow part, 1px off the label.
+            className="ms-px w-[26px] px-0! [&_svg]:size-[13px]!"
             popoverTriggerLabel={t("common.actions", "Actions")}
             primaryAction={{
               onClick: handleMove,
@@ -261,10 +214,73 @@ export function MovePageDialog({
               loading: isMoving,
             }}
           >
-            {t("page.movePage", "Move")}
+            {t("common.move", "Move")}
           </PopoverButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+      sheetAction={
+        <Button
+          onClick={handleMove}
+          disabled={isWorking || isSamePosition}
+          loading={isMoving}
+        >
+          {t("common.move", "Move")}
+        </Button>
+      }
+      sheetFooter={
+        <Button
+          variant="secondary"
+          size="lg"
+          onClick={handleFork}
+          disabled={isWorking}
+          loading={isForking}
+        >
+          {t("page.fork", "Fork")}
+        </Button>
+      }
+      // Material: a full-screen dialog, with Move as the text button in its
+      // bar. Glass keeps the bottom sheet.
+      fullScreen
+    >
+      <DialogField label={t("space.space", "Space")}>
+        <SpaceSelect
+          value={selectedSpaceId}
+          onChange={handleSpaceChange}
+          variant={isMobile ? "list" : "select"}
+          // Material: the list's rows start with a radio button.
+          className="w-full"
+          aria-label={t("space.space", "Space")}
+        />
+      </DialogField>
+
+      {/* Phone: the note sits right under its card. Desktop: it is one more
+          item of the dialog, a full gap below the field. */}
+      <div className="flex flex-col gap-3.5 mobile:gap-2 material:gap-3">
+        <DialogField
+          label={t("page.parentPageOptional", "Parent page (optional)")}
+        >
+          <PagePicker
+            variant={isMobile ? "list" : "select"}
+            spaceId={selectedSpaceId}
+            value={selectedParent}
+            onChange={setSelectedParent}
+            excludeIds={
+              selectedSpaceId === sourceSpaceId
+                ? pages.map((p) => p.id)
+                : undefined
+            }
+            showNoneOption
+            noneLabel={t("page.spaceRoot", "Space root (no parent)")}
+          />
+        </DialogField>
+
+        <p className="text-[12px] leading-[1.45] text-muted-foreground mobile:px-4 mobile:text-[13px] mobile:leading-[18px] material:text-[12px] material:leading-4">
+          {t(
+            "page.copyStartsFresh",
+            "Forking a page, or moving it into another space, starts it fresh: the content comes along, but its version history stays behind.",
+          )}
+        </p>
+      </div>
+    </ResponsiveDialog>
   );
 }

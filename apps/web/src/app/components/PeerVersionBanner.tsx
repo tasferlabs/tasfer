@@ -3,14 +3,19 @@ import { AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { usePeerVersion } from "../contexts/PeerVersionContext";
-import { NudgeCard } from "./NudgeCard";
+import {
+  NudgeCard,
+  NudgePanel,
+  nudgeCollapsedRowClass,
+  nudgeTrailingButtonClass,
+} from "./NudgeCard";
 
 /**
  * Inline sidebar warning for a device that can't sync because of a version
  * mismatch.
  *
- * A caution, not a failure: nothing is lost and local edits keep working, so it
- * carries the warning hue rather than the destructive one.
+ * A caution, not a failure: nothing is lost and local edits keep working, so
+ * only its icon carries the warning hue; the panel itself stays grey.
  *
  * Collapsing shrinks it to a one-line row rather than dismissing it — sync
  * stays blocked until one of the two devices is updated, so the signal has to
@@ -24,7 +29,7 @@ export function PeerVersionBanner() {
   if (notice === null) return null;
 
   return (
-    <div className="shrink-0 overflow-hidden border-t border-border">
+    <NudgePanel>
       <AnimatePresence initial={false} mode="wait">
         {collapsed ? (
           <motion.div
@@ -41,16 +46,16 @@ export function PeerVersionBanner() {
               aria-expanded={false}
               aria-label={t("common.expand", "Expand")}
               onClick={() => setCollapsed(false)}
-              className="w-full justify-start gap-2 px-3.5 py-2.5 text-[11.5px] font-normal text-muted-foreground hover:text-foreground"
+              className={nudgeCollapsedRowClass}
             >
-              <AlertTriangle className="size-3.5 shrink-0 text-warning" />
+              <AlertTriangle className="size-4 shrink-0 text-warning" />
               <span>
                 {t(
                   "sync.versionIncompatibleCollapsedCta",
                   "A device can't sync",
                 )}
               </span>
-              <ChevronUp className="ms-auto size-3.5 shrink-0" />
+              <ChevronUp className="ms-auto size-4 shrink-0" />
             </Button>
           </motion.div>
         ) : (
@@ -60,9 +65,6 @@ export function PeerVersionBanner() {
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeInOut" }}
-            // Tinted like the storage banner, in the warning hue; flush on the
-            // mobile full-screen sidebar where a stray block reads as noise.
-            className="md:bg-[color-mix(in_oklab,var(--warning)_9%,var(--sidebar))]"
           >
             <NudgeCard
               role="alert"
@@ -90,20 +92,20 @@ export function PeerVersionBanner() {
               trailing={
                 <Button
                   type="button"
-                  variant="unstyled"
-                  size="unstyled"
+                  variant="ghost"
+                  size="icon"
                   aria-expanded
                   aria-label={t("common.collapse", "Collapse")}
                   onClick={() => setCollapsed(true)}
-                  className="-me-1.5 -mt-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                  className={nudgeTrailingButtonClass}
                 >
-                  <ChevronDown className="size-3.5" />
+                  <ChevronDown className="size-4" />
                 </Button>
               }
             />
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </NudgePanel>
   );
 }

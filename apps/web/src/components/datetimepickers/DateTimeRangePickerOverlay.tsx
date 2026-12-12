@@ -277,13 +277,13 @@ export function DateTimeRangePickerOverlay({
                 key={date.toISODate()}
                 className={cn(
                   'aspect-square h-full flex-1 flex items-center justify-center relative',
-                  !disabled && isInPreviewRange && !isInRange && 'bg-primary/5',
-                  !disabled && isInRange && 'bg-primary/10',
+                  !disabled && isInPreviewRange && !isInRange && 'bg-hover',
+                  !disabled && isInRange && 'bg-selected',
                   !disabled && isStart && 'rounded-s-full',
-                  !disabled && isStart && (endDateTime || isInPreviewRange || isPreviewEnd) && 'bg-primary/10',
+                  !disabled && isStart && (endDateTime || isInPreviewRange || isPreviewEnd) && 'bg-selected',
                   !disabled && isEnd && 'rounded-e-full',
-                  !disabled && isEnd && startDateTime && 'bg-primary/10',
-                  !disabled && isPreviewEnd && !isEnd && !isStart && activeRange === 'end' && startDateTime && 'rounded-e-full bg-primary/5',
+                  !disabled && isEnd && startDateTime && 'bg-selected',
+                  !disabled && isPreviewEnd && !isEnd && !isStart && activeRange === 'end' && startDateTime && 'rounded-e-full bg-hover',
                 )}
               >
                 {!disabled && (
@@ -293,11 +293,11 @@ export function DateTimeRangePickerOverlay({
                     onMouseEnter={() => !disabledByChoice && setHoveredDate(date)}
                     disabled={disabledByChoice}
                     className={cn(
-                      'aspect-square w-full h-full rounded-full text-sm cursor-pointer',
-                      (isStart || isEnd) && 'bg-primary text-primary-foreground hover:bg-primary/80',
-                      isPreviewEnd && !isStart && !isEnd && !disabledByChoice && 'bg-primary/30 hover:bg-primary/40',
+                      'aspect-square w-full h-full rounded-full chrome-text tabular-nums cursor-pointer outline-none focus-visible:ring-3 focus-visible:ring-ring',
+                      (isStart || isEnd) && 'bg-primary font-semibold text-primary-foreground',
+                      isPreviewEnd && !isStart && !isEnd && !disabledByChoice && 'bg-pressed',
                       disabledByChoice && 'text-muted-foreground opacity-50 cursor-not-allowed',
-                      !isStart && !isEnd && !isPreviewEnd && !disabledByChoice && 'hover:bg-accent'
+                      !isStart && !isEnd && !isPreviewEnd && !disabledByChoice && 'hover:bg-hover'
                     )}
                   >
                     {date.day}
@@ -322,13 +322,13 @@ export function DateTimeRangePickerOverlay({
       </Button>
 
       <div className="flex items-center gap-1">
-        <span className="text-base font-medium text-center min-w-[120px]">
+        <span className="chrome-title text-center min-w-[120px]">
           {formatDatePreferred(getLuxon(leftDisplayedDate, timezone).toJSDate(), { month: 'short', year: 'numeric' })}
         </span>
         {isDesktop && (
           <>
             <span className="text-sm text-muted-foreground">–</span>
-            <span className="text-base font-medium text-center min-w-[120px]">
+            <span className="chrome-title text-center min-w-[120px]">
               {formatDatePreferred(getLuxon(rightDisplayedDate, timezone).toJSDate(), { month: 'short', year: 'numeric' })}
             </span>
           </>

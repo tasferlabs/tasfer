@@ -8,9 +8,13 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import usePhoneLook from "../hooks/usePhoneLook";
+import { PhoneSheet, SheetButtons } from "./PageDialogShell";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invariant } from "@shared/invariant";
+import { nativeConfirm } from "@/native/nativeUi";
 
 interface DialogContextProps {
   getConfirmation: ({
@@ -36,6 +40,9 @@ export const DialogContext = createContext<DialogContextProps | undefined>(undef
 
 export function ConfirmationDialogProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
+  // The question is a bottom sheet on glass and a centred dialog everywhere
+  // else, Material included: there a yes/no is a dialog with text buttons.
+  const asSheet = usePhoneLook() === "glass";
   const [isDialogOpen, setDialogOpen] = useState(false);
   const [dialogTitle, setDialogTitle] = useState("");
   const [dialogDescription, setDialogDescription] = useState("");
@@ -59,6 +66,14 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
       confirmText?: string;
       focusConfirm?: boolean;
     }) => {
+      // In the iOS app the question is a system alert.
+      const native = nativeConfirm({
+        title,
+        message: description,
+        cancelTitle: cancelText || t("common.cancel", "Cancel"),
+        confirmTitle: confirmText || t("common.confirm", "Confirm"),
+      });
+      if (native) return native;
       setDialogOpen(true);
       setDialogTitle(title);
       setDialogDescription(description);
@@ -69,47 +84,82 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
         setConfirm(() => resolve);
       });
     },
-    [],
+    [t],
   );
+
+  const cancel = () => {
+    setDialogOpen(false);
+    confirm(false);
+  };
+  const accept = () => {
+    setDialogOpen(false);
+    confirm(true);
+  };
+  const cancelLabel = dialogCancelText || t("common.cancel", "Cancel");
+  const confirmLabel = dialogConfirmText || t("common.confirm", "Confirm");
 
   return (
     <DialogContext.Provider value={{ getConfirmation }}>
       {children}
-      <AlertDialog open={isDialogOpen} onOpenChange={setDialogOpen}>
-        <AlertDialogContent
-          onOpenAutoFocus={(e) => {
-            if (!focusConfirm) return;
-            e.preventDefault();
-            confirmRef.current?.focus();
+      {asSheet ? (
+        // Glass: the same question as a bottom sheet, with the two answers as
+        // a row of pills. Cancel comes first, so it takes the keyboard unless
+        // the caller asked for the confirm button.
+        <PhoneSheet
+          open={isDialogOpen}
+          onOpenChange={setDialogOpen}
+          title={dialogTitle}
+          description={dialogDescription || undefined}
+          hideClose
+          contentProps={{
+            onOpenAutoFocus: (e) => {
+              if (!focusConfirm) return;
+              e.preventDefault();
+              confirmRef.current?.focus();
+            },
           }}
         >
-          <AlertDialogHeader>
-            {dialogTitle && <AlertDialogTitle>{dialogTitle}</AlertDialogTitle>}
-            {dialogDescription && <AlertDialogDescription>{dialogDescription}</AlertDialogDescription>}
-          </AlertDialogHeader>
+          <SheetButtons>
+            <Button variant="secondary" size="lg" onClick={cancel}>
+              {cancelLabel}
+            </Button>
+            <Button ref={confirmRef} size="lg" onClick={accept}>
+              {confirmLabel}
+            </Button>
+          </SheetButtons>
+        </PhoneSheet>
+      ) : (
+        <AlertDialog open={isDialogOpen} onOpenChange={setDialogOpen}>
+          <AlertDialogContent
+            onOpenAutoFocus={(e) => {
+              if (!focusConfirm) return;
+              e.preventDefault();
+              confirmRef.current?.focus();
+            }}
+          >
+            <AlertDialogHeader>
+              {dialogTitle && (
+                <AlertDialogTitle>{dialogTitle}</AlertDialogTitle>
+              )}
+              {dialogDescription && (
+                <AlertDialogDescription>
+                  {dialogDescription}
+                </AlertDialogDescription>
+              )}
+            </AlertDialogHeader>
 
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => {
-                setDialogOpen(false);
-                confirm(false);
-              }}
-            >
-              {dialogCancelText || t("common.cancel", "Cancel")}
-            </AlertDialogCancel>
+            <AlertDialogFooter>
+              <AlertDialogCancel variant="secondary" onClick={cancel}>
+                {cancelLabel}
+              </AlertDialogCancel>
 
-            <AlertDialogAction
-              ref={confirmRef}
-              onClick={() => {
-                setDialogOpen(false);
-                confirm(true);
-              }}
-            >
-              {dialogConfirmText || t("common.confirm", "Confirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              <AlertDialogAction ref={confirmRef} onClick={accept}>
+                {confirmLabel}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </DialogContext.Provider>
   );
 }

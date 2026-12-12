@@ -47,12 +47,12 @@ function MiniDoc({
   accent: "primary" | "neutral";
   showTitle?: boolean;
 }) {
-  const border = accent === "primary" ? "border-primary/40" : "border-border";
-  const titleBar = accent === "primary" ? "bg-primary" : "bg-foreground/30";
-  const line = accent === "primary" ? "bg-primary/50" : "bg-foreground/15";
+  // Grey only: the stronger card is the one the step is about.
+  const titleBar = accent === "primary" ? "bg-foreground/70" : "bg-foreground/30";
+  const line = accent === "primary" ? "bg-foreground/30" : "bg-foreground/15";
   return (
     <div
-      className={`flex flex-col gap-1 rounded-lg border bg-background ${border}`}
+      className="surface-well flex flex-col gap-1 rounded-(--radius-control)"
       style={{ width, height, padding: "8px 8px 0" }}
     >
       {showTitle && (
@@ -68,7 +68,7 @@ function MiniDoc({
 /** Panel that frames each step's illustration. */
 function IllustrationPanel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mb-4 flex items-center justify-center gap-3.5 rounded-lg border border-primary/20 bg-primary/[0.06] px-4 py-[18px]">
+    <div className="mb-4 flex items-center justify-center gap-3.5 rounded-(--radius-control) bg-hover px-4 py-[18px] mobile:rounded-(--radius-card)">
       {children}
     </div>
   );
@@ -76,12 +76,14 @@ function IllustrationPanel({ children }: { children: React.ReactNode }) {
 
 function Caption({ children }: { children: React.ReactNode }) {
   return (
-    <span className="text-[11px] font-medium text-primary">{children}</span>
+    <span className="chrome-text-xs font-medium text-foreground">{children}</span>
   );
 }
 
 function MutedCaption({ children }: { children: React.ReactNode }) {
-  return <span className="text-[11px] text-muted-foreground">{children}</span>;
+  return (
+    <span className="chrome-text-xs text-muted-foreground">{children}</span>
+  );
 }
 
 // -----------------------------------------------------------------------------
@@ -133,15 +135,15 @@ export function P2PTutorial({
             aria-label={t("p2pTutorial.gotoStep", "Go to step {{n}}", { n: i + 1 })}
             aria-current={i === current}
             onClick={() => goto(i)}
-            className="flex rounded-md px-[3px] py-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+            className="flex rounded-control px-[3px] py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring mobile:py-[19px] material:py-[21px]"
           >
             <span
               className={`h-1.5 rounded-full transition-all duration-300 ${
                 i === current
-                  ? "w-6 bg-primary"
+                  ? "w-6 bg-foreground"
                   : i < current
-                    ? "w-1.5 bg-primary/40"
-                    : "w-1.5 bg-border"
+                    ? "w-1.5 bg-foreground/40"
+                    : "w-1.5 bg-foreground/15"
               }`}
             />
           </button>
@@ -165,7 +167,7 @@ export function P2PTutorial({
               <IllustrationPanel>
                 <div className="flex flex-col items-center gap-[7px]">
                   <MiniDoc width={60} height={76} accent="primary" />
-                  <Caption>{t("p2pTutorial.yourSpace", "your space")}</Caption>
+                  <Caption>{t("p2pTutorial.yourSpace", "Your space")}</Caption>
                 </div>
                 <svg
                   width="40"
@@ -176,16 +178,16 @@ export function P2PTutorial({
                   strokeWidth="1.6"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className="text-primary rtl:-scale-x-100"
+                  className="text-muted-foreground rtl:-scale-x-100"
                 >
                   <path d="M2 8 H32" strokeDasharray="3 4" />
                   <path d="M27 3 L33 8 L27 13" />
                 </svg>
                 <div className="flex flex-col items-center gap-[7px]">
-                  <div className="flex h-[46px] w-[46px] items-center justify-center rounded-full border-[1.5px] border-dashed border-primary/70 text-primary">
+                  <div className="flex h-[46px] w-[46px] items-center justify-center rounded-full border-[1.5px] border-dashed border-foreground/40 text-foreground">
                     <Plus className="h-[18px] w-[18px]" />
                   </div>
-                  <MutedCaption>{t("p2pTutorial.invite", "invite")}</MutedCaption>
+                  <MutedCaption>{t("p2pTutorial.invite", "Invite")}</MutedCaption>
                 </div>
               </IllustrationPanel>
               <StepText
@@ -200,10 +202,10 @@ export function P2PTutorial({
 
           {current === 1 && (
             <>
-              <div className="mb-4 flex flex-col items-center gap-[9px] rounded-lg border border-primary/20 bg-primary/[0.06] p-4">
+              <div className="mb-4 flex flex-col items-center gap-[9px] rounded-(--radius-control) bg-hover p-4 mobile:rounded-(--radius-card)">
                 <div className="flex items-center gap-3">
                   <MiniDoc width={40} height={54} accent="primary" showTitle={false} />
-                  <div className="flex flex-col items-center gap-[5px] text-primary">
+                  <div className="flex flex-col items-center gap-[5px] text-muted-foreground">
                     <Lock className="h-[17px] w-[17px]" />
                     <svg width="56" height="6" viewBox="0 0 56 6" fill="none">
                       <circle cx="3" cy="3" r="2.5" fill="currentColor" />
@@ -222,10 +224,10 @@ export function P2PTutorial({
                   </div>
                   <MiniDoc width={40} height={54} accent="primary" showTitle={false} />
                 </div>
-                <span className="text-center text-[11px] text-muted-foreground">
+                <span className="chrome-text-xs text-center text-muted-foreground">
                   {t(
                     "p2pTutorial.relayCaption",
-                    "a relay finds your peer — then steps aside",
+                    "A relay finds your peer — then steps aside",
                   )}
                 </span>
               </div>
@@ -244,7 +246,7 @@ export function P2PTutorial({
               <IllustrationPanel>
                 <div className="flex flex-col items-center gap-[7px]">
                   <MiniDoc width={54} height={70} accent="neutral" />
-                  <MutedCaption>{t("p2pTutorial.you", "you")}</MutedCaption>
+                  <MutedCaption>{t("p2pTutorial.you", "You")}</MutedCaption>
                 </div>
                 <div className="flex flex-col items-center gap-[5px]">
                   <svg
@@ -256,16 +258,16 @@ export function P2PTutorial({
                     strokeWidth="1.7"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    className="text-primary rtl:-scale-x-100"
+                    className="text-muted-foreground rtl:-scale-x-100"
                   >
                     <path d="M3 9 H36" />
                     <path d="M29 3 L36 9 L29 15" />
                   </svg>
-                  <MutedCaption>{t("p2pTutorial.fullCopy", "full copy")}</MutedCaption>
+                  <MutedCaption>{t("p2pTutorial.fullCopy", "Full copy")}</MutedCaption>
                 </div>
                 <div className="flex flex-col items-center gap-[7px]">
                   <MiniDoc width={54} height={70} accent="primary" />
-                  <Caption>{t("p2pTutorial.them", "them")}</Caption>
+                  <Caption>{t("p2pTutorial.them", "Them")}</Caption>
                 </div>
               </IllustrationPanel>
               <StepText
@@ -282,16 +284,16 @@ export function P2PTutorial({
                 role="checkbox"
                 aria-checked={confirmed}
                 onClick={() => setConfirmed((v) => !v)}
-                className="mt-3 flex w-full items-start gap-2.5 rounded-md py-1 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="mt-3 flex w-full items-start gap-2.5 rounded-control py-1 text-start outline-none focus-visible:ring-3 focus-visible:ring-ring mobile:min-h-11 mobile:items-center material:min-h-12 material:gap-4"
               >
                 {confirmed ? (
-                  <span className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] bg-primary text-primary-foreground">
+                  <span className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] bg-foreground text-background material:rounded-[2px] material:bg-primary material:text-primary-foreground">
                     <Check className="h-3 w-3" strokeWidth={3.5} />
                   </span>
                 ) : (
-                  <span className="mt-px h-[18px] w-[18px] shrink-0 rounded-[5px] border-[1.5px] border-input bg-background" />
+                  <span className="mt-px h-[18px] w-[18px] shrink-0 rounded-[5px] border-[1.5px] border-foreground/30 material:rounded-[2px] material:border-2 material:border-muted-foreground" />
                 )}
-                <span className="text-[13px] leading-relaxed text-muted-foreground">
+                <span className="chrome-text text-muted-foreground material:text-foreground">
                   {t("p2pTutorial.confirmPermanence", "I understand this can't be undone.")}
                 </span>
               </button>
@@ -300,19 +302,24 @@ export function P2PTutorial({
         </motion.div>
       </AnimatePresence>
 
-      {/* Actions */}
-      <div className="mt-5 flex items-center gap-2.5">
+      {/* Actions. Material: Cancel/Back is a text button at the start and the
+          main action is the filled 48px pill taking the rest of the row. The
+          shared Button draws both; `data-buttons="text"` around the first one
+          is what makes it a text button there. */}
+      <div className="mt-5 flex items-center justify-end gap-2 mobile:gap-2.5 material:gap-2">
+        <span data-buttons="text" className="contents">
+          <Button
+            variant="secondary"
+            className="mobile:h-(--control-h-lg) mobile:flex-1 material:-ms-3 material:flex-none"
+            onClick={current === 0 ? onCancel : () => goto(current - 1)}
+          >
+            {current === 0
+              ? t("common.cancel", "Cancel")
+              : t("common.back", "Back")}
+          </Button>
+        </span>
         <Button
-          variant="ghost"
-          className="text-muted-foreground"
-          onClick={current === 0 ? onCancel : () => goto(current - 1)}
-        >
-          {current === 0
-            ? t("common.cancel", "Cancel")
-            : t("common.back", "Back")}
-        </Button>
-        <Button
-          className="ms-auto"
+          className="mobile:h-(--control-h-lg) mobile:flex-1"
           disabled={isLast && !confirmed}
           onClick={isLast ? complete : () => goto(current + 1)}
         >
@@ -328,10 +335,8 @@ export function P2PTutorial({
 function StepText({ title, body }: { title: string; body: string }) {
   return (
     <>
-      <h2 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-foreground">
-        {title}
-      </h2>
-      <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
+      <h2 className="chrome-title text-foreground material:font-normal">{title}</h2>
+      <p className="chrome-text mt-1 text-muted-foreground">
         {body}
       </p>
     </>
