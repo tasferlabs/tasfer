@@ -754,7 +754,9 @@ export interface SelectionExpansionHistory {
  *
  * No windowed editor joins a block it does not show. Backspace at the start of
  * the first block in the window, or Delete at the end of the last, does
- * nothing. To also limit which type a block may be, pair the window with
+ * nothing. The one exception is an empty first block with another block below
+ * it in the window: Backspace removes it, as it does in a full document. To
+ * also limit which type a block may be, pair the window with
  * `Schema.restrict`. The block still shows whatever type it already is.
  *
  * ```ts
