@@ -1,62 +1,72 @@
 /* ============================================================
-   Tasfer documentation — hub / home
+   Tasfer documentation
 
-   Ported from the Claude Design "Documentation" prototype
-   (docs.css + tokens.css). Design tokens are mapped onto the
-   app's existing theme tokens (apps/web/styles.css) so the page
-   inherits the app's light/dark switch (the `.dark` class on
-   <html>). Only the documentation HOME (hub) is implemented here.
+   One look for every docs view: the docs index, the articles, the
+   API reference and the internal notes. The page is a mosaic of
+   rounded boxes, as on the landing page: filled boxes for the page
+   list and the tiles, outlined boxes for the reading surface, and
+   inset "wells" for code, tables and notes.
+
+   Everything is scoped under .dx-page and reads the site's theme
+   tokens (globals.css) by name, so it follows the light/dark switch.
    ============================================================ */
 
 .dx-page {
-  /* role aliases → app tokens */
+  /* role aliases → site tokens */
   --bg: var(--background);
   --fg: var(--foreground);
-  --cy-muted: var(--muted);
   --cy-muted-fg: var(--muted-foreground);
-  --surface-raised: var(--card);
   --cy-wordmark-color: var(--wordmark-color);
-  /* --primary and --border are already global */
+
+  /* The fill of a box. The dark theme's card is a step above the page; the
+     light theme's card is the page's own white, so a box takes the muted
+     surface there. */
+  --dx-fill: var(--box, var(--card));
+  /* A quiet tint for hovered and selected rows, on either surface. */
+  --cy-muted: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --surface-raised: var(--dx-fill);
+  --dx-accent: oklch(
+    var(--tile-accent-l, 0.84) var(--tile-accent-c, 0.11) 145
+  );
+  --dx-warn: oklch(0.72 0.15 70);
+  --dx-danger: oklch(0.62 0.16 30);
 
   /* type */
-  /* Noto Sans Arabic / Amiri carry the Arabic glyphs the Latin faces lack. */
+  /* Noto Sans Arabic / IBM Plex Sans Arabic carry the Arabic glyphs the Latin
+     faces lack. */
   --font-ui:
     "Noto Sans Arabic", "Poppins", -apple-system, BlinkMacSystemFont,
     "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-editorial:
     "IBM Plex Sans Arabic", "Libre Baskerville", Georgia, "Times New Roman",
-    --font-terminal: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Monaco,
-    Consolas, "Liberation Mono", "Courier New", monospace;
+    serif;
+  --font-terminal:
+    ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
   /* --font-display ("Space Grotesk") is already global */
 
+  /* the mosaic: gap between boxes, their corner, their inner padding */
+  --dx-g: 10px;
+  --dx-r: 24px;
+  --dx-pad: 44px;
+
   /* radius / motion */
-  --cy-radius: 0.45rem;
-  --cy-radius-sm: calc(var(--cy-radius) - 4px);
-  --cy-radius-md: calc(var(--cy-radius) - 2px);
-  --cy-radius-lg: var(--cy-radius);
-  --cy-radius-2xl: calc(var(--cy-radius) + 8px);
+  --cy-radius-sm: 8px;
+  --cy-radius-md: 12px;
+  --cy-radius-lg: 16px;
   --cy-easing-standard: cubic-bezier(0.32, 0.72, 0, 1);
   --cy-duration-fast: 0.15s;
   --cy-duration-base: 0.28s;
 
-  /* shadows (from the design tokens) */
-  --cy-shadow-sm: 0 1px 3px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.04);
-  --cy-shadow-popover:
-    0 0 0 0.5px oklch(0 0 0 / 0.04), 0 2px 6px oklch(0 0 0 / 0.04),
-    0 12px 32px oklch(0 0 0 / 0.1), 0 28px 56px oklch(0 0 0 / 0.06);
-
-  /* Where the docs chrome ends in the viewport: the 60px header, plus whatever
-     of the beta banner is still on screen above it (components/BetaBanner.tsx).
-     The header itself needs no offset — it is sticky, so it follows the banner
-     out on its own — but everything pinned beneath it does. */
-  --dx-chrome-top: calc(60px + var(--site-banner-h, 0px));
+  /* Nothing is pinned to the top of the docs any more, so a heading scrolled
+     to by a link only needs a little air above it. */
+  --dx-chrome-top: 12px;
 
   position: relative;
   width: 100%;
-  min-height: 100vh;
   /* `clip` (not `hidden`) contains horizontal overflow WITHOUT turning
-     .dx-page into a scroll container — otherwise it would capture the
-     sticky sidebar/TOC and they'd scroll away with the page. */
+     .dx-page into a scroll container, which would capture the sticky page
+     list and table of contents. */
   overflow-x: clip;
   background: var(--bg);
   color: var(--fg);
@@ -65,6 +75,45 @@
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+:root:not(.dark) .dx-page {
+  --dx-fill: var(--box, var(--muted));
+}
+
+/* A docs page is also a page of the site's mosaic (`.lp`, styles/globals.css),
+   which is where the shared footer gets its look. The mosaic's own base type
+   and spacing give way to the docs' here; the doubled class settles it
+   whichever stylesheet loads first. */
+.lp.dx-page {
+  --g: var(--dx-g);
+  --r: var(--dx-r);
+  /* Not a query container. Containment would make this box, and not the
+     window, what the drawer and its scrim are fixed to. The docs step down by
+     media query instead, and so does the footer inside them (below). */
+  container-type: normal;
+  /* A column, at least as tall as the window (the mosaic's own min-height):
+     the boxes take what a short page leaves over, and the footer sits at the
+     bottom. */
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.7;
+}
+/* The mosaic paints every <em> in the brand colour, for its headlines. In
+   prose, emphasis is only emphasis. */
+.dx-page .dx-article em,
+.dx-page .dx-lede em {
+  color: inherit;
+}
+/* The footer steps down as it does on the landing page; there it follows the
+   page's container, which a docs page is not (above), so the steps are
+   repeated here by window width. */
+.lp.dx-page .foot-in {
+  padding-inline: 44px;
+}
+.lp.dx-page .foot {
+  flex: none;
 }
 
 .dx-page * {
@@ -78,393 +127,9 @@
   max-width: 100%;
   display: block;
 }
-
-body:has(.dx-page) .site-banner-inner {
-  max-width: 1400px;
-}
-
-/* ------------------------------------------------------------
-   Header
-   ------------------------------------------------------------ */
-/* ------------------------------------------------------------
-   HUB landing
-   ------------------------------------------------------------ */
-.dx-page .dx-hub {
-  position: relative;
-  overflow: hidden;
-}
-/* Same dot field as the landing hero, kept on this hero's top-anchored ellipse
-   fade so the texture sits behind the title and dies out before the branch
-   cards. */
-.dx-page .dx-hub-grid {
-  position: absolute;
-  inset: 0;
-  --dot-size: 1px; /* dot radius  */
-  --dot-gap: 30px; /* dot spacing */
-  background: radial-gradient(
-    var(--muted-foreground) var(--dot-size),
-    transparent calc(var(--dot-size) + 0.5px)
-  );
-  background-size: var(--dot-gap) var(--dot-gap);
-  -webkit-mask-image: radial-gradient(
-    ellipse 70% 55% at 50% 18%,
-    #fff 0%,
-    transparent 75%
-  );
-  mask-image: radial-gradient(
-    ellipse 70% 55% at 50% 18%,
-    #fff 0%,
-    transparent 75%
-  );
-  mask-mode: alpha;
-  -webkit-mask-mode: alpha;
-  opacity: 0.5;
-  pointer-events: none;
-}
-.dx-page .dx-hub-inner {
-  position: relative;
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: clamp(64px, 12vh, 120px) 32px 90px;
-}
-.dx-page .dx-hub-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-family: var(--font-terminal);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--primary);
-  margin-bottom: 22px;
-}
-.dx-page .dx-hub-eyebrow::before {
-  content: ">";
-  opacity: 0.8;
-}
-.dx-page .dx-hub-title {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: clamp(40px, 6.6vw, 76px);
-  line-height: 1.04;
-  letter-spacing: -0.025em;
-  color: var(--fg);
-  margin: 0 0 26px;
-  max-width: 16ch;
-}
-.dx-page .dx-hub-title em {
-  font-style: italic;
-  color: var(--primary);
-}
-.dx-page .dx-hub-lede {
-  font-size: 19px;
-  line-height: 1.6;
-  color: var(--cy-muted-fg);
-  max-width: 56ch;
-  margin: 0 0 44px;
-}
-.dx-page .dx-hub-lede strong {
-  color: var(--fg);
-  font-weight: 500;
-}
-.dx-page .dx-hub-lede code {
-  font-family: var(--font-terminal);
-  font-size: 0.86em;
-  background: var(--cy-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-sm);
-  padding: 1px 5px;
-  color: var(--fg);
-}
-
-.dx-page .dx-hub-branch {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 16px;
-  margin-top: 8px;
-}
-
-.dx-page .dx-branch {
-  display: flex;
-  flex-direction: column;
-  padding: 32px;
-  gap: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-2xl);
-  background: var(--surface-raised);
-  text-decoration: none;
-  transition:
-    border-color var(--cy-duration-base),
-    transform var(--cy-duration-base),
-    box-shadow var(--cy-duration-base);
-}
-.dx-page .dx-branch:hover {
-  border-color: oklch(from var(--primary) l c h / 0.55);
-  /* transform: translateY(-3px); */
-  box-shadow: var(--cy-shadow-popover);
-}
-
-/* Primary: the app docs — full width and prominent */
-.dx-page .dx-branch--primary {
-  padding: 40px;
-  gap: 18px;
-  border-color: oklch(from var(--primary) l c h / 0.4);
-  background: oklch(from var(--primary) l c h / 0.035);
-}
-.dx-page .dx-branch--primary .dx-branch-ic {
-  width: 54px;
-  height: 54px;
-}
-.dx-page .dx-branch--primary .dx-branch-ic svg {
-  width: 28px;
-  height: 28px;
-}
-.dx-page .dx-branch--primary .dx-branch-name {
-  font-size: 36px;
-}
-.dx-page .dx-branch--primary .dx-branch-desc {
-  font-size: 16.5px;
-  max-width: 62ch;
-  flex: 0 0 auto;
-}
-.dx-page .dx-branch--primary .dx-branch-links {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 14px 36px;
-  margin-top: 14px;
-  padding-top: 20px;
-}
-.dx-page .dx-branch--primary .dx-branch-links span {
-  font-size: 15px;
-}
-
-/* Secondary: the editor package — recessed and de-emphasized */
-.dx-page .dx-branch--secondary {
-  padding: 22px 26px;
-  gap: 10px;
-  opacity: 0.66;
-  background: transparent;
-}
-.dx-page .dx-branch--secondary:hover {
-  opacity: 1;
-  transform: translateY(-2px);
-  box-shadow: none;
-}
-.dx-page .dx-branch--secondary .dx-branch-ic {
-  width: 38px;
-  height: 38px;
-  color: var(--cy-muted-fg);
-}
-.dx-page .dx-branch--secondary .dx-branch-ic svg {
-  width: 19px;
-  height: 19px;
-}
-.dx-page .dx-branch--secondary .dx-branch-name {
-  font-size: 18px;
-  margin: 4px 0 0;
-  color: var(--cy-muted-fg);
-}
-.dx-page .dx-branch--secondary .dx-branch-desc {
-  font-size: 13.5px;
-}
-.dx-page .dx-branch--secondary .dx-branch-links {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 22px;
-  margin-top: 6px;
-  padding-top: 12px;
-}
-.dx-page .dx-branch--secondary .dx-branch-links span {
-  font-size: 13px;
-}
-
-.dx-page .dx-branch-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.dx-page .dx-branch-ic {
-  width: 46px;
-  height: 46px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-lg);
-  color: var(--primary);
-  background: var(--bg);
-}
-.dx-page .dx-branch-ic svg {
-  width: 24px;
-  height: 24px;
-}
-.dx-page .dx-branch-badge {
-  font-family: var(--font-terminal);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--cy-muted-fg);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 4px 11px;
-}
-.dx-page .dx-branch-name {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: 27px;
-  letter-spacing: -0.015em;
-  color: var(--fg);
-  margin: 8px 0 0;
-}
-.dx-page .dx-branch-name.mono {
-  font-family: var(--font-terminal);
-  font-size: 21px;
-  letter-spacing: -0.01em;
-}
-.dx-page .dx-branch-desc {
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--cy-muted-fg);
-  margin: 0;
-  flex: 1;
-}
-.dx-page .dx-branch-links {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-.dx-page .dx-branch-links span {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
-  font-size: 14px;
-  color: var(--cy-muted-fg);
-  text-decoration: none;
-  padding: 7px 0;
-  cursor: pointer;
-  transition:
-    color var(--cy-duration-fast),
-    padding var(--cy-duration-fast);
-}
-.dx-page .dx-branch-links span:hover {
-  color: var(--primary);
-  padding-left: 5px;
-}
-.dx-page .dx-branch-links span:focus-visible {
-  outline: 2px solid var(--ring);
+.dx-page :focus-visible {
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
-  border-radius: var(--cy-radius-sm);
-}
-.dx-page .dx-branch-links .ar {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  opacity: 0;
-  transition: opacity var(--cy-duration-fast);
-}
-.dx-page .dx-branch-links span:hover .ar {
-  opacity: 1;
-}
-
-.dx-page .dx-hub-strip {
-  display: flex;
-  gap: 28px;
-  flex-wrap: wrap;
-  margin-top: 56px;
-  padding-top: 28px;
-  border-top: 1px solid var(--border);
-}
-.dx-page .dx-hub-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.dx-page .dx-hub-stat .v {
-  font-family: var(--font-editorial);
-  font-size: 24px;
-  color: var(--fg);
-  line-height: 1;
-}
-.dx-page .dx-hub-stat .k {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--cy-muted-fg);
-}
-
-.dx-page .dx-hub-foot {
-  position: relative;
-  border-top: 1px solid var(--border);
-  padding: 28px 32px 48px;
-  max-width: 1080px;
-  margin: 0 auto;
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: var(--cy-muted-fg);
-}
-.dx-page .dx-hub-foot-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.dx-page .dx-hub-foot-brand svg {
-  width: 18px;
-  height: 18px;
-}
-.dx-page .dx-hub-foot-name {
-  font-weight: 600;
-  color: var(--cy-wordmark-color);
-  font-size: 16px;
-  letter-spacing: -0.03em;
-}
-.dx-page .dx-hub-foot-tail {
-  margin-left: 4px;
-}
-.dx-page .dx-hub-foot a {
-  color: var(--cy-muted-fg);
-  text-decoration: none;
-}
-.dx-page .dx-hub-foot a:hover {
-  color: var(--fg);
-}
-.dx-page .dx-hub-foot-links {
-  display: flex;
-  gap: 22px;
-  flex-wrap: wrap;
-}
-
-@media (max-width: 620px) {
-  .dx-page .dx-hub-inner {
-    padding: 56px 22px 72px;
-  }
-  .dx-page .dx-branch {
-    padding: 24px;
-  }
-  .dx-page .dx-hub-foot-tail {
-    display: none;
-  }
-}
-
-/* ============================================================
-   Documentation shell — sidebar · prose · TOC, code blocks,
-   callouts, tables, steps, cards, mobile drawer.
-   Ported from the Claude Design "Documentation" prototype
-   (docs.css), scoped under .dx-page so it inherits the app's
-   light/dark switch and never leaks into the rest of the app.
-   ============================================================ */
-
-.dx-page .dx-sidebar::-webkit-scrollbar,
-.dx-page .dx-toc::-webkit-scrollbar {
-  width: 8px;
-}
-.dx-page .dx-sidebar::-webkit-scrollbar-thumb,
-.dx-page .dx-toc::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 8px;
 }
 .dx-page .dx-sr-only {
   position: absolute;
@@ -477,142 +142,282 @@ body:has(.dx-page) .site-banner-inner {
   white-space: nowrap;
   border: 0;
 }
+
+/* ------------------------------------------------------------
+   Boxes
+   ------------------------------------------------------------ */
+.dx-page .dx-box {
+  min-width: 0;
+  border-radius: var(--dx-r);
+  background: var(--dx-fill);
+}
+/* The reading surface sits on the page itself, outlined. */
+.dx-page .dx-box.is-outline {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* The page list on the left, the article beside it. */
 .dx-page .dx-shell {
-  max-width: 1400px;
-  margin: 0 auto;
   display: grid;
-  grid-template-columns: 282px minmax(0, 1fr) 232px;
-  align-items: start;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--dx-g);
+  padding: var(--dx-g);
+  flex: 1 0 auto;
 }
-.dx-page .dx-shell.is-hub {
-  display: block;
-  max-width: none;
-  margin: 0;
+/* Views with no page list: the docs index and the internal notes. */
+.dx-page .dx-shell.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dx-page .dx-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dx-g);
+  min-width: 0;
+}
+/* On a short page the reading box takes what is left over: the article's
+   body, or the last box of a page that has no body. The tiles under an
+   article keep their own height. */
+.dx-page .dx-main > .dx-body,
+.dx-page .dx-main > :last-child:not(.dx-next) {
+  flex: 1 0 auto;
 }
 
-@media (max-width: 1180px) {
-  .dx-page .dx-shell {
-    grid-template-columns: 270px minmax(0, 1fr);
-  }
-  .dx-page .dx-toc {
-    display: none;
-  }
+/* ------------------------------------------------------------
+   Brand, site links, buttons
+   ------------------------------------------------------------ */
+.dx-page .dx-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: var(--cy-radius-sm);
+  text-decoration: none;
+}
+.dx-page .dx-brand svg {
+  width: 18px;
+  height: 18px;
+}
+.dx-page .dx-brand b {
+  font: 600 17px/1 var(--font-ui);
+  letter-spacing: -0.03em;
+  color: var(--cy-wordmark-color);
 }
 
-@media (max-width: 920px) {
-  .dx-page .dx-shell {
-    display: block;
-  }
-  /* The header ships this button hidden; the shell breakpoint is what decides
-     when the sidebar becomes a drawer, so it turns it on here. */
-  .dx-page .site-sidebar-btn {
-    display: inline-flex;
-  }
+/* The site's links, in the head of the page. The entries come from the site
+   header's own list (SiteNavLinks); they are styled here by position, from
+   nothing, so the header's stylesheet has no say in how they look in a box. */
+.dx-page .dx-site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--cy-muted-fg);
 }
-.dx-page .dx-sidebar {
-  position: sticky;
-  top: var(--dx-chrome-top);
-  height: calc(100vh - var(--dx-chrome-top));
-  overflow-y: auto;
-  border-right: 1px solid var(--border);
-  padding: 24px 18px 64px 24px;
+.dx-page .dx-site-nav > a {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--cy-radius-sm);
+  cursor: pointer;
+  transition: color var(--cy-duration-fast);
 }
-/* Site links at the foot of the drawer. They duplicate the header nav, which is
-   still visible at these widths, so they only appear once the header collapses
-   its own nav (860px) and the drawer is the only menu left. */
-.dx-page .dx-sidebar-site {
+.dx-page .dx-site-nav > a:hover,
+.dx-page .dx-site-nav > a.is-active {
+  color: var(--fg);
+}
+/* The last entry opens the app: the one filled button. */
+.dx-page .dx-site-nav > a:last-child {
+  margin-inline-start: 10px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--fg);
+  font-weight: 500;
+  color: var(--bg);
+  transition: background var(--cy-duration-fast);
+}
+.dx-page .dx-site-nav > a:last-child:hover {
+  background: oklch(from var(--fg) calc(l - 0.1) c h);
+  color: var(--bg);
+}
+:root:not(.dark) .dx-page .dx-site-nav > a:last-child:hover {
+  background: oklch(from var(--fg) calc(l + 0.2) c h);
+}
+.dx-page .dx-site-nav > a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.dx-page .dx-btn {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  min-height: 48px;
+  padding: 13px 22px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 2px);
+  font: 500 15px/1.2 var(--font-ui);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--cy-duration-fast),
+    color var(--cy-duration-fast),
+    border-color var(--cy-duration-fast);
+}
+.dx-page .dx-btn svg {
+  width: 16px;
+  height: 16px;
+}
+[dir="rtl"] .dx-page .dx-btn svg {
+  transform: scaleX(-1);
+}
+.dx-page .dx-btn-primary {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+.dx-page .dx-btn-primary:hover {
+  background: oklch(from var(--fg) calc(l - 0.1) c h);
+  border-color: transparent;
+}
+:root:not(.dark) .dx-page .dx-btn-primary:hover {
+  background: oklch(from var(--fg) calc(l + 0.2) c h);
+}
+.dx-page .dx-btn-ghost {
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--border);
+}
+.dx-page .dx-btn-ghost:hover {
+  border-color: var(--fg);
+}
+
+/* An icon-only button: the menu toggle and the drawer's close. */
+.dx-page .dx-icon-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+.dx-page .dx-icon-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* The bar over a narrow page: the brand and the menu toggle. */
+.dx-page .dx-mtop {
   display: none;
 }
-@media (max-width: 860px) {
-  .dx-page .dx-sidebar-site {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    margin-top: 32px;
-    padding-top: 14px;
-    border-top: 1px solid var(--border);
-  }
-  /* Same row as every other nav entry — no box around the call to action; the
-     ink colour is what separates it from the links above. */
-  .dx-page .dx-sidebar-site .site-nav-cta {
-    border: 0;
-    background: transparent;
-    color: var(--fg);
-    font-weight: 500;
-  }
-  .dx-page .dx-sidebar-site .dx-nav-link,
-  .dx-page .dx-sidebar-site .site-theme-btn {
-    min-height: 40px;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 10px 6px 22px;
-    border-radius: var(--cy-radius-sm);
-    font-size: 13.5px;
-    color: var(--cy-muted-fg);
-  }
-  .dx-page .dx-sidebar-site .dx-nav-link:hover,
-  .dx-page .dx-sidebar-site .site-theme-btn:hover {
-    color: var(--fg);
-    background: transparent;
-  }
-  .dx-page .dx-sidebar-site svg {
-    width: 15px;
-    height: 15px;
-    flex-shrink: 0;
-  }
-  .dx-page .dx-sidebar-site .site-theme-label {
-    margin-inline-start: 0;
-    font-size: 13.5px;
-  }
+
+/* ------------------------------------------------------------
+   The page list
+   ------------------------------------------------------------ */
+/* The box itself stays in the window, a gap from its edges like every other
+   box, and the list scrolls inside it. The box's own padding holds the
+   scrolling pane clear of the rounded corners, so the scrollbar never runs
+   into them. */
+.dx-page .dx-sidebar {
+  position: sticky;
+  top: var(--dx-g);
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  /* Less whatever of the beta banner is still on screen, so the box never
+     runs past the window's bottom edge at the top of the page. */
+  height: calc(100vh - 2 * var(--dx-g) - var(--site-banner-h, 0px));
+  height: calc(100dvh - 2 * var(--dx-g) - var(--site-banner-h, 0px));
+  padding: 12px 6px;
+  outline: none;
+}
+.dx-page .dx-side-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  /* With the box's padding: 20px around the list, and room under the licence
+     chips at the end of the scroll. */
+  padding: 8px 14px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The list scrolls by wheel, touch and keyboard, with no bar of its own: a
+     bar that takes room would push the list off the 20px the box gives it. */
+  scrollbar-width: none;
+}
+.dx-page .dx-side-pane::-webkit-scrollbar {
+  display: none;
+}
+/* The pane scrolls; nothing in it gives way to fit. */
+.dx-page .dx-side-pane > * {
+  flex: none;
+}
+.dx-page .dx-side-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 18px;
+  padding: 0 10px;
+}
+.dx-page .dx-side-top .dx-icon-btn {
+  display: none;
 }
 
 .dx-page .dx-search {
   position: relative;
-  margin-bottom: 22px;
 }
 .dx-page .dx-search svg {
   position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 15px;
-  height: 15px;
+  inset-inline-start: 14px;
+  top: 14px;
+  width: 16px;
+  height: 16px;
   color: var(--cy-muted-fg);
   pointer-events: none;
 }
 .dx-page .dx-search input {
   width: 100%;
-  font-family: var(--font-ui);
-  font-size: 13.5px;
+  min-height: 44px;
+  padding: 0 44px 0 40px;
+  padding-inline: 40px 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 400 14px var(--font-ui);
   color: var(--fg);
-  background: var(--cy-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-md);
-  padding: 9px 30px 9px 34px;
-  outline: none;
-  transition:
-    border-color var(--cy-duration-fast),
-    background var(--cy-duration-fast);
 }
 .dx-page .dx-search input::placeholder {
   color: var(--cy-muted-fg);
-}
-.dx-page .dx-search input:focus {
-  border-color: var(--primary);
-  background: var(--bg);
+  opacity: 1;
 }
 .dx-page .dx-search kbd {
   position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 10px;
-  padding: 2px 5px;
+  inset-inline-end: 12px;
+  top: 11px;
+  min-width: 22px;
+  padding: 3px 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 400 12px/16px var(--font-terminal);
+  text-align: center;
+  color: var(--cy-muted-fg);
   pointer-events: none;
-  background: var(--bg);
 }
 /* A key hint is noise without a physical keyboard to press it on. */
 @media (pointer: coarse) {
@@ -620,164 +425,190 @@ body:has(.dx-page) .site-banner-inner {
     display: none;
   }
   .dx-page .dx-search input {
-    padding-right: 12px;
+    padding-inline-end: 14px;
   }
 }
+
 .dx-page .dx-nav-section {
-  margin-bottom: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 30px;
 }
 .dx-page .dx-nav-section-head {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-family: var(--font-terminal);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--fg);
-  margin: 0 0 6px 0;
-  padding: 6px 8px;
-  border-radius: var(--cy-radius-sm);
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  font: 500 13px/1 var(--font-ui);
+  letter-spacing: 0.02em;
+  /* The landing tiles' accent: the brand hue, as light as the theme allows. */
+  color: var(--dx-accent);
 }
-.dx-page .dx-nav-section-head svg {
-  width: 14px;
-  height: 14px;
-  color: var(--primary);
+.dx-page .dx-nav-version {
+  flex: none;
+  padding: 5px 9px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px oklch(from var(--dx-accent) l c h / 0.4);
+  font: 600 12px/1 var(--font-display);
+  letter-spacing: 0;
 }
 .dx-page .dx-nav-group {
-  margin: 14px 0 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .dx-page .dx-nav-group-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  margin: 16px 10px 6px;
+  font: 500 11px/1 var(--font-ui);
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--cy-muted-fg);
-  margin: 0 0 6px 9px;
 }
 .dx-page .dx-nav-list {
-  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
-  position: relative;
-}
-.dx-page .dx-nav-list::before {
-  content: "";
-  position: absolute;
-  left: 9px;
-  top: 4px;
-  bottom: 4px;
-  width: 1px;
-  background: var(--border);
+  list-style: none;
 }
 .dx-page .dx-nav-link {
-  display: block;
-  position: relative;
-  font-size: 13.5px;
-  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.3;
   color: var(--cy-muted-fg);
   text-decoration: none;
-  padding: 6px 10px 6px 22px;
-  border-radius: var(--cy-radius-sm);
-  margin-left: 0;
-  transition:
-    color var(--cy-duration-fast),
-    background var(--cy-duration-fast);
-}
-.dx-page .dx-nav-link::before {
-  content: "";
-  position: absolute;
-  left: 9px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 1px;
-  height: 0;
-  background: var(--primary);
-  transition: height var(--cy-duration-fast);
+  transition: color var(--cy-duration-fast);
 }
 .dx-page .dx-nav-link:hover {
   color: var(--fg);
 }
 .dx-page .dx-nav-link.is-active {
-  color: var(--primary);
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
   font-weight: 500;
-  background: oklch(from var(--primary) l c h / 0.07);
-}
-.dx-page .dx-nav-link.is-active::before {
-  height: 18px;
+  color: var(--fg);
 }
 .dx-page .dx-nav-empty {
-  font-size: 13px;
+  margin-top: 18px;
+  padding: 0 10px;
+  font-size: 14px;
   color: var(--cy-muted-fg);
-  font-style: italic;
-  padding: 8px 10px;
 }
 .dx-page mark.dx-hit {
+  padding: 0 1px;
+  border-radius: 3px;
   background: oklch(from var(--primary) l c h / 0.28);
   color: inherit;
-  border-radius: 2px;
-  padding: 0 1px;
-}
-.dx-page .dx-main {
-  min-width: 0;
-}
-.dx-page .dx-article {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 46px 48px 120px;
 }
 
-@media (max-width: 920px) {
-  .dx-page .dx-article {
-    padding: 32px 24px 90px;
-  }
+/* What each half is licensed under. */
+.dx-page .dx-lic-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 30px;
+}
+.dx-page .dx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 13px;
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 400 13px/1 var(--font-ui);
+  color: var(--cy-muted-fg);
+}
+.dx-page a.dx-pill-link {
+  text-decoration: none;
+  transition: box-shadow 0.15s;
+}
+.dx-page a.dx-pill-link:hover {
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+.dx-page .dx-pill b {
+  font: 600 13.5px/1 var(--font-display);
+  color: var(--fg);
+}
+
+/* The site's links, repeated inside the drawer once the page is narrow. */
+.dx-page .dx-sidebar-site,
+.dx-page .dx-side-foot {
+  display: none;
+}
+
+/* ------------------------------------------------------------
+   The head of a page: breadcrumb and site links, title, lede
+   ------------------------------------------------------------ */
+.dx-page .dx-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 22px;
+  min-height: 340px;
+  padding: var(--dx-pad);
+}
+.dx-page .dx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-block: -10px auto;
+  margin-inline-end: -12px;
+  padding-bottom: 40px;
 }
 .dx-page .dx-breadcrumb {
   display: flex;
-  align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
-  font-family: var(--font-terminal);
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  align-items: center;
+  gap: 2px;
+  font: 400 14px/1.4 var(--font-terminal);
   color: var(--cy-muted-fg);
-  margin-bottom: 22px;
-}
-.dx-page .dx-breadcrumb a {
-  color: var(--cy-muted-fg);
-  text-decoration: none;
-}
-.dx-page .dx-breadcrumb a:hover {
-  color: var(--primary);
 }
 .dx-page .dx-breadcrumb .sep {
   opacity: 0.5;
 }
+.dx-page .dx-breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.3em;
+  transition:
+    color var(--cy-duration-fast),
+    text-decoration-color var(--cy-duration-fast);
+}
+.dx-page .dx-breadcrumb a:hover {
+  color: var(--fg);
+  text-decoration-color: var(--primary);
+}
+/* A step that is not a link keeps a link's width, so the row spaces evenly. */
+.dx-page .dx-breadcrumb > span:not(.sep):not(.cur) {
+  padding: 0 12px;
+}
 .dx-page .dx-breadcrumb .cur {
   color: var(--fg);
 }
-.dx-page .dx-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-family: var(--font-terminal);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--primary);
-  margin-bottom: 14px;
-}
-.dx-page .dx-eyebrow::before {
-  content: ">";
-  opacity: 0.8;
-}
 .dx-page .dx-h1 {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: clamp(32px, 4.4vw, 46px);
-  line-height: 1.1;
-  letter-spacing: -0.022em;
+  margin: 0;
+  font: 400 clamp(38px, 3vw, 54px) / 1.12 var(--font-editorial);
+  letter-spacing: -0.025em;
   color: var(--fg);
-  margin: 0 0 16px;
   text-wrap: balance;
 }
 .dx-page .dx-h1 em {
@@ -785,65 +616,110 @@ body:has(.dx-page) .site-banner-inner {
   color: var(--primary);
 }
 .dx-page .dx-lede {
-  font-size: 19px;
+  max-width: 41em;
+  margin: 0;
+  font-size: 18px;
   line-height: 1.6;
   color: var(--cy-muted-fg);
-  margin: 0 0 14px;
-  max-width: 60ch;
+  text-wrap: pretty;
 }
-/* MDX wraps <Lede> copy in its own <p>; make it inherit the lede look and drop
-   the article-paragraph margin so the wrapper owns spacing. */
+/* MDX wraps <Lede> copy in its own <p>; it takes the lede's look and leaves
+   the spacing to the wrapper. */
 .dx-page .dx-lede > p {
+  max-width: none;
+  margin: 0;
   font: inherit;
   color: inherit;
-  margin: 0;
-  max-width: none;
 }
 .dx-page .dx-lede strong {
-  color: var(--fg);
   font-weight: 500;
+  color: var(--fg);
+}
+.dx-page .dx-eyebrow {
+  font: 400 12.5px/1.4 var(--font-terminal);
+  color: var(--primary);
+}
+/* The half of the docs an article belongs to, over its title. Phone only:
+   wider pages say it in the breadcrumb. */
+.dx-page .dx-head-kicker {
+  display: none;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------
+   The body of a page: the prose, and the table of contents
+   ------------------------------------------------------------ */
+.dx-page .dx-body {
+  display: grid;
+  grid-template-columns: minmax(0, 780px) 220px;
+  justify-content: space-between;
+  gap: 48px;
+  padding: var(--dx-pad) var(--dx-pad) calc(var(--dx-pad) + 12px);
+}
+/* No table of contents beside it: a missing page, an internal note. */
+.dx-page .dx-body.is-single {
+  grid-template-columns: minmax(0, 780px);
+  justify-content: start;
+}
+.dx-page .dx-article {
+  min-width: 0;
+}
+.dx-page .dx-article > :first-child,
+.dx-page .dx-article .ix-body > :first-child {
+  margin-top: 0;
+}
+.dx-page .dx-article > :last-child,
+.dx-page .dx-article .ix-body > :last-child {
+  margin-bottom: 0;
+}
+/* The lede opens the article. */
+.dx-page .dx-article > .dx-lede {
+  margin-bottom: 26px;
 }
 .dx-page .dx-article h2 {
-  font-family: var(--font-editorial);
-  font-weight: 400;
-  font-size: 28px;
-  letter-spacing: -0.015em;
-  line-height: 1.2;
+  margin: 56px 0 18px;
+  font: 400 30px/1.15 var(--font-editorial);
+  letter-spacing: -0.02em;
   color: var(--fg);
-  margin: 64px 0 18px;
-  padding-top: 8px;
-  scroll-margin-top: 80px;
+  text-wrap: balance;
+  scroll-margin-top: calc(var(--dx-chrome-top) + 12px);
 }
 .dx-page .dx-article h3 {
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: 18px;
-  letter-spacing: -0.01em;
+  margin: 36px 0 18px;
+  font: 600 20px/1.2 var(--font-display);
+  letter-spacing: -0.02em;
   color: var(--fg);
-  margin: 40px 0 12px;
-  scroll-margin-top: 80px;
+  scroll-margin-top: calc(var(--dx-chrome-top) + 12px);
 }
 .dx-page .dx-article h2 + h3 {
-  margin-top: 20px;
+  margin-top: 0;
+}
+.dx-page .dx-article h4 {
+  margin: 28px 0 12px;
+  font: 600 16px/1.3 var(--font-display);
+  color: var(--fg);
 }
 .dx-page .dx-article p {
-  font-size: 16px;
-  line-height: 1.72;
-  color: var(--fg);
   margin: 0 0 18px;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--fg);
 }
 .dx-page .dx-article p.muted,
 .dx-page .dx-article .muted {
   color: var(--cy-muted-fg);
 }
 .dx-page .dx-article a:not(.dx-btn):not(.dx-card) {
-  color: var(--primary);
-  text-decoration: none;
-  border-bottom: 1px solid oklch(from var(--primary) l c h / 0.35);
-  transition: border-color var(--cy-duration-fast);
+  border-radius: 3px;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.2em;
+  transition: color var(--cy-duration-fast);
 }
 .dx-page .dx-article a:not(.dx-btn):not(.dx-card):hover {
-  border-bottom-color: var(--primary);
+  color: var(--primary);
 }
 .dx-page .dx-article strong {
   font-weight: 600;
@@ -852,245 +728,317 @@ body:has(.dx-page) .site-banner-inner {
 .dx-page .dx-article ul,
 .dx-page .dx-article ol {
   margin: 0 0 18px;
-  padding-left: 22px;
+  padding-inline-start: 22px;
 }
 .dx-page .dx-article li {
-  font-size: 16px;
-  line-height: 1.72;
   margin-bottom: 8px;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.dx-page .dx-article li > ul,
+.dx-page .dx-article li > ol {
+  margin: 8px 0 0;
 }
 .dx-page .dx-article li::marker {
   color: var(--cy-muted-fg);
 }
+/* A plain bullet list: the brand dot in place of the browser's bullet. */
+.dx-page .dx-article ul:not([class]) {
+  padding-inline-start: 0;
+  list-style: none;
+}
+.dx-page .dx-article ul:not([class]) > li {
+  position: relative;
+  padding-inline-start: 22px;
+}
+.dx-page .dx-article ul:not([class]) > li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 0.72em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+}
 .dx-page .dx-article hr {
+  margin: 44px 0;
   border: 0;
   border-top: 1px solid var(--border);
-  margin: 48px 0;
 }
-.dx-page .dx-article :not(pre) > code {
-  font-family: var(--font-terminal);
-  font-size: 0.86em;
-  background: var(--cy-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-sm);
-  padding: 1px 5px;
+.dx-page .dx-article blockquote {
+  margin: 0 0 18px;
+  padding-inline-start: 18px;
+  border-inline-start: 2px solid var(--primary);
+  color: var(--cy-muted-fg);
+}
+.dx-page .dx-article :not(pre) > code,
+.dx-page .dx-lede code {
+  padding: 0.12em 0.4em;
+  border-radius: 6px;
+  background: var(--dx-fill);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 400 0.86em var(--font-terminal);
   color: var(--fg);
-  white-space: nowrap;
 }
+/* In the lede a chip of code takes the colour of the words around it. */
+.dx-page .dx-lede code {
+  color: inherit;
+}
+.dx-page .dx-lede a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.2em;
+}
+
+/* ── wells: code, licence, tables. The inset surface ── */
+.dx-page .dx-code,
+.dx-page .dx-license,
+.dx-page .dx-props,
+.dx-page .dx-kbd-list {
+  border-radius: var(--cy-radius-lg);
+  background: var(--dx-fill);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
 .dx-page .dx-code {
   position: relative;
-  margin: 0 0 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-lg);
-  background: var(--cy-editor-code-bg);
+  margin: 0 0 18px;
   overflow: hidden;
-}
-.dark .dx-page .dx-code {
-  background: oklch(0.17 0.004 286.32);
 }
 .dx-page .dx-code-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px 8px 14px;
+  gap: 10px;
+  min-height: 49px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--border);
-  background: oklch(from var(--cy-editor-code-bg) calc(l - 0.012) c h);
+  /* A row of tabs wider than a narrow page scrolls sideways in place. */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.dark .dx-page .dx-code-head {
-  background: oklch(0.2 0.004 286.32);
+.dx-page .dx-code-head::-webkit-scrollbar {
+  display: none;
 }
 .dx-page .dx-code-tabs {
   display: flex;
+  flex: none;
   gap: 2px;
 }
-.dx-page .dx-code-tab {
-  font-family: var(--font-terminal);
-  font-size: 12px;
-  padding: 5px 12px;
+.dx-page .dx-code-tab,
+.dx-page .dx-copy {
+  min-height: 36px;
+  padding: 0 12px;
   border: 0;
+  border-radius: 10px;
   background: transparent;
+  font: 400 12.5px var(--font-terminal);
   color: var(--cy-muted-fg);
-  border-radius: var(--cy-radius-sm);
   cursor: pointer;
-  transition:
-    color var(--cy-duration-fast),
-    background var(--cy-duration-fast);
+  transition: color var(--cy-duration-fast);
 }
-.dx-page .dx-code-tab:hover {
+.dx-page .dx-code-tab:hover,
+.dx-page .dx-copy:hover {
   color: var(--fg);
 }
 .dx-page .dx-code-tab.is-active {
-  color: var(--fg);
   background: var(--bg);
   box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--fg);
 }
-.dx-page .dx-code-file {
-  font-family: var(--font-terminal);
-  font-size: 12px;
+.dx-page .dx-code-file,
+.dx-page .dx-code-lang {
+  font: 400 12.5px var(--font-terminal);
   color: var(--cy-muted-fg);
-  letter-spacing: 0.02em;
 }
+/* A label that opens the head, with no tabs before it, lines up with the code. */
+.dx-page .dx-code-head > .dx-code-file:first-child,
+.dx-page .dx-code-head > .dx-code-lang:first-child {
+  padding-inline-start: 10px;
+}
+/* Pushes the copy button to the end without adding a second gap. */
 .dx-page .dx-code-spacer {
   flex: 1;
-}
-.dx-page .dx-code-lang {
-  font-family: var(--font-terminal);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--cy-muted-fg);
+  margin-inline-start: -10px;
 }
 .dx-page .dx-copy {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-family: var(--font-terminal);
-  font-size: 11px;
-  color: var(--cy-muted-fg);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--cy-radius-sm);
-  padding: 4px 8px;
-  cursor: pointer;
-  transition:
-    color var(--cy-duration-fast),
-    border-color var(--cy-duration-fast),
-    background var(--cy-duration-fast);
-}
-.dx-page .dx-copy:hover {
-  color: var(--fg);
-  border-color: var(--border);
+  flex: none;
+  gap: 7px;
 }
 .dx-page .dx-copy.is-copied {
   color: var(--primary);
 }
 .dx-page .dx-copy svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
 }
+/* Code is always left-to-right, whatever the page's direction. */
 .dx-page .dx-code pre {
+  direction: ltr;
   margin: 0;
   padding: 16px 18px;
   overflow-x: auto;
-  font-family: var(--font-terminal);
-  font-size: 13.5px;
-  line-height: 1.7;
-  color: var(--cy-editor-text);
+  font: 400 13.5px/1.75 var(--font-terminal);
+  text-align: left;
+  color: var(--fg);
   tab-size: 2;
-}
-.dx-page .dx-code.is-terminal pre {
-  color: var(--cy-editor-text);
 }
 .dx-page .dx-code pre code {
   font-family: inherit;
   white-space: pre;
 }
 .dx-page .tok-kw {
-  color: oklch(0.62 0.16 295);
+  color: oklch(0.55 0.16 295);
 }
 .dark .dx-page .tok-kw {
-  color: oklch(0.75 0.13 300);
+  color: oklch(0.82 0.11 300);
 }
 .dx-page .tok-str {
   color: var(--primary);
 }
 .dx-page .tok-num {
-  color: oklch(0.62 0.14 40);
+  color: oklch(0.58 0.14 40);
 }
 .dark .dx-page .tok-num {
-  color: oklch(0.78 0.12 55);
+  color: oklch(0.8 0.12 55);
 }
 .dx-page .tok-com {
   color: var(--cy-muted-fg);
   font-style: italic;
 }
 .dx-page .tok-fn {
-  color: oklch(0.55 0.13 240);
+  color: oklch(0.52 0.13 245);
 }
 .dark .dx-page .tok-fn {
-  color: oklch(0.74 0.12 235);
+  color: oklch(0.82 0.1 250);
 }
 .dx-page .tok-punc {
-  color: var(--cy-muted-fg);
+  color: inherit;
+}
+/* A command line is one colour after its prompt. */
+.dx-page .dx-code.is-terminal :is(.tok-fn, .tok-kw) {
+  color: inherit;
 }
 .dx-page .tok-tag {
   color: oklch(0.55 0.16 25);
 }
 .dark .dx-page .tok-tag {
-  color: oklch(0.74 0.14 30);
+  color: oklch(0.76 0.14 30);
 }
-.dx-page .tok-prompt {
+/* The shell prompt is drawn, not written: it is not text on the page, so no
+   selection, copy button or "select all" can pick it up. */
+.dx-page .tok-prompt::before {
+  content: "$ ";
   color: var(--primary);
-  -webkit-user-select: none;
-  user-select: none;
 }
+
+/* ── notes ── */
 .dx-page .dx-callout {
+  --c: var(--primary);
   display: grid;
-  grid-template-columns: 22px 1fr;
+  grid-template-columns: 20px minmax(0, 1fr);
   gap: 12px;
-  margin: 0 0 22px;
+  margin: 0 0 18px;
   padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-left-width: 2px;
-  border-radius: var(--cy-radius-md);
-  background: var(--surface-raised);
-  font-size: 14.5px;
-  line-height: 1.6;
-}
-.dx-page .dx-callout p {
-  font-size: 14.5px;
-  margin: 0;
-  color: var(--cy-muted-fg);
-}
-.dx-page .dx-callout p strong {
-  color: var(--fg);
-}
-.dx-page .dx-callout-icon {
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-}
-.dx-page .dx-callout.note {
-  border-left-color: var(--primary);
-}
-.dx-page .dx-callout.note .dx-callout-icon {
-  color: var(--primary);
+  border-radius: var(--cy-radius-lg);
+  background: color-mix(in oklab, var(--c) 10%, transparent);
 }
 .dx-page .dx-callout.warn {
-  border-left-color: oklch(0.72 0.15 70);
+  --c: var(--dx-warn);
 }
-.dx-page .dx-callout.warn .dx-callout-icon {
-  color: oklch(0.65 0.16 65);
+.dx-page .dx-callout-icon {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  color: var(--c);
 }
-.dx-page .dx-callout.tip {
-  border-left-color: var(--primary);
+.dx-page .dx-callout-icon svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
-.dx-page .dx-callout.tip .dx-callout-icon {
+.dx-page .dx-callout-body,
+.dx-page .dx-article .dx-callout p,
+.dx-page .dx-article .dx-callout li {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--cy-muted-fg);
+}
+.dx-page .dx-callout-body {
+  min-width: 0;
+}
+.dx-page .dx-article .dx-callout p {
+  margin: 8px 0 0;
+}
+.dx-page .dx-callout-body > :first-child {
+  margin-top: 0;
+}
+/* The title opens the first line and the note runs on after it. */
+.dx-page .dx-article .dx-callout-title + p {
+  display: inline;
+  margin: 0;
+}
+.dx-page .dx-callout-body > :last-child {
+  margin-bottom: 0;
+}
+.dx-page .dx-callout strong {
+  font-weight: 500;
+  color: var(--fg);
+}
+/* On a tint the chip of inline code takes the page's own surface. */
+.dx-page .dx-article .dx-callout :not(pre) > code {
+  background: var(--bg);
+}
+
+/* ── the licence line ── */
+.dx-page .dx-license {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 18px;
+  padding: 16px 18px;
+}
+.dx-page .dx-license-badge {
+  flex: none;
+  font: 600 15px/1 var(--font-display);
   color: var(--primary);
 }
-/* Props / params list (PropsTable). Stacked rows, not columns: the name and
+.dx-page .dx-article .dx-license p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--cy-muted-fg);
+}
+.dx-page .dx-license strong {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+/* ── props / params list (PropsTable). Stacked rows, not columns: the name and
    its type share the first line and the description takes the full width
-   below, so a long signature never squeezes the prose (or clips it). */
+   below, so a long signature never squeezes the prose (or clips it). ── */
 .dx-page .dx-props {
-  margin: 0 0 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-lg);
+  margin: 0 0 18px;
   overflow: hidden;
+}
+.dx-page .dx-props-head,
+.dx-page .dx-article table th {
+  font: 500 11px/1.4 var(--font-ui);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cy-muted-fg);
 }
 .dx-page .dx-props-head {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px 16px;
-  padding: 11px 16px;
-  background: var(--cy-muted);
+  padding: 14px 18px;
   border-bottom: 1px solid var(--border);
-  font-family: var(--font-terminal);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--cy-muted-fg);
 }
 .dx-page .dx-props-head .sep {
   margin: 0 8px;
@@ -1099,14 +1047,11 @@ body:has(.dx-page) .site-banner-inner {
 .dx-page .dx-props-head .ty-head {
   color: var(--primary);
 }
-.dx-page .dx-props-head .desc-head {
-  opacity: 0.75;
-}
 .dx-page .dx-props-list {
   margin: 0;
 }
 .dx-page .dx-prop {
-  padding: 14px 16px;
+  padding: 14px 18px;
   border-bottom: 1px solid var(--border);
 }
 .dx-page .dx-prop:last-child {
@@ -1117,42 +1062,40 @@ body:has(.dx-page) .site-banner-inner {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
+  min-width: 0;
   margin: 0 0 6px;
   font-size: 14px;
-  min-width: 0;
 }
-.dx-page .dx-prop code {
-  font-family: var(--font-terminal);
-  font-size: 12.5px;
-  color: var(--fg);
+.dx-page .dx-article .dx-prop code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
 }
 .dx-page .dx-prop .name {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .dx-page .dx-prop .ty {
+  font: 400 13px var(--font-terminal);
   color: var(--primary);
-  font-family: var(--font-terminal);
-  font-size: 12.5px;
   overflow-wrap: anywhere;
 }
 .dx-page .dx-prop dd {
-  margin: 0;
-  font-size: 14px;
-  color: var(--cy-muted-fg);
-  line-height: 1.6;
   max-width: 78ch;
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--cy-muted-fg);
 }
 .dx-page .dx-prop .req {
-  font-family: var(--font-terminal);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: oklch(0.62 0.16 30);
-  border: 1px solid oklch(0.62 0.16 30 / 0.4);
-  border-radius: 4px;
-  padding: 1px 5px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px oklch(from var(--dx-danger) l c h / 0.4);
+  font: 500 11px/1.4 var(--font-ui);
+  color: var(--dx-danger);
 }
+
 /* Keyboard chords (<Keys>): one keycap per key, each chord kept whole when
    the line wraps. Chords are always left-to-right, even on RTL pages. */
 .dx-page .dx-keys {
@@ -1190,259 +1133,1039 @@ body:has(.dx-page) .site-banner-inner {
   color: var(--cy-muted-fg);
   opacity: 0.6;
 }
-.dx-page .dx-chord kbd {
-  min-width: 1.9em;
-  padding: 2px 6px;
-  border: 1px solid var(--border);
-  border-bottom-width: 2px;
-  border-radius: 5px;
+.dx-page .dx-chord kbd,
+.dx-page .dx-kbd-keys kbd {
+  min-width: 22px;
+  padding: 3px 6px;
+  border-radius: 6px;
   background: var(--bg);
-  font-family: var(--font-terminal);
-  font-size: 12px;
-  line-height: 1.4;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 400 12px/16px var(--font-terminal);
   text-align: center;
   color: var(--fg);
 }
-/* GFM tables authored directly in MDX render as bare elements, unlike the
-   component-based tables above. Keep their presentation consistent. */
-.dx-page .dx-article > table {
+.dx-page .dx-kbd-list {
+  display: grid;
+  margin: 0 0 18px;
+  overflow: hidden;
+}
+.dx-page .dx-kbd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.dx-page .dx-kbd-row:last-child {
+  border-bottom: 0;
+}
+.dx-page .dx-kbd-row .lbl {
+  font-size: 14.5px;
+  color: var(--fg);
+}
+.dx-page .dx-kbd-keys {
+  display: flex;
+  gap: 5px;
+}
+
+/* ── tables. GFM tables authored in MDX render as bare elements; they take the
+   same well as the component tables above. ── */
+.dx-page .dx-article table {
   width: 100%;
-  margin: 0 0 24px;
+  margin: 0 0 18px;
   border: 1px solid var(--border);
   border-radius: var(--cy-radius-lg);
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 14px;
+  background: var(--dx-fill);
+  font-size: 14.5px;
+  line-height: 1.6;
   overflow: hidden;
 }
-.dx-page .dx-article > table th {
-  padding: 11px 16px;
+.dx-page .dx-article table th {
+  padding: 14px 18px;
   border-bottom: 1px solid var(--border);
-  background: var(--cy-muted);
-  color: var(--cy-muted-fg);
-  font-family: var(--font-terminal);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
   text-align: start;
-  text-transform: uppercase;
 }
-.dx-page .dx-article > table td {
-  padding: 13px 16px;
+.dx-page .dx-article table td {
+  padding: 13px 18px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+  color: var(--fg);
 }
-.dx-page .dx-article > table tr:last-child td {
+.dx-page .dx-article table tr:last-child td {
   border-bottom: 0;
 }
-.dx-page .dx-article > table code {
-  font-family: var(--font-terminal);
-  font-size: 12.5px;
+.dx-page .dx-article table :not(pre) > code {
+  background: var(--bg);
 }
+/* A table an article wraps itself (`.dx-table-wrap`) scrolls inside the wrap
+   when it is wider than the column. */
+.dx-page .dx-table-wrap {
+  margin: 0 0 18px;
+  overflow-x: auto;
+}
+.dx-page .dx-article .dx-table-wrap table {
+  margin: 0;
+}
+.dx-page .dx-article table .ty {
+  font-weight: 500;
+  color: var(--primary);
+}
+
+/* ── tiles: where to go next ── */
 .dx-page .dx-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-  margin: 0 0 24px;
+  gap: var(--dx-g);
+  margin: 0 0 18px;
 }
 .dx-page .dx-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-lg);
-  background: var(--surface-raised);
+  gap: 10px;
+  min-height: 200px;
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--dx-fill);
+  color: var(--fg);
   text-decoration: none;
-  transition:
-    border-color var(--cy-duration-fast),
-    transform var(--cy-duration-fast),
-    box-shadow var(--cy-duration-fast);
-}
-.dx-page .dx-card:hover {
-  border-color: oklch(from var(--primary) l c h / 0.5);
-  transform: translateY(-2px);
-  box-shadow: var(--cy-shadow-sm);
 }
 .dx-page .dx-card-ic {
-  width: 22px;
-  height: 22px;
-  color: var(--primary);
+  width: 28px;
+  height: 28px;
   margin-bottom: 8px;
+  color: var(--primary);
+}
+.dx-page .dx-card-ic svg {
+  display: block;
+  width: 28px;
+  height: 28px;
 }
 .dx-page .dx-card-title {
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: 15px;
+  font: 600 20px/1.2 var(--font-display);
+  letter-spacing: -0.02em;
   color: var(--fg);
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
-.dx-page .dx-card-title .arr {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  color: var(--cy-muted-fg);
-  transition: transform var(--cy-duration-fast);
-}
-.dx-page .dx-card:hover .dx-card-title .arr {
-  transform: translateX(3px);
-  color: var(--primary);
-}
-.dx-page .dx-card-desc {
-  font-size: 13.5px;
+.dx-page .dx-card-desc,
+.dx-page .dx-article .dx-card-desc {
+  margin: 0;
+  font-size: 14.5px;
   line-height: 1.55;
   color: var(--cy-muted-fg);
+}
+.dx-page .dx-card-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
+  font: 500 13px/1 var(--font-ui);
+  color: var(--primary);
+}
+.dx-page .dx-card-go svg {
+  width: 16px;
+  height: 16px;
+  transition: transform var(--cy-duration-fast);
+}
+.dx-page .dx-card:hover .dx-card-go svg {
+  transform: translateX(3px);
+}
+[dir="rtl"] .dx-page .dx-card-go svg {
+  transform: scaleX(-1);
+}
+[dir="rtl"] .dx-page .dx-card:hover .dx-card-go svg {
+  transform: scaleX(-1) translateX(3px);
+}
+
+/* ── what to read next: the closing section of an article, as the landing
+   page's tiles, one per page, under the article's boxes ── */
+.dx-page .dx-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dx-g);
+}
+.dx-page .dx-next-h {
+  padding: 34px 26px 12px;
+}
+.dx-page .dx-next-h h2 {
   margin: 0;
+  font: 400 clamp(28px, 2.4vw, 38px) / 1.12 var(--font-editorial);
+  letter-spacing: -0.025em;
+  color: var(--fg);
+  scroll-margin-top: calc(var(--dx-chrome-top) + 12px);
 }
-.dx-page .dx-steps {
+.dx-page .dx-next-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--dx-g);
+}
+/* Fewer than four tiles share the row between them. */
+.dx-page .dx-next-grid:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dx-page .dx-next-grid:has(> :nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dx-page .dx-next-grid:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dx-page .dx-card.is-tile {
+  gap: 12px;
+  min-height: 240px;
+  padding: 26px;
+  border-radius: var(--dx-r);
+}
+.dx-page .dx-card.is-tile .dx-card-ic {
+  margin-bottom: 10px;
+}
+.dx-page .dx-card-k {
+  font: 500 13px/1 var(--font-ui);
+  letter-spacing: 0.02em;
+  color: var(--primary);
+}
+.dx-page .dx-card.is-tile .dx-card-title {
+  margin: 0;
+  font-size: 21px;
+}
+.dx-page .dx-card.is-tile .dx-card-go {
+  padding-top: 16px;
+}
+
+/* ── numbered steps ── */
+.dx-page .dx-article ol.dx-steps {
   counter-reset: step;
-  list-style: none;
+  margin: 0 0 18px;
   padding: 0;
-  margin: 0 0 24px;
+  list-style: none;
 }
-.dx-page .dx-step {
+.dx-page .dx-article li.dx-step {
   position: relative;
   counter-increment: step;
-  padding: 0 0 26px 44px;
-  border-left: 1px solid var(--border);
-  margin-left: 14px;
+  margin: 0;
+  margin-inline-start: 16px;
+  padding: 0 0 26px;
+  padding-inline-start: 36px;
+  border-inline-start: 1px solid var(--border);
 }
-.dx-page .dx-step:last-child {
-  border-left-color: transparent;
+.dx-page .dx-article li.dx-step:last-child {
   padding-bottom: 0;
+  border-inline-start-color: transparent;
 }
 .dx-page .dx-step::before {
   content: counter(step);
   position: absolute;
-  left: -14px;
-  top: -4px;
-  width: 28px;
-  height: 28px;
+  inset-inline-start: -16px;
+  top: -3px;
   display: grid;
   place-items: center;
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-size: 14px;
-  color: var(--primary);
-  background: var(--bg);
-  border: 1px solid var(--border);
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 600 14px/1 var(--font-display);
+  color: var(--primary);
 }
 .dx-page .dx-step-title {
-  font-weight: 600;
+  margin: 0 0 8px;
+  font: 600 17px/1.5 var(--font-display);
+  color: var(--fg);
+}
+.dx-page .dx-step > :last-child {
+  margin-bottom: 0;
+}
+
+/* ── practice box ── */
+/* Goals on top, then one card: the editor the reader types into, and under a
+   rule the same page as Tasfer would save it in Markdown. */
+.dx-page .dx-practice {
+  margin: 0 0 18px;
+}
+.dx-page .dx-article ul.dx-goals {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.dx-page .dx-article li.dx-goal {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.dx-page .dx-goal-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  /* centred on the first line of text (16px on a 1.7 line) */
+  margin-top: calc((1.7 * 16px - 16px) / 2);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--border);
+  color: transparent;
+}
+.dx-page .dx-goal.is-done .dx-goal-mark {
+  background: var(--primary);
+  box-shadow: none;
+  color: var(--primary-foreground);
+}
+.dx-page .dx-goal.is-done {
+  color: var(--cy-muted-fg);
+}
+.dx-page .dx-practice-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--cy-radius-lg);
+  background: var(--bg);
+}
+/* The outline is drawn over the card, so the strip at the bottom cannot cover
+   it. */
+.dx-page .dx-practice-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border);
+  pointer-events: none;
+}
+.dx-page .dx-practice-box:focus-within::after {
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.dx-page .dx-practice-page {
+  min-height: 132px;
+  padding: 18px 20px;
+  cursor: text;
+}
+.dx-page .dx-practice-editor {
   font-size: 16px;
   color: var(--fg);
-  margin: 0 0 8px;
 }
-.dx-page .dx-btn {
+.dx-page .dx-practice-saved {
+  border-top: 1px solid var(--border);
+  background: var(--dx-fill);
+}
+.dx-page .dx-practice-saved-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px 0;
+  padding-inline-start: 20px;
+  font: 400 12.5px var(--font-terminal);
+  color: var(--cy-muted-fg);
+}
+.dx-page .dx-practice-reset {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: color var(--cy-duration-fast);
+}
+.dx-page .dx-practice-reset:hover {
+  color: var(--fg);
+}
+.dx-page .dx-practice-saved pre {
+  margin: 0;
+  padding: 2px 20px 14px;
+  min-height: calc(1.6 * 13px + 16px);
+  overflow-x: auto;
+  border: 0;
+  background: none;
+  font: 400 13px/1.6 var(--font-terminal);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dx-page .dx-practice-empty {
+  color: var(--cy-muted-fg);
+}
+
+.dx-page .dx-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: var(--cy-muted-fg);
+}
+.dx-page .dx-meta-chip {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 11px 18px;
-  border-radius: var(--cy-radius-md);
-  font-family: var(--font-ui);
-  font-size: 14px;
-  font-weight: 500;
-  border: 1px solid transparent;
-  cursor: pointer;
-  text-decoration: none;
-  transition:
-    background var(--cy-duration-fast),
-    color var(--cy-duration-fast),
-    border-color var(--cy-duration-fast),
-    transform var(--cy-duration-fast);
+  gap: 7px;
+  font: 400 12.5px var(--font-terminal);
 }
-.dx-page .dx-btn svg {
-  width: 15px;
-  height: 15px;
+.dx-page .dx-meta-chip .d {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
 }
-.dx-page .dx-btn-primary {
-  background: var(--fg);
-  color: var(--bg);
-  border-color: var(--fg);
-}
-.dx-page .dx-btn-primary:hover {
-  background: oklch(from var(--fg) calc(l + 0.12) c h);
-  border-color: oklch(from var(--fg) calc(l + 0.12) c h);
-}
-.dx-page .dx-btn-ghost {
-  background: transparent;
-  color: var(--fg);
-  border-color: var(--border);
-}
-.dx-page .dx-btn-ghost:hover {
-  border-color: var(--fg);
-}
+
+/* ------------------------------------------------------------
+   On this page
+   ------------------------------------------------------------ */
 .dx-page .dx-toc {
   position: sticky;
-  top: var(--dx-chrome-top);
-  max-height: calc(100vh - var(--dx-chrome-top));
-  overflow-y: auto;
-  padding: 50px 24px 64px 8px;
+  top: 24px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-height: calc(100vh - 48px);
 }
 .dx-page .dx-toc-label {
-  font-family: var(--font-terminal);
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  padding: 0 10px;
+  font: 500 11px/1 var(--font-ui);
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--cy-muted-fg);
-  margin: 0 0 12px 12px;
+}
+.dx-page .dx-toc-nav {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 .dx-page .dx-toc-list {
-  list-style: none;
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
+  list-style: none;
 }
 .dx-page .dx-toc-link {
-  display: block;
-  font-size: 13px;
-  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.3;
   color: var(--cy-muted-fg);
   text-decoration: none;
-  padding: 5px 0 5px 12px;
-  border-left: 1px solid var(--border);
-  transition:
-    color var(--cy-duration-fast),
-    border-color var(--cy-duration-fast);
+  overflow-wrap: anywhere;
+  transition: color var(--cy-duration-fast);
 }
 .dx-page .dx-toc-link.lvl-3 {
-  padding-left: 26px;
-  font-size: 12.5px;
+  padding-inline-start: 24px;
+  font-size: 13px;
 }
 .dx-page .dx-toc-link:hover {
   color: var(--fg);
 }
 .dx-page .dx-toc-link.is-active {
   color: var(--primary);
-  border-left-color: var(--primary);
-  font-weight: 500;
 }
-/* Only in the tree while the drawer is open — the dialog mounts and unmounts
+/* The plain-markdown twin of the article (see MarkdownLink in DocsArticle). */
+.dx-page .dx-md-link {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: var(--dx-fill);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--fg);
+  text-decoration: none;
+}
+.dx-page .dx-md-link svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--cy-muted-fg);
+}
+.dx-page .dx-md-link:hover svg {
+  color: var(--primary);
+}
+
+/* ------------------------------------------------------------
+   The docs index
+   ------------------------------------------------------------ */
+.dx-page .dx-hub-head {
+  min-height: 420px;
+}
+.dx-page .dx-hub-head .dx-bar {
+  margin-inline-start: -2px;
+}
+.dx-page .dx-hub-branch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--dx-g);
+}
+.dx-page .dx-branch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 340px;
+  padding: 32px;
+}
+.dx-page .dx-branch-ic {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 10px;
+  color: var(--primary);
+}
+.dx-page .dx-branch-ic svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.dx-page .dx-branch-badge {
+  font: 500 13px/1.2 var(--font-ui);
+  letter-spacing: 0.02em;
+  color: var(--primary);
+}
+.dx-page .dx-branch-name {
+  margin: 0;
+  font: 600 26px/1.2 var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}
+.dx-page .dx-branch-name a {
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+/* The title's link covers the whole tile; the links below sit above it. */
+.dx-page .dx-branch-name a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--dx-r);
+}
+.dx-page .dx-branch-name a:focus-visible {
+  outline: none;
+}
+.dx-page .dx-branch-name a:focus-visible::after {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.dx-page .dx-branch-desc {
+  max-width: 46ch;
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--cy-muted-fg);
+}
+.dx-page .dx-branch-links {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: auto 0 0;
+  padding: 24px 0 0;
+  list-style: none;
+}
+.dx-page .dx-branch-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 500 14px/1.2 var(--font-ui);
+  color: var(--fg);
+  text-decoration: none;
+  transition: color var(--cy-duration-fast);
+}
+.dx-page .dx-branch-links a:hover {
+  color: var(--primary);
+}
+.dx-page .dx-branch-links svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--cy-muted-fg);
+}
+[dir="rtl"] .dx-page .dx-branch-links svg {
+  transform: scaleX(-1);
+}
+
+/* ------------------------------------------------------------
+   Tablet and phone: one column. The page list becomes a drawer
+   that slides in from the start edge, as in the app.
+   ------------------------------------------------------------ */
+/* Only in the tree while the drawer is open: the dialog mounts and unmounts
    it, so it needs no hidden resting state of its own. */
 .dx-page .dx-scrim {
   position: fixed;
-  inset: var(--dx-chrome-top) 0 0 0;
-  z-index: 55;
-  background: oklch(0 0 0 / 0.4);
+  inset: 0;
+  z-index: 89;
+  background: oklch(0 0 0 / 0.6);
 }
 
-@media (max-width: 920px) {
+@media (max-width: 1100px) {
+  .lp.dx-page .foot-in {
+    padding-inline: 36px;
+  }
+  /* The boxes keep their 44px padding down to phone width, as drawn. */
+  .dx-page .dx-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dx-page .dx-mtop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: var(--dx-g) var(--dx-g) 0;
+    padding: 6px;
+    padding-inline-start: 22px;
+  }
+  /* A page with no page list keeps the brand and the site's links in its head
+     until phone width (below). */
+  .dx-page .dx-mtop.is-phone {
+    display: none;
+  }
+  /* The button opens a drawer that slides in from the reading side. */
+  [dir="rtl"] .dx-page .dx-mtop .dx-icon-btn svg {
+    transform: scaleX(-1);
+  }
+
+  /* Before the page hydrates the list is still a column of the shell; it only
+     shows once the dialog owns it, which is what puts a state on it. */
+  .dx-page .dx-sidebar:not([data-state]) {
+    display: none;
+  }
   .dx-page .dx-sidebar {
     position: fixed;
-    top: var(--dx-chrome-top);
-    left: 0;
-    bottom: 0;
-    z-index: 56;
-    width: 300px;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 90;
+    width: min(100vw, 400px);
     height: auto;
-    background: var(--bg);
-    box-shadow: var(--cy-shadow-popover);
-    /* Radix locks the page behind the drawer, so this is the only surface
-       still scrolling; don't chain past its own ends. */
-    overscroll-behavior: contain;
-    outline: none;
+    /* Back to filling the space between its insets. */
+    align-self: auto;
+    padding: 12px 0;
+    border-radius: 0;
+    border-start-end-radius: var(--dx-r);
+    border-end-end-radius: var(--dx-r);
+    box-shadow: 1px 0 0 var(--border);
+  }
+  [dir="rtl"] .dx-page .dx-sidebar {
+    box-shadow: -1px 0 0 var(--border);
+  }
+  /* No padding above the list: the pinned row below carries it, so nothing
+     scrolls into view over that row. */
+  .dx-page .dx-side-pane {
+    padding: 0 16px 24px;
+    scrollbar-gutter: auto;
+  }
+  /* The drawer covers the page, so the close button is the one way out that
+     is not a link. It stays at the top while the list scrolls under it. */
+  .dx-page .dx-side-top {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 2px 0 0;
+    padding-inline-start: 10px;
+    background: var(--dx-fill);
+  }
+  /* The list fades out under the row instead of being cut by its edge. It
+     lies over the gap before the search field, so it shows only on scroll. */
+  .dx-page .dx-side-top::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: 18px;
+    background: linear-gradient(var(--dx-fill), transparent);
+    pointer-events: none;
+  }
+  .dx-page .dx-side-top .dx-icon-btn {
+    display: grid;
+  }
+  .dx-page .dx-nav-link {
+    min-height: 44px;
+  }
+
+  /* The site's links join the list. `contents` lets the licence chips order
+     themselves after them. */
+  .dx-page .dx-sidebar-site {
+    display: contents;
+  }
+  .dx-page .dx-sidebar-site > a {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 10px;
+    min-height: 44px;
+    margin-top: 2px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--cy-muted-fg);
+    cursor: pointer;
+    transition: color var(--cy-duration-fast);
+  }
+  .dx-page .dx-sidebar-site > :first-child {
+    margin-top: 30px;
+  }
+  .dx-page .dx-sidebar-site > a:hover {
+    color: var(--fg);
+  }
+  .dx-page .dx-sidebar-site > a:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+  /* The button that opens the app sits in a footer under the list, behind a
+     hairline, so the list scrolls out of sight above it. */
+  .dx-page .dx-side-foot {
+    display: flex;
+    flex: none;
+    padding: 12px 16px calc(4px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border);
+  }
+  .dx-page .dx-side-foot .dx-btn {
+    flex: 1;
+    justify-content: center;
+  }
+  .dx-page .dx-lic-row {
+    order: 1;
+  }
+
+  .dx-page .dx-head {
+    min-height: 300px;
+  }
+  .dx-page .dx-bar {
+    margin-block-start: 0;
+    margin-inline-end: 0;
+  }
+  /* The drawer leads everywhere the breadcrumb did. */
+  .dx-page .dx-has-drawer .dx-breadcrumb {
+    display: none;
+  }
+  .dx-page .dx-next-grid,
+  .dx-page .dx-next-grid:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dx-page .dx-card.is-tile {
+    min-height: 210px;
+  }
+  /* The drawer carries the site's links here. */
+  .dx-page .dx-has-drawer .dx-site-nav {
+    display: none;
+  }
+
+  /* The table of contents goes; the link to the markdown stays, under the
+     article. */
+  .dx-page .dx-body {
+    display: block;
+  }
+  .dx-page .dx-toc {
+    position: static;
+    display: block;
+    max-height: none;
+    margin-top: 32px;
+  }
+  .dx-page .dx-toc:empty,
+  .dx-page .dx-toc-label,
+  .dx-page .dx-toc-nav {
+    display: none;
+  }
+  .dx-page .dx-md-link {
+    display: inline-flex;
+    margin-top: 0;
+  }
+
+  .dx-page .dx-hub-head {
+    min-height: 340px;
+  }
+  .dx-page .dx-branch {
+    min-height: 300px;
+  }
+}
+
+/* ── the app on each device (DeviceShots.tsx) ──
+   Three small stages in a row, a caption under each. The devices are the
+   landing page's drawn ones; here each stands alone in its stage, so the
+   placing the landing page gives them is undone. Every length is in the
+   stage's own width (cqw), so a shot scales with its column. */
+.dx-page .dx-shots {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.46fr)
+    minmax(0, 0.46fr);
+  gap: var(--dx-g);
+  margin: 0 0 18px;
+}
+.dx-page .dx-shot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+.dx-page .dx-shot .stage {
+  flex: 1;
+  border-radius: 20px;
+}
+.dx-page .dx-shot .win {
+  position: relative;
+  width: 84cqw;
+  margin: 8cqw 0;
+}
+.dx-page .dx-shot .phone {
+  --pw: 60cqw;
+  position: relative;
+  inset: auto;
+  margin: 9cqw 0;
+}
+.dx-page .dx-shot figcaption {
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--cy-muted-fg);
+}
+
+@media (max-width: 640px) {
+  /* On a phone the boxes give their room to the text: 12px of padding where
+     wider pages have 44px, the same as the landing page's boxes, so the text
+     of both starts 22px from the window's side. */
+  .dx-page {
+    --dx-pad: 12px;
+  }
+  /* The Mac window and the browser take a row each; the two phones share
+     the last. */
+  .dx-page .dx-shots {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .dx-page .dx-shot:not(.dx-shot-phone) {
+    grid-column: 1 / -1;
+  }
+  .dx-page .dx-shot-phone .phone {
+    --pw: 46cqw;
+  }
+  .dx-page .dx-mtop,
+  .dx-page .dx-mtop.is-phone {
+    display: flex;
+    padding-inline-start: var(--dx-pad);
+  }
+  /* On a phone the drawer is the whole screen: no page shows beside it, so it
+     has no rounded edge or hairline to end on. */
+  .dx-page .dx-sidebar,
+  [dir="rtl"] .dx-page .dx-sidebar {
+    width: 100vw;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* The bar and the drawer carry everything the row in the head did. */
+  .dx-page .dx-has-drawer .dx-bar,
+  .dx-page .dx-has-phone-drawer .dx-bar {
+    display: none;
+  }
+  .dx-page .dx-head {
+    gap: 14px;
+    min-height: 0;
+    padding-block: 24px;
+  }
+  .dx-page .dx-has-drawer .dx-head-kicker {
+    display: block;
+  }
+  .dx-page .dx-h1 {
+    font-size: 34px;
+  }
+  .dx-page .dx-lede {
+    font-size: 16px;
+  }
+  .dx-page .dx-article h2 {
+    margin-top: 40px;
+    font-size: 26px;
+  }
+  .dx-page .dx-license {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .dx-page .dx-code-tab,
+  .dx-page .dx-copy {
+    min-height: 44px;
+    padding: 0 10px;
+  }
+  /* The file name gives way to the tabs and the copy button. */
+  .dx-page .dx-code-tabs ~ .dx-code-file {
+    display: none;
+  }
+
+  /* A note: its icon sits beside the title and the text runs the full width
+     under them, where a column of its own would cost the text 32px. */
+  .dx-page .dx-callout {
+    display: block;
+    padding: 14px;
+  }
+  .dx-page .dx-callout-icon {
+    float: inline-start;
+    margin-inline-end: 10px;
+  }
+  .dx-page .dx-callout-title {
+    display: block;
+    margin-bottom: 6px;
+  }
+  .dx-page .dx-article .dx-callout-title + p {
+    display: block;
+  }
+
+  /* A card in the prose: the icon beside the title, the text under both. */
+  .dx-page .dx-card,
+  .dx-page .dx-card.is-tile {
+    min-height: 0;
+  }
+  .dx-page .dx-card:not(.is-tile) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px 10px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .dx-page .dx-card:not(.is-tile) > * {
+    grid-column: 1 / -1;
+  }
+  .dx-page .dx-card:not(.is-tile) > .dx-card-ic {
+    grid-column: 1;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+  }
+  .dx-page .dx-card:not(.is-tile) > .dx-card-ic svg {
+    width: 22px;
+    height: 22px;
+  }
+  .dx-page .dx-card:not(.is-tile) > .dx-card-ic + .dx-card-title {
+    grid-column: 2;
+    font-size: 18px;
+  }
+  .dx-page .dx-card:not(.is-tile) > .dx-card-go {
+    padding-top: 6px;
+  }
+  .dx-page .dx-card.is-tile {
+    padding: 20px var(--dx-pad);
+  }
+
+  /* A step: the number beside the title, the text under both. The rail that
+     joins the numbers on a wider page would cost the text 52px. */
+  .dx-page .dx-article li.dx-step {
+    margin-inline-start: 0;
+    padding: 0 0 22px;
+    border-inline-start: 0;
+  }
+  .dx-page .dx-step::before {
+    position: static;
+    float: inline-start;
+    width: 28px;
+    height: 28px;
+    margin-inline-end: 10px;
+    font-size: 13px;
+  }
+  .dx-page .dx-step-title {
+    line-height: 28px;
+  }
+
+  .dx-page .dx-next-grid,
+  .dx-page .dx-next-grid:has(> :nth-child(3):last-child),
+  .dx-page .dx-next-grid:has(> :nth-child(2):last-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dx-page .dx-next-h {
+    padding: 24px var(--dx-pad) 8px;
+  }
+  /* A wide table scrolls inside its own well. */
+  .dx-page .dx-article table {
+    display: block;
+    overflow-x: auto;
+  }
+  .dx-page .dx-hub-head {
+    min-height: 0;
+  }
+  .dx-page .dx-hub-branch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp.dx-page .foot {
+    padding-block: 12px;
+  }
+  .lp.dx-page .foot-in {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding-inline: var(--dx-pad);
+  }
+
+  /* A tile of the docs home: its icon beside its badge, and its links as
+     full-width rows, one under the other. */
+  .dx-page .dx-branch {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    align-items: center;
+    gap: 0 10px;
+    min-height: 0;
+    padding: 18px var(--dx-pad) 4px;
+  }
+  .dx-page .dx-branch > * {
+    grid-column: 1 / -1;
+  }
+  .dx-page .dx-branch > .dx-branch-ic {
+    grid-column: 1;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+  }
+  .dx-page .dx-branch-ic svg {
+    width: 22px;
+    height: 22px;
+  }
+  .dx-page .dx-branch > .dx-branch-badge {
+    grid-column: 2;
+  }
+  .dx-page .dx-branch-name {
+    margin-top: 14px;
+    font-size: 24px;
+  }
+  .dx-page .dx-branch-desc {
+    max-width: none;
+    margin-top: 8px;
+    font-size: 15px;
+  }
+  .dx-page .dx-branch-links {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+    margin-top: 16px;
+    padding: 0;
+  }
+  .dx-page .dx-branch-links li {
+    border-top: 1px solid var(--border);
+  }
+  .dx-page .dx-branch-links a {
+    display: flex;
+    justify-content: space-between;
+    min-height: 48px;
+    padding: 0;
+    border-radius: 6px;
+    background: none;
+    box-shadow: none;
+    font-size: 15px;
+  }
+  .dx-page .dx-branch-links svg {
+    width: 16px;
+    height: 16px;
   }
 }
 
@@ -1451,12 +2174,22 @@ body:has(.dx-page) .site-banner-inner {
    node in the tree until the closing animation ends. */
 @keyframes dx-drawer-in {
   from {
-    transform: translateX(-105%);
+    transform: translateX(-102%);
   }
 }
 @keyframes dx-drawer-out {
   to {
-    transform: translateX(-105%);
+    transform: translateX(-102%);
+  }
+}
+@keyframes dx-drawer-in-rtl {
+  from {
+    transform: translateX(102%);
+  }
+}
+@keyframes dx-drawer-out-rtl {
+  to {
+    transform: translateX(102%);
   }
 }
 @keyframes dx-scrim-in {
@@ -1475,6 +2208,12 @@ body:has(.dx-page) .site-banner-inner {
 .dx-page .dx-sidebar[data-state="closed"] {
   animation: dx-drawer-out var(--cy-duration-base) var(--cy-easing-standard);
 }
+[dir="rtl"] .dx-page .dx-sidebar[data-state="open"] {
+  animation-name: dx-drawer-in-rtl;
+}
+[dir="rtl"] .dx-page .dx-sidebar[data-state="closed"] {
+  animation-name: dx-drawer-out-rtl;
+}
 .dx-page .dx-scrim[data-state="open"] {
   animation: dx-scrim-in var(--cy-duration-base) var(--cy-easing-standard);
 }
@@ -1486,103 +2225,32 @@ body:has(.dx-page) .site-banner-inner {
   .dx-page .dx-scrim[data-state] {
     animation-duration: 1ms;
   }
-}
-.dx-page .dx-license {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 18px 20px;
-  margin: 0 0 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-lg);
-  background: var(--surface-raised);
-}
-.dx-page .dx-license-badge {
-  font-family: var(--font-terminal);
-  font-weight: 500;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  color: var(--primary);
-  border: 1px solid oklch(from var(--primary) l c h / 0.4);
-  border-radius: var(--cy-radius-sm);
-  padding: 6px 12px;
-  white-space: nowrap;
-}
-.dx-page .dx-license p {
-  margin: 0;
-  font-size: 14px;
-  color: var(--cy-muted-fg);
-}
-.dx-page .dx-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin: 18px 0 6px;
-  color: var(--cy-muted-fg);
-  font-size: 13px;
-}
-.dx-page .dx-meta-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-family: var(--font-terminal);
-  font-size: 12px;
-}
-.dx-page .dx-meta-chip .d {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--primary);
-}
-.dx-page .dx-kbd-list {
-  display: grid;
-  gap: 0;
-  margin: 0 0 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--cy-radius-lg);
-  overflow: hidden;
-}
-.dx-page .dx-kbd-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.dx-page .dx-kbd-row:last-child {
-  border-bottom: 0;
-}
-.dx-page .dx-kbd-row .lbl {
-  font-size: 14px;
-  color: var(--fg);
-}
-.dx-page .dx-kbd-keys {
-  display: flex;
-  gap: 5px;
-}
-.dx-page .dx-kbd-keys kbd {
-  font-family: var(--font-terminal);
-  font-size: 11px;
+  .dx-page .dx-card-go svg {
+    transition: none;
+  }
 }
 
 /* ------------------------------------------------------------
-   Arabic (RTL) type corrections — see HomePage.css for the rationale.
-   Cursive script: negative tracking crowds the joins, and Amiri needs
-   real leading. The wordmark reads "تصفير" here, so it resets too.
+   Arabic (RTL) type corrections; see HomePage.css for the rationale.
+   Cursive script: negative tracking crowds the joins, and the Arabic
+   faces need real leading. The wordmark reads "تصفير" here, so it
+   resets too.
    ------------------------------------------------------------ */
-[dir="rtl"] .dx-page .dx-hub-foot-name,
-[dir="rtl"] .dx-page .dx-hub-title,
+[dir="rtl"] .dx-page .dx-brand b,
 [dir="rtl"] .dx-page .dx-branch-name,
+[dir="rtl"] .dx-page .dx-card-title,
 [dir="rtl"] .dx-page .dx-h1,
 [dir="rtl"] .dx-page .dx-article h2,
-[dir="rtl"] .dx-page .dx-article h3 {
+[dir="rtl"] .dx-page .dx-article h3,
+[dir="rtl"] .dx-page .dx-next-h h2 {
   letter-spacing: normal;
 }
-
-[dir="rtl"] .dx-page .dx-hub-title {
+/* Arabic has no italic: the accent word keeps its colour only. */
+[dir="rtl"] .dx-page .dx-next-h h2 {
   line-height: 1.45;
+}
+[dir="rtl"] .dx-page .dx-next-h h2 em {
+  font-style: normal;
 }
 [dir="rtl"] .dx-page .dx-h1 {
   line-height: 1.4;
@@ -1591,64 +2259,25 @@ body:has(.dx-page) .site-banner-inner {
   line-height: 1.45;
 }
 
-/* Terminal-styled *labels* (eyebrows, breadcrumbs, nav heads, table
-   headers, the tab strip on a switchable code block) get a mono face
-   plus wide positive tracking — a Latin
-   small-caps device. Neither works here: the mono stack has no Arabic
-   glyphs, and positive tracking pulls a cursive script apart at the
-   joins. Labels move to the UI face at normal tracking; anything
-   holding actual code (`code`, `pre`, `.mono`, lang/file chips) is
-   deliberately left alone, since that content stays Latin. */
-[dir="rtl"] .dx-page .dx-wordmark-tag,
-[dir="rtl"] .dx-page .dx-hub-eyebrow,
+/* Labels set in the mono face or in wide capitals are a Latin device. The
+   mono stack has no Arabic glyphs, and positive tracking pulls a cursive
+   script apart at the joins. Labels move to the UI face at normal tracking;
+   anything holding actual code (`code`, `pre`, file names) is left alone,
+   since that content stays Latin. */
 [dir="rtl"] .dx-page .dx-eyebrow,
 [dir="rtl"] .dx-page .dx-breadcrumb,
 [dir="rtl"] .dx-page .dx-nav-section-head,
+[dir="rtl"] .dx-page .dx-nav-group-label,
+[dir="rtl"] .dx-page .dx-card-k,
 [dir="rtl"] .dx-page .dx-toc-label,
 [dir="rtl"] .dx-page .dx-branch-badge,
-[dir="rtl"] .dx-page .dx-license-badge,
 [dir="rtl"] .dx-page .dx-meta-chip,
 [dir="rtl"] .dx-page .dx-code-tab,
+[dir="rtl"] .dx-page .dx-copy,
 [dir="rtl"] .dx-page .dx-props-head,
-[dir="rtl"] .dx-page .dx-article > table th {
+[dir="rtl"] .dx-page .dx-article table th {
   font-family: var(--font-ui);
   letter-spacing: normal;
-}
-
-/* The plain-markdown twin of the article, parked at the end of the breadcrumb
-   row (see MarkdownLink in DocsArticle.tsx). */
-.dx-page .dx-breadcrumb .dx-md-link {
-  margin-inline-start: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  opacity: 0.7;
-}
-.dx-page .dx-breadcrumb .dx-md-link:hover {
-  opacity: 1;
-}
-.dx-page .dx-breadcrumb .dx-md-link svg {
-  width: 14px;
-  height: 14px;
-}
-/* On a phone the label pushes the link onto its own row; keep just the icon
-   so it stays on the breadcrumb line. Repeats the prose-link selector's
-   weight to drop its underline. */
-@media (max-width: 620px) {
-  .dx-page .dx-article .dx-breadcrumb a.dx-md-link {
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    margin-block: -7px;
-    border-bottom: 0;
-    border-radius: 6px;
-  }
-  .dx-page .dx-breadcrumb .dx-md-link:hover {
-    background: oklch(from var(--primary) l c h / 0.12);
-  }
-  .dx-page .dx-breadcrumb .dx-md-link-label {
-    display: none;
-  }
 }
 
 /* ------------------------------------------------------------
@@ -1656,17 +2285,6 @@ body:has(.dx-page) .site-banner-inner {
    One row per export: collapsed to kind · name · summary, opened
    to its signature, doc comment and members.
    ------------------------------------------------------------ */
-.dx-page .dx-nav-version {
-  margin-inline-start: auto;
-  font-family: var(--font-terminal);
-  font-size: 10.5px;
-  letter-spacing: 0;
-  color: var(--cy-muted-fg);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0 7px;
-  line-height: 1.7;
-}
 .dx-page .dx-ref {
   display: flex;
   flex-direction: column;
@@ -1689,14 +2307,14 @@ body:has(.dx-page) .site-banner-inner {
 /* Headings inside the reference are labels for a list, not chapters of an
    article: the UI face at a modest size, with the count of what they head. */
 .dx-page .dx-article .dx-ref h2 {
-  font-family: var(--font-ui);
+  font-family: var(--font-display);
   font-weight: 600;
   font-size: 20px;
-  letter-spacing: 0;
+  letter-spacing: -0.02em;
   line-height: 1.3;
   margin: 0;
   padding: 0;
-  /* Clear the sticky header when a link or the URL scrolls here. */
+  /* A little air above when a link or the URL scrolls here. */
   scroll-margin-top: calc(var(--dx-chrome-top) + 12px);
 }
 .dx-page .dx-article .dx-ref h2[data-count]::after,
@@ -1880,8 +2498,8 @@ body:has(.dx-page) .site-banner-inner {
    command below — in this card's colours: the muted fill of a copy line. */
 .dx-page .dx-ref .dx-ref-pkgcard .dx-code {
   margin: 0;
-  border: 0;
-  background: var(--cy-muted);
+  box-shadow: none;
+  background: var(--bg);
 }
 .dx-page .dx-ref .dx-ref-pkgcard .dx-code-head {
   padding: 6px 6px 6px 8px;
@@ -1919,7 +2537,7 @@ body:has(.dx-page) .site-banner-inner {
   line-height: 1.6;
   color: var(--fg);
   background: none;
-  border: 0;
+  box-shadow: none;
   padding: 0;
 }
 .dx-page .dx-ref-copyline .dx-copy {
@@ -1949,7 +2567,7 @@ body:has(.dx-page) .site-banner-inner {
 }
 .dx-page .dx-ref-filter input {
   width: 100%;
-  height: 38px;
+  height: 44px;
   font-family: var(--font-ui);
   font-size: 14px;
   color: var(--fg);
@@ -1973,7 +2591,7 @@ body:has(.dx-page) .site-banner-inner {
   align-items: center;
   gap: 6px;
   flex: none;
-  height: 38px;
+  height: 44px;
   padding: 0 14px;
   font-family: var(--font-ui);
   font-size: 14px;
@@ -1990,7 +2608,7 @@ body:has(.dx-page) .site-banner-inner {
 }
 .dx-page .dx-ref-btn.is-sm,
 .dx-page .dx-ref-chip {
-  height: 32px;
+  height: 36px;
   padding: 0 12px;
   font-size: 13px;
 }
@@ -2138,7 +2756,7 @@ body:has(.dx-page) .site-banner-inner {
   font-size: 14px;
   font-weight: 600;
   background: none;
-  border: 0;
+  box-shadow: none;
   padding: 0;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -2193,12 +2811,12 @@ body:has(.dx-page) .site-banner-inner {
   border-color: var(--border);
 }
 .dx-page .dx-ref-badge.is-experimental {
-  color: oklch(0.62 0.14 70);
-  border-color: oklch(0.62 0.14 70 / 0.45);
+  color: var(--dx-warn);
+  border-color: oklch(from var(--dx-warn) l c h / 0.45);
 }
 .dx-page .dx-ref-badge.is-deprecated {
-  color: oklch(0.62 0.16 30);
-  border-color: oklch(0.62 0.16 30 / 0.4);
+  color: var(--dx-danger);
+  border-color: oklch(from var(--dx-danger) l c h / 0.4);
 }
 
 /* ── one export: opened ── */
@@ -2237,7 +2855,7 @@ body:has(.dx-page) .site-banner-inner {
   font-family: var(--font-terminal);
   font-size: 13px;
   line-height: 1.6;
-  color: var(--cy-editor-text);
+  color: var(--fg);
   tab-size: 2;
 }
 .dx-page .dx-ref-sig + .dx-ref-sig {
@@ -2249,7 +2867,7 @@ body:has(.dx-page) .site-banner-inner {
 }
 .dx-page .dx-article .dx-ref-sig a.dx-ref-link,
 .dx-page .dx-article .dx-ref-ptype a.dx-ref-link {
-  border-bottom-style: dotted;
+  text-decoration-style: dotted;
 }
 .dx-page .dx-article .dx-ref-doc p,
 .dx-page .dx-article .dx-ref-doc li,
@@ -2277,17 +2895,17 @@ body:has(.dx-page) .site-banner-inner {
 /* A name in prose that leads to its own row: the chip takes the link colour,
    so it reads as something to click, not just as code. */
 .dx-page .dx-article .dx-ref a.dx-ref-link:has(> code) {
-  border-bottom: 0;
+  text-decoration: none;
 }
 .dx-page .dx-article .dx-ref a.dx-ref-link > code {
   color: var(--primary);
-  border-color: oklch(from var(--primary) l c h / 0.35);
+  box-shadow: inset 0 0 0 1px oklch(from var(--primary) l c h / 0.35);
   transition:
-    border-color var(--cy-duration-fast),
+    box-shadow var(--cy-duration-fast),
     background var(--cy-duration-fast);
 }
 .dx-page .dx-article .dx-ref a.dx-ref-link:hover > code {
-  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
   background: oklch(from var(--primary) l c h / 0.1);
 }
 .dx-page .dx-ref-doc blockquote {
@@ -2298,26 +2916,25 @@ body:has(.dx-page) .site-banner-inner {
 .dx-page .dx-ref-doc .dx-code {
   margin-bottom: 12px;
 }
+/* A table in a doc comment takes the article's table look; its first row
+   is its header. */
 .dx-page .dx-ref-table {
   overflow-x: auto;
   margin-bottom: 12px;
 }
-.dx-page .dx-ref-table table {
-  border-collapse: collapse;
+.dx-page .dx-article .dx-ref-table table {
+  margin: 0;
   font-size: 13.5px;
 }
-.dx-page .dx-ref-table td {
-  border: 1px solid var(--border);
-  padding: 5px 9px;
-  vertical-align: top;
+.dx-page .dx-article .dx-ref-table td {
+  padding: 8px 12px;
 }
 .dx-page .dx-ref-table tr:first-child td {
   font-weight: 600;
-  background: var(--cy-muted);
 }
 .dx-page .dx-ref-note {
   padding: 8px 12px;
-  border: 1px solid oklch(0.62 0.16 30 / 0.35);
+  border: 1px solid oklch(from var(--dx-danger) l c h / 0.35);
   border-radius: var(--cy-radius-md);
 }
 .dx-page .dx-article .dx-ref-note > :last-child {
@@ -2365,7 +2982,7 @@ body:has(.dx-page) .site-banner-inner {
 .dx-page .dx-article .dx-ref-params dt code {
   font-size: 13px;
   background: none;
-  border: 0;
+  box-shadow: none;
   padding: 0;
   white-space: normal;
 }
@@ -2441,15 +3058,19 @@ body:has(.dx-page) .site-banner-inner {
 .dx-page .dx-ref-linkbtn {
   padding: 0;
   font: inherit;
-  color: var(--primary);
+  color: inherit;
   background: none;
   border: 0;
-  border-bottom: 1px solid oklch(from var(--primary) l c h / 0.35);
+  border-radius: 3px;
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.2em;
   cursor: pointer;
-  transition: border-color var(--cy-duration-fast);
+  transition: color var(--cy-duration-fast);
 }
 .dx-page .dx-ref-linkbtn:hover {
-  border-bottom-color: var(--primary);
+  color: var(--primary);
 }
 
 @media (max-width: 620px) {

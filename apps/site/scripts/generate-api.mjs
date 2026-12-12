@@ -3,7 +3,7 @@
  * from the packages' own source, so the reference cannot drift from the code
  * or skip an export:
  *
- *   src/views/DocsPage/reference/data/meta.json    the packages' version
+ *   src/views/DocsPage/reference/data/meta.json    the packages' and the app's version
  *   src/views/DocsPage/reference/data/index.json   version + package list
  *   src/views/DocsPage/reference/data/<pkg>.json   every export of one package
  *
@@ -150,12 +150,11 @@ function publishedPackages() {
   ];
 }
 
-function packagesVersion() {
-  const { packagesVersion: version } = JSON.parse(
-    readFileSync(join(REPO, "version.json"), "utf8"),
-  );
+/** One version out of the repo's version.json: `packagesVersion` or `appVersion`. */
+function repoVersion(key) {
+  const version = JSON.parse(readFileSync(join(REPO, "version.json"), "utf8"))[key];
   if (!isVersion(version)) {
-    throw new Error(`generate-api: version.json has no usable packagesVersion (${version}).`);
+    throw new Error(`generate-api: version.json has no usable ${key} (${version}).`);
   }
   return version;
 }
@@ -863,7 +862,8 @@ function applyRules(packages, baseline, version, problems) {
 const serialize = (value) => JSON.stringify(value, null, 1) + "\n";
 
 function main() {
-  const version = packagesVersion();
+  const version = repoVersion("packagesVersion");
+  const appVersion = repoVersion("appVersion");
   const problems = [];
   const api = new API({ cwd: REPO });
   let packages;
@@ -877,8 +877,8 @@ function main() {
 
   /** path → content, for everything this script owns. */
   const files = new Map();
-  // On its own so the sidebar can show the version without loading the index.
-  files.set(join(OUT, "meta.json"), serialize({ version }));
+  // On its own so the sidebar can show both versions without loading the index.
+  files.set(join(OUT, "meta.json"), serialize({ version, appVersion }));
   files.set(
     join(OUT, "index.json"),
     serialize({

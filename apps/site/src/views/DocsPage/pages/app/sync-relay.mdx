@@ -1,79 +1,68 @@
-{/* Tasfer app docs — Sync & relay setup. */}
+{/* Tasfer app docs — Collaboration and sync. The article header is supplied by the shell. */}
 
 import { Icons } from "../../docsIcons";
-import { Callout, Card, CardGrid, Lede, PropsTable, Step, Steps } from "../../docsComponents";
+import { Card, CardGrid, Lede, Step, Steps } from "../../docsComponents";
 
 <Lede>
-  Nothing syncs until you share it. When you share a space, your devices talk
-  **directly, peer-to-peer over WebRTC, with keys that never leave your
-  devices.** A signaling relay exists only to introduce devices that can't see
-  each other directly — and it can't read a thing.
+  Tasfer is built from the start for syncing and collaboration, where other
+  editors spend a lot of work adding it later. **Nothing leaves your device
+  until you share it.**
 </Lede>
-
-<h2 id="how">How sync works</h2>
-
-Three stages, in plain terms:
-
-- **Introduce.** A signaling relay tells your two devices how to reach each other. It holds no accounts and learns nothing else.
-- **Direct.** Your devices negotiate an encrypted peer-to-peer WebRTC channel and talk to each other with no third party in the path.
-- **Fallback.** If a direct path can't be made (strict NAT, locked-down network), traffic is encrypted on-device with AES-256-GCM and forwarded through the relay as bytes it cannot decrypt. Still no accounts, still no logs.
 
 <h2 id="share">Share a space</h2>
 
-Sync is per-space: a space syncs only with the devices you invite into it.
+Do you want to share your space with other people? Send them an invite.
+
+Tasfer only syncs while it is running. Once you close the app, you are no longer syncing, and your changes wait on your device until you open it again. If you want something that is always there to sync with, look at the [headless host](/docs/app/headless-host).
 
 <Steps>
   <Step title="Create an invite">
-    In the sidebar, open the space menu and choose **Invite members**. Tasfer generates an invite containing a secret, shown as an **Invite Code** and a **QR Code**. The secret is created locally and is never sent to the relay — the discovery topic your devices meet on is a hash derived from it.
+    Open the space menu in the sidebar and choose Invite members. **Be careful who you share it with, an invite opens everything in the space.** It lasts an hour unless you pick longer, and you can revoke it. Revoking stops new people from joining. It does not take back what someone already has.
   </Step>
-  <Step title="Join from the other device">
-    On the second device choose **Join someone's space** — paste the code, scan the QR, or import an invite file. The devices exchange public keys directly, prove they hold the invite secret, and derive a shared encryption key. Your identity keypair is generated locally and its private key never leaves the device.
+  <Step title="Send it to your peer">
+    Send it as a code, as a file, or let them scan the QR code. They open **Add space**, choose **Join space**, and hand it over.
   </Step>
   <Step title="Edit anywhere">
-    The space now converges across every member device — edit offline on one and the changes merge cleanly when the devices next see each other.
+    Edit anywhere in the space. The others receive your changes once they are connected. What you write offline merges in when you meet again.
   </Step>
 </Steps>
 
-<Callout kind="warn" title="Treat invite codes like passwords.">Anyone who has the code can join the space, and codes do not currently expire. Share them over a channel you trust, and prefer the QR code when the other device is in the same room.</Callout>
+<h2 id="personal">Keep a space to yourself</h2>
 
-<h2 id="default-relay">The default relay</h2>
+Do you want a space you never share with anyone? Turn on **Keep this space to myself** when you create it. A personal space has no invites at all. Only your own devices can open it, and that can't be undone.
 
-Out of the box, Tasfer uses `wss://signaling.tasfer.app` for the introduce/fallback step. It holds no accounts, stores no messages, and is structurally unable to decrypt your documents. If that's not enough trust — and it shouldn't have to be — run your own.
+A space you already have can be made personal from its settings, as long as nobody else has joined it.
 
-<h2 id="own-relay">Use your own relay</h2>
+<h2 id="how">How your data travels</h2>
 
-The relay endpoint is fixed when the app is built, via the `VITE_SIGNAL_URL` environment variable:
+Tasfer works peer to peer: your devices talk to each other directly. A relay introduces them, and then gets out of the way.
+
+Sometimes a direct connection is not possible, and your data ends up passing through the relay. It is encrypted on your device first, so the relay can't read it either way. Don't take our word for it, [look at the code yourself](https://github.com/tasferlabs/tasfer/tree/dev/apps/live).
+
+<h2 id="own-relay">Use a different relay</h2>
+
+Out of the box, Tasfer uses `wss://signaling.tasfer.app`. To use a different relay, build the app yourself:
 
 ```bash
-# in apps/web, before building or running the app:
+# in apps/web
 VITE_SIGNAL_URL=wss://signaling.example.org npm run build
 ```
 
-There is currently no in-app setting to change it at runtime — pointing at your own relay means building the app yourself.
-
-<Callout kind="tip" title="Your relay, your rules.">Running your own relay means no third party — not even the Tasfer project — is ever in the path of an introduction. See [Self-hosting the relay](/docs/app/self-hosting).</Callout>
-
-<h2 id="troubleshoot">When devices won't connect</h2>
-
-<PropsTable cols={["Symptom", "Likely cause", "Fix"]} rows={[
-  { name: "Devices never see each other", type: "Relay unreachable", desc: "Check that your network allows outbound WSS (443) and that both devices are online at the same time." },
-  { name: "Connected, but not directly", type: "Strict NAT both ends", desc: "Expected — sync still works, just via the encrypted relay fallback. Nothing to fix." },
-  { name: "Invite code rejected", type: "Code mistyped or truncated", desc: "Codes are long. Copy and paste them whole, or use the QR code or invite file instead." },
-]} />
+To run a relay of your own, read [Self-hosting the relay](/docs/app/self-hosting).
 
 <h2 id="next">What to read next</h2>
 
 <CardGrid>
   <Card
+    to="app/headless-host"
+    icon={<Icons.Terminal />}
+    title="Running a headless host"
+    desc="One more device of yours that never sleeps, so there is always something to sync with."
+  />
+  <Card
     to="app/self-hosting"
     icon={<Icons.Server />}
     title="Self-hosting the relay"
-    desc="Run the signaling relay as your own Cloudflare Worker — configuration and operational notes."
-  />
-  <Card
-    to="app/privacy"
-    icon={<Icons.Shield />}
-    title="Privacy & data"
-    desc="Exactly what stays on your device and what (nothing) we collect."
+    desc="Run the relay as your own Cloudflare Worker."
   />
 </CardGrid>

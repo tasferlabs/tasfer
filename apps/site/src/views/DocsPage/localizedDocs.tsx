@@ -1,15 +1,28 @@
 "use client";
 
-import { localizedMdx } from "../shared/LocalizedMdx";
+import type { MDXProps } from "mdx/types";
+import type { ComponentType } from "react";
+import { useTranslation } from "react-i18next";
+
+type Mdx = ComponentType<MDXProps>;
+
+/** Picks an article by the page's language. As shared/LocalizedMdx, but it
+ *  hands the article its props, so the article page's `components` reach it. */
+function localizedMdx(English: Mdx, Arabic: Mdx): Mdx {
+  return function LocalizedMdx(props) {
+    const { i18n } = useTranslation();
+    const Article =
+      i18n.resolvedLanguage?.split("-")[0] === "ar" ? Arabic : English;
+    return <Article {...props} />;
+  };
+}
 
 import AppGettingStartedEn from "./pages/app/getting-started.mdx";
 import AppHeadlessHostEn from "./pages/app/headless-host.mdx";
 import AppMarkdownEn from "./pages/app/markdown.mdx";
-import AppPrivacyEn from "./pages/app/privacy.mdx";
 import AppSelfHostingEn from "./pages/app/self-hosting.mdx";
 import AppSupportEn from "./pages/app/support.mdx";
 import AppSyncRelayEn from "./pages/app/sync-relay.mdx";
-import AppTroubleshootingEn from "./pages/app/troubleshooting.mdx";
 import EditorCollaborationEn from "./pages/editor/collaboration.mdx";
 import EditorConceptsEn from "./pages/editor/concepts.mdx";
 import EditorCustomNodesEn from "./pages/editor/custom-nodes.mdx";
@@ -22,11 +35,9 @@ import EditorThemingEn from "./pages/editor/theming.mdx";
 import AppGettingStartedAr from "./pages/ar/app/getting-started.mdx";
 import AppHeadlessHostAr from "./pages/ar/app/headless-host.mdx";
 import AppMarkdownAr from "./pages/ar/app/markdown.mdx";
-import AppPrivacyAr from "./pages/ar/app/privacy.mdx";
 import AppSelfHostingAr from "./pages/ar/app/self-hosting.mdx";
 import AppSupportAr from "./pages/ar/app/support.mdx";
 import AppSyncRelayAr from "./pages/ar/app/sync-relay.mdx";
-import AppTroubleshootingAr from "./pages/ar/app/troubleshooting.mdx";
 
 export const AppGettingStarted = localizedMdx(
   AppGettingStartedEn,
@@ -37,14 +48,9 @@ export const AppHeadlessHost = localizedMdx(
   AppHeadlessHostAr,
 );
 export const AppMarkdown = localizedMdx(AppMarkdownEn, AppMarkdownAr);
-export const AppPrivacy = localizedMdx(AppPrivacyEn, AppPrivacyAr);
 export const AppSelfHosting = localizedMdx(AppSelfHostingEn, AppSelfHostingAr);
 export const AppSupport = localizedMdx(AppSupportEn, AppSupportAr);
 export const AppSyncRelay = localizedMdx(AppSyncRelayEn, AppSyncRelayAr);
-export const AppTroubleshooting = localizedMdx(
-  AppTroubleshootingEn,
-  AppTroubleshootingAr,
-);
 /* The editor SDK articles are English-only for now: their Arabic translations
  * were pulled, so they render the same article in every locale. */
 export const EditorCollaboration = EditorCollaborationEn;

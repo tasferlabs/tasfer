@@ -1,59 +1,104 @@
 {/* Tasfer app docs — Markdown guide. */}
 
 import { Icons } from "../../docsIcons";
-import { Callout, Card, CardGrid, Lede } from "../../docsComponents";
+import { Callout, Card, CardGrid, Lede, Step, Steps } from "../../docsComponents";
+import { Goal, Practice } from "../../Practice";
 
 <Lede>
-  Tasfer gives Markdown a visual, canvas-native editor. Type familiar Markdown
-  shortcuts and Tasfer turns them into formatted blocks as you write. Import and
-  export remain plain, portable Markdown.
+  Markdown is a handful of plain marks, like `#` and `**`, that stand for
+  formatting. This guide tells you where it came from and what Tasfer does with
+  it, then lets you practise every shortcut on a real Tasfer page.
 </Lede>
 
-<h2 id="write">Write with Markdown shortcuts</h2>
+<h2 id="history">A short history</h2>
 
-Start a new paragraph with one of these patterns. Tasfer converts it as soon as the pattern is complete:
+Before Markdown, writing for the web meant writing HTML. Every heading, every bold word and every link needed tags around it, such as `<h1>`, `<strong>` and `<a href="…">`. Tags are slow to type, hard to read back.
 
-| Type | Result |
-| --- | --- |
-| `# `, `## `, `### ` | Heading 1, 2, or 3 |
-| `> ` | Quote |
-| `- `, `* `, `+ ` | Bullet list |
-| `1. ` | Numbered list |
-| `---` | Divider |
-| Three backticks | Code block |
-| `$$` | Display equation |
+[Markdown](https://daringfireball.net/projects/markdown/) came out in 2004 as two things: a few marks to write with, and a small program that turned them into HTML. Its author took the marks from what people already did in plain-text email, such as stars around a word for emphasis, `>` in front of a quote and a dash in front of each list item. One rule sat above the rest: the text should read well exactly as typed, before any program touches it.
 
-For inline formatting, close the markers around your text:
+There is so little to learn that it fits in your head after an afternoon. That is why so many writing tools, forums and chat apps picked it up.
 
-| Type | Result |
-| --- | --- |
-| `**bold**` | Bold |
-| `*italic*` | Italic |
-| `~~strike~~` | Strikethrough |
-| `` `code` `` | Inline code |
-| `$x^2$` | Inline equation |
+<h2 id="tasfer">Markdown in Tasfer</h2>
 
-You can also use the formatting toolbar and the `/` menu. Markdown is a quick way to write, not a mode you have to stay in.
+Tasfer is not a raw Markdown editor. You never look at a page full of `#` and `**`. It builds on Markdown and uses it for two jobs:
 
-<h2 id="blocks">Supported Markdown</h2>
+- **As a shortcut.** Type the marks you know and Tasfer swaps them for the real formatting on the spot. `# ` becomes a heading and `**bold**` becomes **bold**.
+- **As the way in and out.** Every page exports as a plain `.md` file that other tools can open, and `.md` files import the same way.
 
-Tasfer reads and writes:
+On top of that, Tasfer adds what Markdown leaves out. Equations are written in LaTeX and drawn as real maths, tables and code blocks are edited in place, and the toolbar and the `/` menu reach everything without a single mark.
 
-- Paragraphs and headings levels 1–3
-- Bold, italic, strikethrough, inline code, and links
-- Quotes, dividers, bullet lists, numbered lists, and task lists
-- Nested lists, using two spaces for each indentation level in exported Markdown
-- Fenced code blocks, with an optional language for syntax highlighting
-- Images in `![alt](url)` form
-- Inline LaTeX between `$...$` and display LaTeX between `$$...$$`
+<h2 id="practice">Practise the shortcuts</h2>
 
-<Callout kind="note" title="Tasfer is not a raw Markdown editor.">
-  The editor shows structured, formatted content instead of a source-text pane.
-  Markdown is Tasfer's portable input and output format; the live document itself
-  is stored as CRDT state so edits can merge safely between devices.
-</Callout>
+Reading a list of shortcuts does not teach your fingers anything. Typing them does. Each box below is a real Tasfer page: click in it and type. A goal ticks itself when you reach it, and the strip under the page shows the Markdown Tasfer would save.
+
+<Steps>
+  <Step title="Headings">
+    A heading starts with `#`. More `#` means a smaller heading, down to three.
+
+    <Practice id="headings">
+      <Goal when="h1">
+        Type `#` and press **Space**. The line turns into a big heading. Give it a title.
+      </Goal>
+      <Goal when="h2">
+        Press **Enter** for a new line, then type `##`, **Space** and a title.
+      </Goal>
+      <Goal when="h3">
+        Do it once more with `###`.
+      </Goal>
+    </Practice>
+  </Step>
+  <Step title="Lists">
+    A dash starts a bullet list. A number and a dot starts a numbered one.
+
+    <Practice id="lists">
+      <Goal when="bullet">
+        Type `-` and press **Space**, then write an item.
+      </Goal>
+      <Goal when="nested">
+        Press **Enter** for the next bullet, press **Tab** to move it in one level, and write an item.
+      </Goal>
+      <Goal when="numbered">
+        Press **Enter** on an empty bullet until you are out of the list. Then type `1.`, **Space** and an item.
+      </Goal>
+    </Practice>
+
+    **Shift+Tab** brings a bullet back out one level.
+  </Step>
+  <Step title="Quotes and dividers">
+    <Practice id="quotes">
+      <Goal when="quote">
+        Type `>` and press **Space**, then write the quote.
+      </Goal>
+      <Goal when="divider">
+        Press **Enter** until you are on an empty plain line, then type `---`. The third dash draws a line across the page.
+      </Goal>
+    </Practice>
+  </Step>
+  <Step title="Bold, italic and friends">
+    Put the same mark on both sides of your text. The formatting lands when you type the closing mark.
+
+    <Practice id="inline">
+      <Goal when="bold">
+        Type `**bold**`. The stars vanish and the word turns bold.
+      </Goal>
+      <Goal when="italic">
+        Type `*italic*`.
+      </Goal>
+      <Goal when="strike">
+        Type `~~strike~~`.
+      </Goal>
+      <Goal when="code">
+        Type a word between two backticks, like `` `code` ``.
+      </Goal>
+    </Practice>
+
+    What you type next keeps the formatting. Press **Ctrl+B** to switch bold off again, **Ctrl+I** for italic, **Ctrl+Shift+X** for strikethrough and **Ctrl+E** for code. The same keys format text you have selected. On a Mac, use **Cmd** in place of **Ctrl**.
+  </Step>
+</Steps>
 
 <h2 id="import-export">Import and export</h2>
+
+Tasfer reads and writes plain Markdown: three levels of heading, bold, italic, strikethrough, inline code, links, quotes, dividers, bullet, numbered and task lists, tables, code blocks with their language, images, and LaTeX between `$…$` and `$$…$$`.
 
 Import `.md` files from **Settings → Data → Import**. You can import individual Markdown files, a ZIP containing them, or a whole folder of notes, where subfolders become nested pages. To import a folder, drag it onto the Import box or anywhere in the app window.
 
@@ -71,13 +116,7 @@ Export one page as Markdown from its page menu. To back up every page at once, u
   <Card
     to="app/sync-relay"
     icon={<Icons.Link />}
-    title="Sync & relay setup"
+    title="Collaboration and sync"
     desc="Share a space with an invite code or QR and edit it from every device, peer to peer."
-  />
-  <Card
-    to="app/troubleshooting"
-    icon={<Icons.Help />}
-    title="Troubleshooting & FAQ"
-    desc="Backups, offline edits, and sync that refuses to connect — the questions people actually ask."
   />
 </CardGrid>
