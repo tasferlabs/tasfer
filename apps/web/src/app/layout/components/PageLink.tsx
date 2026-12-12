@@ -1,13 +1,18 @@
-import { useDraggable } from "@dnd-kit/core";
+import { useDndMonitor, useDraggable } from "@dnd-kit/core";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
+import { ColorSwatchGrid, ColorSwatchRow } from "@/app/components/ColorPicker";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type RefObject,
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -16,7 +21,6 @@ import {
   useDeletePage,
   restorePage,
   useUpdatePage,
-  useGetPages,
 } from "../../api/pages.api";
 import { useConfirmation } from "../../components/ConfirmationDialog";
 import { useExportDialog } from "../../components/ExportDialogProvider";
@@ -33,6 +37,8 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "../../../components/ui/dropdown-menu";
+import { hasNativeMenus } from "@/native/nativeUi";
+import { getClientPlatform } from "@/platform";
 import {
   Drawer,
   DrawerContent,
@@ -42,14 +48,24 @@ import {
 } from "../../../components/ui/drawer";
 import {
   Archive,
+  ArrowDownToLine,
   Download,
   Ellipsis,
+  FilePlus,
+  Folder,
+  Pencil,
+  Share,
   Upload,
   FolderInput,
   LoaderCircle,
 } from "lucide-react";
+import { Dialog as DialogPrimitive } from "radix-ui";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
+import usePhoneLook from "@/app/hooks/usePhoneLook";
+import { useSpacePagesFlat } from "./spaceSummary";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { liftMotionVars } from "./DragLift";
 import { DropZone } from "./DropZone";
 import { PagesArea } from "./PagesArea";
 import { SUBTREE_EASE, SUBTREE_MOTION_MS } from "./subtreeMotion";
@@ -74,38 +90,17 @@ import {
 } from "../../contexts/PageSelectionContext";
 import { isApplePlatform } from "@tasfer/editor";
 
-const PRESET_COLORS = [
-  "#EF4444",
-  "#F97316",
-  "#F59E0B",
-  "#EAB308",
-  "#84CC16",
-  "#22C55E",
-  "#14B8A6",
-  "#06B6D4",
-  "#3B82F6",
-  "#6366F1",
-  "#8B5CF6",
-  "#A855F7",
-  "#D946EF",
-  "#EC4899",
-  "#F43F5E",
-];
-
-/** One colour swatch in the page colour grid. */
-const swatchClass =
-  "w-full aspect-square rounded-lg border-2 transition-transform hover:scale-110";
-
-/** Rows of the page context menu. The size override keeps the 18px icons. */
+/** Rows of the page context menu: 30px on desktop with grey icons, 46px on
+    phone with icons in the text colour, as the canvas draws its menus. */
 const menuItemClass =
-  "w-full justify-start gap-3 rounded-md px-3 py-2.5 text-start text-sm font-normal hover:bg-accent [&_svg:not([class*='size-'])]:size-[18px]";
+  "h-(--menu-row-h) w-full justify-start gap-2 rounded-(--radius-control) px-2 text-start font-normal hover:bg-hover press-fill mobile:gap-3 mobile:px-4 desktop:[&_svg]:text-muted-foreground [&_svg:not([class*='size-'])]:size-4 mobile:[&_svg:not([class*='size-'])]:size-[22px]";
 
 /** The key hint at the end of a menu row. A keycap, so it is not translated. */
 function MenuKey({ children }: { children: string }) {
   return (
     <kbd
       aria-hidden
-      className="ms-auto font-sans text-xs uppercase text-muted-foreground"
+      className="chrome-text-xs ms-auto uppercase text-muted-foreground"
     >
       {children}
     </kbd>
@@ -158,9 +153,17 @@ export function PageLink({
   parentsStack?: IParentsStack;
   color?: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isCoarse = useResponsive("(pointer: coarse)");
+  const { isMobile } = useMobileLayout();
+  // A phone held in the hand: the row shows how many subpages it has, and its
+  // options open by holding the row, as the phone screens are drawn.
+  const isPhoneTouch = isCoarse && isMobile;
   const queryClient = useQueryClient();
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const { data: spacePages } = useSpacePagesFlat(isPhoneTouch ? spaceId : null);
+  const kidsCount =
+    spacePages?.filter((page) => page.parentId === data.id).length ?? 0;
 
   const { getConfirmation } = useConfirmation();
   const { toast } = useToast();
@@ -209,9 +212,6 @@ export function PageLink({
     },
     [treeExpand, data.id, isExpanded],
   );
-
-  // Get root pages to determine navigation after deletion
-  const { data: rootPages } = useGetPages(spaceId ?? null, null);
 
   const { mutate: updatePage } = useUpdatePage<{
     previousPages: IListPage[] | undefined;
@@ -308,6 +308,10 @@ export function PageLink({
       queryClient.invalidateQueries({
         queryKey: ["pages", { spaceId: spaceId ?? null, parentId: data.id }],
       });
+      // The phone screens count pages from the space's flat list.
+      queryClient.invalidateQueries({
+        queryKey: ["pages", { spaceId: spaceId ?? null, flat: true }],
+      });
       queryClient.setQueryData<IListPage[]>(
         ["pages", { spaceId: spaceId ?? null, parentId: data.parentId }],
         (old) => {
@@ -334,6 +338,37 @@ export function PageLink({
       ...data,
       spaceId,
       parentsStack,
+      // For the lifted copy that follows the finger: the dot's colour as this
+      // row shows it, which may come from a parent. Never saved.
+      liftColor: data.color ?? color ?? null,
+    },
+  });
+
+  // Phone: holding a row and letting go without moving it opens its options.
+  // The hold is the same one that starts a drag, so a row that is dragged
+  // moves and a row that is only held shows its menu.
+  // "Without moving" means never, not "ended where it began": a row carried
+  // away and brought back was a drag that changed its mind, not a hold.
+  const dragMovedRef = useRef(false);
+
+  useDndMonitor({
+    onDragStart(event) {
+      if (event.active.id !== data.id) return;
+      dragMovedRef.current = false;
+    },
+    onDragMove(event) {
+      if (event.active.id !== data.id) return;
+      if (Math.hypot(event.delta.x, event.delta.y) > 8) {
+        dragMovedRef.current = true;
+      }
+    },
+    onDragEnd(event) {
+      if (!isPhoneTouch || event.active.id !== data.id) return;
+      if (dragMovedRef.current) return;
+      if (Math.hypot(event.delta.x, event.delta.y) > 8) return;
+      if (!selection.has(data.id)) selection.selectOnly(data.id);
+      captureMenuBatch();
+      setMenuOpen(true);
     },
   });
 
@@ -341,7 +376,16 @@ export function PageLink({
   useEffect(() => {
     if (isDragging) {
       wasDraggingRef.current = true;
+      return;
     }
+    if (!wasDraggingRef.current) return;
+    // The flag is there to swallow the click that ends a mouse drag. A touch
+    // drag ends with no click at all, so without this the flag would wait and
+    // swallow the next real tap on the row instead.
+    const timer = setTimeout(() => {
+      wasDraggingRef.current = false;
+    }, 300);
+    return () => clearTimeout(timer);
   }, [isDragging]);
 
   /** Bring back a page the Undo button was pressed for. */
@@ -360,29 +404,26 @@ export function PageLink({
 
   function archiveTargets(targets: SelectedPage[]) {
     const ids = new Set(targets.map((x) => x.page.id));
-    // If we're deleting the currently open page, navigate away first
+    // Leave the open page before it is archived, but open nothing in its
+    // place. The phone drawer stays up: its list is where the next pick is.
     if (currentPageId && ids.has(currentPageId)) {
-      // Find the first root page that is NOT on its way to the archive
-      const remainingPages = rootPages?.filter((page) => !ids.has(page.id));
-      if (remainingPages && remainingPages.length > 0) {
-        // Navigate to the first available page
-        navigate(`/page/${remainingPages[0].id}`);
-      } else {
-        // No pages left, navigate to /page which will show empty state
-        navigate("/page");
-      }
+      navigate("/page", { state: { keepDrawer: true } });
     }
     for (const x of targets) deletePage({ id: x.page.id });
     selection.clear();
   }
 
+  /** Archive from the menu, which may be aimed at a whole selection. */
   async function handleDelete() {
-    const targets = menuTargets;
+    const single = !isBatch;
+    const targets: SelectedPage[] = single
+      ? [{ page: data, spaceId, parentsStack }]
+      : menuTargets;
 
     // One page with nothing under it is a small, easily reversed step, so it
     // goes at once and leaves an Undo behind. A selection or a page with
     // subpages takes more out of view, and still asks first.
-    if (!isBatch && !data.hasChildren) {
+    if (single && !data.hasChildren) {
       const id = data.id;
       const wasOpen = currentPageId === id;
       archiveTargets(targets);
@@ -399,7 +440,7 @@ export function PageLink({
 
     // The dialog counts the highlighted rows, not the pruned targets: a
     // subpage archived along with its parent still disappears from view.
-    const count = batchCount || 1;
+    const count = single ? 1 : batchCount;
     const confirmed = await getConfirmation({
       title: t("page.archivePages", {
         count,
@@ -565,7 +606,10 @@ export function PageLink({
         />
 
         <div
-          ref={setNodeRef}
+          ref={(el) => {
+            setNodeRef(el);
+            rowRef.current = el;
+          }}
           data-page-row={data.id}
           data-page-parent={data.parentId ?? undefined}
           data-page-expanded={isExpanded}
@@ -579,6 +623,11 @@ export function PageLink({
           {...attributes}
           {...listeners}
           onPointerDown={(e) => {
+            // The options menu is drawn elsewhere but still sits inside the
+            // row for React. A press on its backdrop is not a press on the
+            // row, and stopping it here would hide it from the menu, which
+            // then never learns it was tapped outside and stays open.
+            if (!e.currentTarget.contains(e.target as Node)) return;
             // Stop propagation to prevent Vaul drawer from capturing the drag
             e.stopPropagation();
             // Call the original listener from dnd-kit
@@ -629,6 +678,11 @@ export function PageLink({
                 !resolvedColor && style.collapseBlobDefault,
               )}
             />
+            {isPhoneTouch && kidsCount > 0 && (
+              <span aria-hidden className={style.kids}>
+                {kidsCount.toLocaleString(i18n.language)}
+              </span>
+            )}
             <Icons.ChevronRight
               width={20}
               height={20}
@@ -675,11 +729,65 @@ export function PageLink({
               setMenuOpen(open);
             }}
             isCoarse={isCoarse}
+            isPhoneTouch={isPhoneTouch}
+            anchorRef={rowRef}
+            preview={
+              <>
+                <span
+                  className={clsx(
+                    style.touchBlob,
+                    !resolvedColor && style.collapseBlobDefault,
+                  )}
+                  style={{
+                    backgroundColor:
+                      resolvedColor || "var(--page-color-default)",
+                  }}
+                />
+                <div className={style.linkTitle}>
+                  <span>
+                    <TitlePreview title={data.title} titleMd={data.titleMd} />
+                  </span>
+                </div>
+                {kidsCount > 0 && (
+                  <span className={style.liftKids}>
+                    <span className={style.kids}>
+                      {kidsCount.toLocaleString(i18n.language)}
+                    </span>
+                    <Icons.ChevronRight
+                      className={clsx(
+                        style.collapseIcon,
+                        isExpanded && style.collapseIconExpanded,
+                      )}
+                    />
+                  </span>
+                )}
+              </>
+            }
+            sheetLead={
+              <span
+                className={style.sheetDot}
+                style={{
+                  backgroundColor: resolvedColor || "var(--page-color-default)",
+                }}
+              />
+            }
+            sheetTitle={
+              <TitlePreview title={data.title} titleMd={data.titleMd} />
+            }
+            sheetNote={
+              kidsCount > 0
+                ? t("page.subpagesCount", {
+                    count: kidsCount,
+                    defaultValue_one: "{{count, number}} subpage",
+                    defaultValue_other: "{{count, number}} subpages",
+                  })
+                : undefined
+            }
             color={data.color}
             onColorChange={handleColorChange}
             onRename={() => setShowRenameDialog(true)}
             onMove={spaceId ? () => setShowMoveDialog(true) : undefined}
-            onDelete={handleDelete}
+            onDelete={() => void handleDelete()}
             isDeleting={isDeleting}
             onAdd={handleAdd}
             onImport={handleImport}
@@ -709,7 +817,7 @@ export function PageLink({
             />
             <PopoverPrimitive.Portal>
               <PopoverPrimitive.Content
-                className="bg-popover rounded-xl shadow-lg border border-border min-w-64 z-50 select-none animate-in fade-in zoom-in-95 duration-100"
+                className="surface-popup rounded-popup min-w-64 z-50 select-none animate-in fade-in zoom-in-95 duration-100"
                 side="bottom"
                 align="start"
                 sideOffset={2}
@@ -725,7 +833,7 @@ export function PageLink({
                   onColorChange={handleColorChange}
                   onRename={() => setShowRenameDialog(true)}
                   onMove={spaceId ? () => setShowMoveDialog(true) : undefined}
-                  onDelete={handleDelete}
+                  onDelete={() => void handleDelete()}
                   isDeleting={isDeleting}
                   onAdd={handleAdd}
                   onImport={handleImport}
@@ -757,7 +865,9 @@ export function PageLink({
           mount from animating, and the subtree still unmounts when collapsed —
           its children each run their own page queries. */}
       <AnimatePresence initial={false}>
-        {isExpanded /*  && data.hasChildren || isCoarse */ ? (
+        {/* On a phone a page with no subpages has no arrow to close it with,
+            so it never opens onto an empty list either. */}
+        {isExpanded && (!isPhoneTouch || data.hasChildren) ? (
           <motion.div
             key="subtree"
             initial={{ height: 0, opacity: 0 }}
@@ -811,52 +921,6 @@ export function PageLink({
   );
 }
 
-function ColorGrid({
-  color,
-  onColorChange,
-}: {
-  color: string | null | undefined;
-  onColorChange: (color: string | null) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      className="grid w-full max-w-sm grid-cols-8 gap-2 p-1"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <Button
-        variant="unstyled"
-        size="unstyled"
-        className={clsx(
-          swatchClass,
-          !color ? "border-foreground" : "border-transparent",
-        )}
-        style={{ backgroundColor: "var(--page-color-default)" }}
-        onClick={() => onColorChange(null)}
-        aria-label={t("editor.defaultColor", "Default color")}
-      />
-      {PRESET_COLORS.map((hex) => (
-        <Button
-          key={hex}
-          variant="unstyled"
-          size="unstyled"
-          className={clsx(
-            swatchClass,
-            color?.toUpperCase() === hex.toUpperCase()
-              ? "border-foreground"
-              : "border-transparent",
-          )}
-          style={{ backgroundColor: hex }}
-          onClick={() => onColorChange(hex)}
-          aria-label={t("editor.selectColor", "Select color {{color}}", {
-            color: hex,
-          })}
-        />
-      ))}
-    </div>
-  );
-}
-
 function PageLinkMenuContent({
   onClose,
   onColorChange,
@@ -871,8 +935,11 @@ function PageLinkMenuContent({
   color,
   batchCount,
   shortcuts = false,
+  phone = false,
   t,
 }: {
+  /** The phone's menu: label first, icon at the end, colours as one row. */
+  phone?: boolean;
   onClose: () => void;
   onColorChange: (color: string | null) => void;
   onRename: () => void;
@@ -936,11 +1003,108 @@ function PageLinkMenuContent({
     return () => doc.removeEventListener("keydown", onKeyDown, true);
   }, [shortcuts]);
 
+  if (phone) {
+    const item = (
+      label: string,
+      icon: ReactNode,
+      run: () => void,
+      options?: { disabled?: boolean; destructive?: boolean },
+    ) => (
+      <button
+        type="button"
+        className={clsx(
+          style.liftItem,
+          options?.destructive && style.liftItemDestructive,
+        )}
+        disabled={options?.disabled}
+        onClick={() => {
+          onClose();
+          run();
+        }}
+      >
+        <span>{label}</span>
+        {icon}
+      </button>
+    );
+    return (
+      <>
+        {isBatch && (
+          <div className={style.liftNote}>
+            {t("page.pagesCount", {
+              count,
+              defaultValue_one: "{{count, number}} page",
+              defaultValue_other: "{{count, number}} pages",
+            })}
+          </div>
+        )}
+        {!isBatch &&
+          item(t("common.rename", "Rename"), <Pencil aria-hidden />, onRename)}
+        {onMove &&
+          item(
+            t("page.movePages", {
+              count,
+              defaultValue_one: "Move page",
+              defaultValue_other: "Move pages",
+            }),
+            <Folder aria-hidden />,
+            onMove,
+          )}
+        {!isBatch && (
+          <>
+            {item(
+              t("page.addSubpage", "Add subpage"),
+              isCreating ? (
+                <LoaderCircle aria-hidden className="spin" />
+              ) : (
+                <FilePlus aria-hidden />
+              ),
+              onAdd,
+              { disabled: isCreating },
+            )}
+            {item(
+              t("import.title", "Import"),
+              <ArrowDownToLine aria-hidden />,
+              onImport,
+            )}
+            {item(t("export.title", "Export"), <Share aria-hidden />, onExport)}
+          </>
+        )}
+        <hr className={style.liftBand} />
+        <div className={style.liftSwatches}>
+          <ColorSwatchRow
+            color={color}
+            onChange={(c) => {
+              onColorChange(c);
+              onClose();
+            }}
+          />
+        </div>
+        <hr className={style.liftBand} />
+        {item(
+          isBatch
+            ? t("page.archivePages", {
+                count,
+                defaultValue_one: "Archive page",
+                defaultValue_other: "Archive pages",
+              })
+            : t("common.archive", "Archive"),
+          isDeleting ? (
+            <LoaderCircle aria-hidden className="spin" />
+          ) : (
+            <Archive aria-hidden />
+          ),
+          onDelete,
+          { disabled: isDeleting, destructive: true },
+        )}
+      </>
+    );
+  }
+
   return (
     <>
-      <div ref={rootRef} className="flex flex-col p-2 gap-1">
+      <div ref={rootRef} className="flex flex-col gap-px p-1 mobile:px-2">
         {isBatch && (
-          <div className="px-3 pb-1 pt-1 text-xs text-muted-foreground">
+          <div className="chrome-text-xs px-2 pb-1 pt-1 text-muted-foreground mobile:px-4">
             {t("page.pagesCount", {
               count,
               defaultValue_one: "{{count, number}} page",
@@ -1061,13 +1225,13 @@ function PageLinkMenuContent({
           {shortcuts && <MenuKey>a</MenuKey>}
         </Button>
       </div>
-      <div className="px-4 pb-4 pt-1">
-        <div className="text-xs text-muted-foreground mb-2">
+      <div className="px-3 pb-3 pt-1 mobile:px-6 mobile:pb-5">
+        <div className="chrome-text-xs mb-2 text-muted-foreground">
           {t("common.color", "Color")}
         </div>
-        <ColorGrid
+        <ColorSwatchGrid
           color={color}
-          onColorChange={(c) => {
+          onChange={(c) => {
             onColorChange(c);
             onClose();
           }}
@@ -1081,6 +1245,12 @@ function PageLinkMenu({
   open,
   onOpenChange,
   isCoarse,
+  isPhoneTouch,
+  anchorRef,
+  preview,
+  sheetLead,
+  sheetTitle,
+  sheetNote,
   color,
   onColorChange,
   onRename,
@@ -1097,6 +1267,19 @@ function PageLinkMenu({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isCoarse: boolean;
+  /**
+   * Phone in the hand: the menu floats under a lifted copy of the row, or on
+   * Material comes up as a bottom sheet.
+   */
+  isPhoneTouch: boolean;
+  /** The row the menu belongs to; the lifted copy is drawn where it sits. */
+  anchorRef: RefObject<HTMLDivElement | null>;
+  /** What the lifted copy of the row shows. */
+  preview: ReactNode;
+  /** Material's sheet opens on the page: its dot, its title, a quiet line. */
+  sheetLead: ReactNode;
+  sheetTitle: ReactNode;
+  sheetNote?: string;
   color: string | null | undefined;
   onColorChange: (color: string | null) => void;
   onRename: () => void;
@@ -1120,7 +1303,7 @@ function PageLinkMenu({
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <Ellipsis className="size-[18px]" />
+      <Ellipsis />
     </Button>
   );
 
@@ -1140,7 +1323,51 @@ function PageLinkMenu({
     t,
   };
 
-  if (isCoarse) {
+  // In the iOS app the system draws this menu, through the dropdown below.
+  const systemMenu = hasNativeMenus();
+  const material = usePhoneLook() === "material";
+
+  if (isPhoneTouch && !systemMenu && material) {
+    // A selection has no one title; the sheet names how many pages it holds.
+    const isBatch = batchCount > 1;
+    return (
+      <OptionsSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        trigger={triggerButton}
+        label={t("page.options", "Page options")}
+        lead={sheetLead}
+        title={
+          isBatch
+            ? t("page.pagesCount", {
+                count: batchCount,
+                defaultValue_one: "{{count, number}} page",
+                defaultValue_other: "{{count, number}} pages",
+              })
+            : sheetTitle
+        }
+        note={isBatch ? undefined : sheetNote}
+      >
+        <PageLinkMenuContent {...contentProps} phone />
+      </OptionsSheet>
+    );
+  }
+
+  if (isPhoneTouch && !systemMenu) {
+    return (
+      <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+        <DialogPrimitive.Trigger asChild>{triggerButton}</DialogPrimitive.Trigger>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className={style.liftScrim} />
+          <LiftedMenu anchorRef={anchorRef} preview={preview} t={t}>
+            <PageLinkMenuContent {...contentProps} phone />
+          </LiftedMenu>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+    );
+  }
+
+  if (isCoarse && !systemMenu) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
@@ -1163,8 +1390,166 @@ function PageLinkMenu({
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <PageLinkMenuContent {...contentProps} shortcuts />
+        <PageLinkMenuContent
+          {...contentProps}
+          shortcuts={!systemMenu}
+          phone={systemMenu}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * Material's options for a held row: a sheet docked to the bottom edge. It
+ * opens on a header naming what was held, with the actions listed under it,
+ * each led by its icon. Glass lifts the row instead (see `LiftedMenu`); both
+ * are given the same rows.
+ */
+export function OptionsSheet({
+  open,
+  onOpenChange,
+  trigger,
+  label,
+  lead,
+  title,
+  note,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** A button that also opens the sheet, for a keyboard or a screen reader. */
+  trigger?: ReactNode;
+  /** What a screen reader calls the sheet. */
+  label: string;
+  /** The held row's mark: a page's colour dot, a space's icon. */
+  lead: ReactNode;
+  title: ReactNode;
+  /** A quiet second line under the title. */
+  note?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      {trigger && <DrawerTrigger asChild>{trigger}</DrawerTrigger>}
+      <DrawerContent
+        fit
+        aria-describedby={undefined}
+        // The sheet is drawn elsewhere but still sits inside the row for
+        // React: a pick must not also open the row.
+        onClick={(e) => e.stopPropagation()}
+      >
+        <DrawerHeader className="sr-only">
+          <DrawerTitle>{label}</DrawerTitle>
+        </DrawerHeader>
+        <div className={style.sheetHead}>
+          <span aria-hidden className={style.sheetLead}>
+            {lead}
+          </span>
+          <span className={style.sheetHeadText}>
+            <b>{title}</b>
+            {note && <span>{note}</span>}
+          </span>
+        </div>
+        <div className={style.sheetItems}>{children}</div>
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+/**
+ * The phone's page options: the row lifts off the list where it sits, the rest
+ * of the screen blurs behind it, and the menu hangs under it. Near the bottom
+ * of the screen the pair slides up far enough for the whole menu to show.
+ */
+export function LiftedMenu({
+  anchorRef,
+  preview,
+  children,
+  title,
+  listRow = false,
+  t,
+  ref,
+}: {
+  /**
+   * Passed on to the layer. The dialog reads the layer through it to wait for
+   * the closing motion; without it the menu is gone before it can fade.
+   */
+  ref?: Ref<HTMLDivElement>;
+  anchorRef: RefObject<HTMLElement | null>;
+  preview: ReactNode;
+  children: ReactNode;
+  /** What a screen reader calls the menu; "Page options" when left out. */
+  title?: string;
+  /** The lifted row is one of the shared `list-row`s, not a page row. */
+  listRow?: boolean;
+  t: TFunction;
+}) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  const setLayer = useCallback(
+    (el: HTMLDivElement | null) => {
+      layerRef.current = el;
+      if (typeof ref === "function") ref(el);
+      else if (ref) ref.current = el;
+    },
+    [ref],
+  );
+  const [place, setPlace] = useState<{ top: number; height: number } | null>(
+    null,
+  );
+
+  useLayoutEffect(() => {
+    const row = anchorRef.current;
+    const layer = layerRef.current;
+    if (!row || !layer) return;
+    const update = () => {
+      const rect = row.getBoundingClientRect();
+      const margin = 16;
+      const lowest = window.innerHeight - layer.offsetHeight - margin;
+      setPlace({
+        top: Math.max(margin, Math.min(rect.top, lowest)),
+        height: rect.height,
+      });
+    };
+    update();
+    // The colour row can open the full grid, which makes the menu taller.
+    const observer = new ResizeObserver(update);
+    observer.observe(layer);
+    return () => observer.disconnect();
+  }, [anchorRef]);
+
+  return (
+    <DialogPrimitive.Content
+      ref={setLayer}
+      className={style.liftLayer}
+      style={{
+        // The pace of the row and the menu coming in, for this platform.
+        ...liftMotionVars(getClientPlatform()),
+        top: place?.top ?? 0,
+        visibility: place ? "visible" : "hidden",
+        // The layer is a wide box around the row and the menu. Its empty
+        // parts let a tap fall through to the backdrop, which closes the menu;
+        // the row and the menu take taps again in the stylesheet.
+        pointerEvents: "none",
+      }}
+      aria-describedby={undefined}
+      onOpenAutoFocus={(e) => e.preventDefault()}
+      // Presses are not stopped here: the dialog has to see every press to
+      // tell inside from outside, and one it misses makes it ignore the next
+      // tap outside. The page row ignores presses from the menu on its own.
+      onClick={(e) => e.stopPropagation()}
+    >
+      <DialogPrimitive.Title className="sr-only">
+        {title ?? t("page.options", "Page options")}
+      </DialogPrimitive.Title>
+      <div
+        aria-hidden
+        className={clsx(style.liftRow, listRow && "list-row")}
+        style={{ minHeight: place?.height }}
+      >
+        {preview}
+      </div>
+      <div className={clsx("surface-glass", style.liftMenu)}>{children}</div>
+    </DialogPrimitive.Content>
   );
 }

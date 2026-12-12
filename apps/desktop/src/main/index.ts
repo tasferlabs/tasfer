@@ -304,7 +304,9 @@ function createWindow() {
     ...(isMac
       ? {
           titleBarStyle: "hiddenInset" as const,
-          trafficLightPosition: { x: 16, y: 18 },
+          // Keep in step with --mac-chrome-bar-height and
+          // --mac-traffic-light-inset in apps/web/styles.css.
+          trafficLightPosition: { x: 28, y: 28 },
         }
       : {
           frame: false,

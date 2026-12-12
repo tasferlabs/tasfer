@@ -1,66 +1,125 @@
-@reference "../../../../styles.css";
+/* Shorthand used in the comments below:
+   "phone layout" is the query useMobileLayout() tests,
+   (max-width: 768px), (pointer: coarse) and (max-height: 600px). */
 
+/* ── A list of pages ──────────────────────────────────────────────────────
+   One per space, and one more under every expanded page. PagesArea writes
+   `--depth` (0 for a space's own pages); rows indent themselves by it, so the
+   hover and selection fill always runs the full width of the sidebar. */
+.pagesList {
+  --row-indent: calc(var(--depth, 0) * 22px);
+  flex: 0 0 auto;
+  min-width: 0;
+
+  /* for touch dragging to work */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -khtml-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+.pagesListRoot {
+  margin-inline: 10px;
+  /*
+   * Vertical room for the first/last item's drop indicators. The insertion line
+   * is centred on the seam between rows, so on the first and last row it
+   * overhangs the content box by 1px. Without this padding, `overflow: hidden`
+   * clips it. Must be >= the 1px indicator overhang.
+   */
+  padding-block: 1px;
+  /* Keeps a small target for dropping a page into an otherwise-empty space. */
+  min-height: 30px;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+/* A page is being dragged over this list and would land at its end. */
+.pagesListOver {
+  background-color: var(--hover);
+}
+
+.pageWrapper {
+  position: relative;
+  min-width: 0;
+}
+
+.pageWrapper + .pageWrapper {
+  margin-top: 1px;
+}
+
+/* Positioning context for a single row's drop zones — excludes the expanded
+   children that follow it inside .pageWrapper. */
+.pageRow {
+  position: relative;
+}
+
+/* The expanded children of a page. */
+.accordion {
+  padding-top: 1px;
+}
+
+/* ── One page row ─────────────────────────────────────────────────────── */
 .link {
   position: relative;
   display: flex;
   align-items: center;
   overflow: hidden;
   width: 100%;
-  border-radius: 4px;
-  height: 34px;
-  padding-inline: 4px;
+  height: 30px;
+  padding-inline: calc(16px + var(--row-indent)) 4px;
+  border-radius: var(--radius-control);
+  color: var(--foreground);
   cursor: grab;
   user-select: none;
-  gap: 2px;
 }
 
 .link:active {
   cursor: grabbing;
 }
 
-.link:hover {
-  background-color: var(--accent);
+@media (hover: hover) {
+  .link:hover {
+    background-color: var(--hover);
+  }
 }
 
 /* Keyboard focus: the row is where arrow keys land, so it needs a ring of
    its own. Mouse clicks focus it too but never show the ring. */
 .link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
 }
 
+/* The open page. */
 .link.active {
-  background-color: color-mix(in srgb, var(--primary), transparent 85%);
+  background-color: var(--selected);
+  font-weight: 500;
 }
 
-.link.active:hover {
-  background-color: color-mix(in srgb, var(--primary), transparent 75%);
-}
-
-/* Multi-selection. Reads as a lighter relative of the open-page highlight —
-   several rows can carry it at once, so it stays quieter than .active and
-   leans on the ring to mark the run. */
+/* Multi-selection: the same grey as the open page, plus a ring, since several
+   rows can carry it at once. */
 .link.selected {
-  background-color: color-mix(in srgb, var(--primary), transparent 88%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary), transparent 60%);
+  background-color: var(--selected);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 
-.link.selected:hover {
-  background-color: color-mix(in srgb, var(--primary), transparent 80%);
-}
-
+/* The open page on its own is already marked by its fill; the ring is for
+   telling several picked rows apart. */
 .link.active.selected {
-  background-color: color-mix(in srgb, var(--primary), transparent 78%);
+  box-shadow: none;
 }
 
-.link.isOver {
-  background-color: color-mix(in srgb, var(--primary), transparent 20%);
+.isDragging {
+  opacity: 0.4;
 }
 
 .linkTitle {
   flex: 1 1 0;
   min-width: 0;
-  margin-inline-start: 5px;
+  margin-inline-start: 6px;
   overflow: hidden;
 }
 
@@ -68,180 +127,276 @@
    TitlePreview's marks), which must not re-acquire the row-label box styles. */
 .linkTitle > a,
 .linkTitle > span {
-  color: var(--foreground);
-  text-decoration: none;
   display: block;
+  color: inherit;
+  text-decoration: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 4px;
+  border-radius: 5px;
   cursor: inherit;
 }
 
-.linkTitle input {
-  font-weight: 500;
-  color: var(--foreground);
-  background: none;
-  border: none;
-  outline: none;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  display: block;
-  padding: 4px;
+.linkTitle > a:focus-visible,
+.linkTitle > span:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
 }
 
+/* The row's "…" button. */
 .menuTrigger {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
-  background: none;
-  border: none;
-  color: var(--foreground);
-  opacity: 0.6;
-  cursor: pointer;
-  padding: 0;
   flex-shrink: 0;
+  width: 22px;
+  height: 22px;
   margin-inline-start: auto;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
 }
 
-.menuTrigger:hover {
-  background-color: var(--accent);
-  opacity: 1;
+.menuTrigger svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: var(--icon-stroke);
+}
+
+.menuTrigger:hover,
+.menuTriggerOpen {
+  background-color: var(--hover);
+  color: var(--foreground);
 }
 
 .link:hover .menuTrigger,
 .link:focus-visible .menuTrigger,
+.menuTrigger:focus-visible,
 .menuTriggerOpen {
   display: flex;
 }
 
+/*
+ * The collapse toggle doubles as the page's colour dot: the dot at rest;
+ * hovering the row (or keyboard-focusing the toggle) swaps it for the chevron
+ * on a small pad. The swap is instant — no size or position animation. Touch
+ * has no hover, so there the dot stands alone at the start of the row and the
+ * chevron moves to its end.
+ */
 .action {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 4px;
-  background: none;
-  border: none;
-  color: var(--foreground);
-  cursor: pointer;
-  padding: 0;
-}
-
-.action svg {
+  flex: none;
   width: 20px;
   height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--foreground);
+  cursor: pointer;
 }
 
-.action:hover {
-  @apply bg-primary/10 dark:bg-primary/40;
-}
-
-.action.active:hover {
-  @apply bg-muted dark:bg-muted/80;
-}
-
-.accordion {
-  padding-inline-start: 0.5rem;
-  padding-block-start: 0.5rem;
-  padding-block-end: 0.5rem;
-}
-
-.empty {
-  color: var(--muted-foreground);
-  /* padding: 1px; */
-  font-size: 0.875rem;
-}
-
-.linkWrapper {
-  position: relative;
-}
-
-.sortBar {
-  position: absolute;
-  inset-inline: 0;
-  height: 6px;
-  width: 100%;
-  background-color: transparent;
-  z-index: 1;
-}
-
-.sortBar.before {
-  top: -3px;
-}
-
-.sortBar.after {
-  bottom: -3px;
-}
-
-.sortBar.active {
-  background-color: var(--primary);
-}
-
-.sortBar.hide {
+/* Hide collapse button if no children on fine pointer */
+.collapseAction:not(.hasChildren) {
   display: none;
 }
 
-@media (max-width: 768px) {
+.collapseBlob {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--page-blob-color);
+}
+
+/* Pages with no chosen colour get the grey dot. */
+.collapseBlobDefault {
+  background-color: var(--page-color-default);
+}
+
+/* The pad is drawn on the chevron itself — a small rounded square, clearly
+   lighter than the hovered row. */
+.collapseAction .collapseIcon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 18px;
+  height: 18px;
+  padding: 3px;
+  border-radius: 5px;
+  stroke-width: 2.4;
+  color: var(--muted-foreground);
+  opacity: 0;
+}
+
+.collapseIcon {
+  transition: transform 0.15s ease;
+}
+
+:global([dir="rtl"]) .collapseIcon {
+  transform: scaleX(-1);
+}
+
+.collapseIconExpanded {
+  transform: rotate(90deg);
+}
+
+:global([dir="rtl"]) .collapseIconExpanded {
+  transform: scaleX(-1) rotate(90deg);
+}
+
+.link:hover .collapseBlob,
+.link:focus-visible .collapseBlob,
+.collapseAction:focus-visible .collapseBlob {
+  opacity: 0;
+}
+
+.link:hover .collapseAction .collapseIcon,
+.link:focus-visible .collapseAction .collapseIcon,
+.collapseAction:focus-visible .collapseIcon {
+  opacity: 1;
+  background-color: var(--hover);
+}
+
+.collapseAction:hover .collapseIcon {
+  background-color: var(--selected);
+  color: var(--foreground);
+}
+
+/* The colour dot on touch, where the toggle no longer carries it. */
+.touchBlob {
+  display: none;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+@media (pointer: coarse) {
   .link {
-    height: 44px;
-    border-radius: 10px;
-    padding-inline: 6px;
-  }
-
-  .link:active {
-    background-color: var(--accent);
-    transition: background-color 0.05s ease;
-  }
-
-  .link.active {
-    background-color: color-mix(in srgb, var(--primary), transparent 85%);
-    border-radius: 10px;
+    height: 36px;
+    padding-inline: calc(22px + var(--row-indent)) 2px;
   }
 
   .linkTitle {
-    height: 100%;
-    flex: 1 1 0;
-    min-width: 40px;
-    overflow: hidden;
-    margin-inline-start: 4px;
+    margin-inline-start: 12px;
   }
 
-  .linkTitle > a,
-  .linkTitle > span,
-  .linkTitle > input {
-    height: 100%;
-    line-height: 44px;
-    padding: 0;
-    font-size: 0.9375rem;
+  .touchBlob {
+    display: block;
   }
 
-  .action {
-    width: 34px;
-    height: 34px;
+  /* The chevron sits at the end of the row, before the "…" button. */
+  .collapseAction,
+  .collapseAction:not(.hasChildren) {
+    display: flex;
+    order: 3;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+  }
+
+  .collapseBlob {
+    display: none;
+  }
+
+  .collapseAction .collapseIcon {
+    opacity: 1;
+    width: 20px;
+    height: 20px;
+    background: none;
   }
 
   .menuTrigger {
-    width: 34px;
-    height: 34px;
+    display: flex;
+    order: 4;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    margin-inline-start: 0;
   }
 
-  .accordion {
-    padding-inline-start: 0.375rem;
+  .menuTrigger svg {
+    width: 18px;
+    height: 18px;
   }
+
+  /* The finger's held state is `data-pressed` (see press.ts); `:active` is
+     the mouse's. `--press-plain: 0` says this fill is the whole held look. */
+  .action:active:not([data-touch]),
+  .menuTrigger:active:not([data-touch]),
+  .action[data-pressed],
+  .menuTrigger[data-pressed] {
+    --press-plain: 0;
+    background-color: var(--pressed);
+  }
+}
+
+/* ── Empty lists ──────────────────────────────────────────────────────────
+   These rows sit in the child list, one level deeper than the page they
+   belong to. They step back that one level (22px), so the note lines up
+   under the parent's title instead of where a subpage's title would be. */
+.empty {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding-inline: calc(20px + var(--row-indent)) 8px;
+  color: var(--muted-foreground);
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
 }
 
 .allEmpty {
-  padding-block: 0.5rem;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding-inline: 16px 8px;
   color: var(--muted-foreground);
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
 }
 
-/* Drop zones for drag and drop.
+.accordionAddButton {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding-inline: calc(16px + var(--row-indent)) 8px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  text-align: start;
+  cursor: pointer;
+}
+
+.accordionAddButton svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+@media (hover: hover) {
+  .accordionAddButton:hover {
+    background-color: var(--hover);
+    color: var(--foreground);
+  }
+}
+
+.accordionAddButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Drop zones for drag and drop ─────────────────────────────────────────
  *
  * All three zones overlap the row. `before` covers the top band, `after` the
  * bottom band, and `inside` the whole row (so its nest indicator can outline
@@ -280,13 +435,18 @@
 /* Insertion line, centred on the seam between two rows. Row N's `after` zone
    and row N+1's `before` zone mean the same drop, so both draw on the same
    two pixels — one inside each row — and crossing the seam changes nothing.
-   The list's block padding leaves room for the 1px overhang at either end. */
+   The list's block padding leaves room for the 1px overhang at either end.
+   It starts at the row's own indent, which says how deep the page will land.
+   The `after` line belongs to the whole page, not its row: a page dropped
+   after an open page lands below everything open under it, so the line is
+   drawn there. For a closed page that is the bottom of the row. */
 .dropZoneActive.dropZoneBefore::after,
-.dropZoneActive.dropZoneAfter::after {
+.pageWrapper:has(> .pageRow > .dropZoneActive.dropZoneAfter)::after {
   content: "";
   position: absolute;
-  inset-inline: 0;
+  inset-inline: calc(16px + var(--row-indent)) 0;
   height: 2px;
+  border-radius: 1px;
   background-color: var(--primary);
 }
 
@@ -294,198 +454,807 @@
   top: -1px;
 }
 
-.dropZoneActive.dropZoneAfter::after {
+.pageWrapper:has(> .pageRow > .dropZoneActive.dropZoneAfter)::after {
   bottom: -1px;
+  z-index: 10;
+  pointer-events: none;
 }
 
 .dropZoneActive.dropZoneInside {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
-  border-radius: 4px;
-  background-color: color-mix(in srgb, var(--primary), transparent 90%);
+  border-radius: var(--radius-control);
+  background-color: color-mix(in oklab, var(--primary) 10%, transparent);
 }
 
-.pageWrapper {
-  position: relative;
-  min-width: 0;
-  /* overflow: hidden; */
-}
-
-/* Positioning context for a single row's drop zones — excludes the expanded
-   children accordion that follows it inside .pageWrapper. */
-.pageRow {
-  position: relative;
-}
-
-.isDragging {
-  opacity: 0.4;
-}
-
-.dragOverlay {
-  padding: 8px 12px;
-  background: var(--card);
-  border: 2px solid var(--primary);
-  border-radius: 6px;
-  cursor: grabbing;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-  max-width: 300px;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-@media (pointer: coarse) {
-  /* Always show collapse button on coarse pointer */
-  .collapseAction {
-    display: flex;
+/* ── Phone layout: every space's pages sit in one curved card ─────────── */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .pagesListRoot {
+    margin-inline: 0;
+    min-height: 52px;
+    border-radius: var(--radius-card);
+    background-color: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--hairline);
   }
 
-  /* Always show menu trigger on touch devices */
+  .pagesListRoot.pagesListOver {
+    background-color: color-mix(in oklab, var(--foreground) 6%, var(--panel));
+  }
+
+  .pagesList .pagesListOver {
+    background-color: var(--hover);
+  }
+
+  .pageWrapper + .pageWrapper {
+    margin-top: 0;
+  }
+
+  .accordion {
+    padding-top: 0;
+  }
+
+  /* A hairline above every row but the card's first, starting after the dot. */
+  .pageRow::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    inset-inline: calc(40px + var(--row-indent)) 16px;
+    height: 1px;
+    background-color: var(--hairline);
+  }
+
+  .pagesListRoot > .pageWrapper:first-child > .pageRow::before {
+    display: none;
+  }
+
+  .link {
+    height: auto;
+    min-height: 52px;
+    padding-inline: calc(18px + var(--row-indent)) 4px;
+    border-radius: 0;
+    font-size: var(--chrome-size);
+    line-height: var(--chrome-leading);
+  }
+
+  .link:active:not([data-touch]),
+  .link[data-pressed] {
+    --press-plain: 0;
+    background-color: var(--pressed);
+  }
+
+  .link.active,
+  .link.selected {
+    background-color: var(--selected);
+  }
+
+  /* A mouse in a narrow window keeps the dot-and-chevron toggle at the start
+     of the row; give it the dot's place and size. */
+  .action {
+    width: 22px;
+    height: 22px;
+    margin-inline-start: -6px;
+  }
+
+  .linkTitle {
+    margin-inline-start: 6px;
+  }
+
+  .collapseBlob,
+  .touchBlob {
+    width: 10px;
+    height: 10px;
+  }
+
   .menuTrigger {
-    display: flex;
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+  }
+
+  .menuTrigger svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .empty,
+  .allEmpty {
+    min-height: 52px;
+    padding-inline: calc(18px + var(--row-indent)) 16px;
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  .allEmpty {
+    padding-inline-start: 18px;
+  }
+
+  .accordionAddButton {
+    height: auto;
+    min-height: 52px;
+    gap: 12px;
+    padding-inline: calc(14px + var(--row-indent)) 16px;
+    border-radius: 0;
+    font-size: var(--chrome-size);
+    line-height: var(--chrome-leading);
+  }
+
+  .accordionAddButton svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .dropZoneActive.dropZoneBefore::after,
+  .pageWrapper:has(> .pageRow > .dropZoneActive.dropZoneAfter)::after {
+    inset-inline: calc(18px + var(--row-indent)) 16px;
+  }
+
+  .dropZoneActive.dropZoneInside {
+    border-radius: 14px;
   }
 }
 
-.collapseIcon {
-  transition: transform 0.15s ease;
-}
+/* Phone layout on touch: the dot at the start, the title in semibold, and at
+   the end the number of subpages with a small arrow that opens them. A page's
+   options open by holding the row. */
+@media (pointer: coarse) and (max-width: 768px),
+  (pointer: coarse) and (max-height: 600px) {
+  .link {
+    height: auto;
+    padding-inline: calc(18px + var(--row-indent)) 16px;
+  }
 
-:global([dir="rtl"]) .collapseIcon {
-  transform: scaleX(-1);
-}
+  .linkTitle {
+    margin-inline-start: 12px;
+    font-weight: 600;
+  }
 
-.collapseIconExpanded {
-  transform: rotate(90deg);
-}
-
-:global([dir="rtl"]) .collapseIconExpanded {
-  transform: scaleX(-1) rotate(90deg);
-}
-
-/* Hide collapse button if no children on fine pointer */
-.collapseAction:not(.hasChildren) {
-  display: none;
-}
-
-@media (pointer: coarse) {
-  /* Always show collapse button on coarse pointer */
+  /* The arrow is the whole 44px tall strip at the end of the row; the number
+     and arrow sit at its far edge, in line with the card's other rows. */
+  .collapseAction,
   .collapseAction:not(.hasChildren) {
-    display: flex;
+    width: auto;
+    min-width: 44px;
+    height: 44px;
+    margin-inline: 0 -4px;
+    padding-inline: 8px 4px;
+    gap: 2px;
+    justify-content: flex-end;
+    border-radius: 22px;
+    color: var(--muted-foreground);
   }
-}
 
-/*
- * The collapse toggle doubles as the page's color blob s:
- * the colored dot at rest; hovering the row (or keyboard-focusing the
- * toggle) swaps it for the chevron on a translucent pad tinted with the
- * page color, keeping contrast against the hovered row. The swap is
- * instant — no size or position animation. Coarse pointers have no hover,
- * so they always get the chevron.
- */
-.collapseAction {
-  position: relative;
-}
-
-.collapseBlob {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background-color: var(--page-blob-color);
-}
-
-/* Pages with no chosen color keep the faded default dot. */
-.collapseBlobDefault {
-  opacity: 0.3;
-}
-
-/* The pad is drawn on the chevron itself — a small rounded square, clearly
-   lighter than the hovered row. The 30px button stays
-   as the hit target but never paints its own background. */
-.collapseAction .collapseIcon {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 22px;
-  height: 22px;
-  padding: 3px;
-  border-radius: 4px;
-  stroke-width: 2;
-  color: var(--muted-foreground);
-  opacity: 0;
-}
-
-.link:hover .collapseBlob,
-.link:focus-visible .collapseBlob,
-.collapseAction:focus-visible .collapseBlob {
-  opacity: 0;
-}
-
-.link:hover .collapseAction .collapseIcon,
-.link:focus-visible .collapseAction .collapseIcon,
-.collapseAction:focus-visible .collapseIcon {
-  opacity: 1;
-  background-color: color-mix(in srgb, var(--foreground), transparent 89%);
-}
-
-.collapseAction:hover,
-.collapseAction.active:hover {
-  background: none;
-}
-
-.collapseAction:hover .collapseIcon {
-  background-color: color-mix(in srgb, var(--foreground), transparent 82%);
-  color: var(--foreground);
-}
-
-/* Coarse pointers have no hover, so the chevron occupies the toggle
-   full-time and the page color moves to its own dot beside it. Fine
-   pointers never show this dot — the blob lives inside the toggle. */
-.touchBlob {
-  display: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-@media (pointer: coarse) {
-  .collapseBlob {
-    opacity: 0;
+  /* A page with nothing under it has nothing to open. */
+  .link[data-page-has-children="false"] .collapseAction {
+    display: none;
   }
 
   .collapseAction .collapseIcon {
-    opacity: 1;
+    position: static;
+    margin: 0;
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    stroke-width: 1.8;
   }
 
-  .touchBlob {
-    display: block;
+  .link .collapseAction .collapseIcon,
+  .link:hover .collapseAction .collapseIcon,
+  .link:focus-visible .collapseAction .collapseIcon {
+    background: none;
+    color: inherit;
+  }
+
+  /* Still there for a keyboard or a screen reader, but out of sight: on a
+     phone the menu opens by holding the row. */
+  .menuTrigger {
+    position: absolute;
+    inset-inline-end: 4px;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    border-radius: 22px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .menuTrigger:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+    background-color: var(--panel);
+    outline: 3px solid var(--ring);
+    outline-offset: -3px;
   }
 }
 
-.accordionAddButton {
+/* How many subpages a page has, beside its arrow. */
+.kids {
+  flex: none;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+/* ── Phone: a page's options ──────────────────────────────────────────────
+   The row lifts off the list, everything behind it blurs, and the menu hangs
+   under it. */
+.liftScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: var(--scrim);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: liftFadeIn 200ms ease-out;
+}
+
+/* ── The options menu coming and going ────────────────────────────────────
+   In: the screen dims, the row eases down from the size it had under the
+   finger, and the menu grows out of the row's corner. Out: everything fades
+   and the menu draws back a little. The dialog waits for these to end before
+   it leaves the page. */
+.liftScrim[data-state="closed"] {
+  animation: liftFadeOut var(--lift-out-ms, 180ms) ease-in forwards;
+}
+
+/* The layer only has to stay until its row and menu are gone. It does not
+   fade itself: that would switch off the menu's glass blur at once. */
+.liftLayer[data-state="closed"] {
+  animation: liftStay var(--lift-out-ms, 180ms) linear;
+}
+
+.liftLayer > .liftRow {
+  animation: liftRowIn var(--lift-ms, 250ms) var(--lift-ease, ease-out);
+}
+
+.liftLayer[data-state="closed"] > .liftRow,
+.liftLayer[data-state="closed"] > .liftMenu {
+  animation: liftMenuOut var(--lift-out-ms, 180ms) ease-in forwards;
+}
+
+@keyframes liftFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes liftFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes liftStay {
+  to {
+    --lift-stay: 1;
+  }
+}
+
+@keyframes liftRowIn {
+  from {
+    transform: scale(var(--lift-scale, 1));
+  }
+}
+
+@keyframes liftMenuIn {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+}
+
+@keyframes liftMenuOut {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liftScrim,
+  .liftScrim[data-state="closed"],
+  .liftLayer[data-state="closed"],
+  .liftLayer > .liftRow,
+  .liftLayer > .liftMenu,
+  .liftLayer[data-state="closed"] > .liftRow,
+  .liftLayer[data-state="closed"] > .liftMenu {
+    animation: none;
+  }
+}
+
+.liftLayer {
+  position: fixed;
+  z-index: 61;
+  left: calc(var(--safe-area-inset-left, env(safe-area-inset-left, 0px)) + 16px);
+  right: calc(
+    var(--safe-area-inset-right, env(safe-area-inset-right, 0px)) + 16px
+  );
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 13px;
+  color: var(--foreground);
+  outline: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* The layer itself lets taps through to the backdrop (set inline, over the
+   dialog's own inline value); the row and the menu take them. */
+.liftLayer > * {
+  pointer-events: auto;
+}
+
+.liftRow {
   display: flex;
   align-items: center;
-  gap: 8px;
   width: 100%;
-  padding: 8px;
-  border: none;
-  background: none;
+  min-height: 52px;
+  padding-inline: 18px 16px;
+  border-radius: var(--radius-card);
+  background-color: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    0 12px 40px var(--float-shade);
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+}
+
+.liftRow .touchBlob {
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+
+.liftKids {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   color: var(--muted-foreground);
+}
+
+.liftKids svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
+.liftRow .linkTitle {
+  margin-inline-start: 12px;
+  font-weight: 600;
+}
+
+/* ── Phone: a row picked up to be moved ───────────────────────────────────
+   The same lifted copy as the options menu shows, riding under the finger.
+   DragLift writes the three variables: how far it grows off the list, and how
+   long and along which curve it gets there, per platform. The outer box is
+   what dnd-kit measures, so only the inner one may scale. */
+.dragLift {
+  width: 100%;
+  height: 100%;
+}
+
+.dragLiftBody {
+  height: 100%;
+  min-height: 0;
+  /* Softer than the options menu's copy: this one floats over a lit list,
+     not a dimmed screen. */
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    0 10px 30px var(--float-shade-soft);
+  transform: scale(var(--lift-scale, 1));
+  animation: dragLiftIn var(--lift-ms, 250ms) var(--lift-ease, ease-out);
+  transition:
+    transform 180ms ease-out,
+    opacity 180ms ease-out;
+  will-change: transform;
+}
+
+/* Over the middle of a page, where a drop nests it: the copy draws back so
+   the page underneath shows its highlight. */
+.dragLiftBody[data-into] {
+  opacity: 0.7;
+  transform: scale(0.94);
+}
+
+/* A space's row is a shared `list-row`; it keeps that row's own spacing. */
+.dragLiftBody:global(.list-row),
+.liftLayer > .liftRow:global(.list-row) {
+  padding-inline: 16px;
+  border-radius: var(--radius-card);
+}
+
+@keyframes dragLiftIn {
+  from {
+    transform: scale(1);
+    box-shadow:
+      inset 0 0 0 1px transparent,
+      0 10px 30px transparent;
+  }
+}
+
+/* While SlideApart is making room, the gap says where the row lands; the line
+   would only peek out from under the lifted copy. */
+:global([data-drag-slide]) .dropZoneActive.dropZoneBefore::after,
+:global([data-drag-slide]) .pageWrapper:has(> .pageRow > .dropZoneActive.dropZoneAfter)::after {
+  display: none;
+}
+
+/* Same for the tint of a list about to take the row at its end: the gap opens
+   under its last page. A list with no pages has no gap, and keeps the tint. */
+:global([data-drag-slide]) .pagesListRoot.pagesListOver:has(> .pageWrapper) {
+  background-color: var(--panel);
+}
+
+:global([data-drag-slide]) .pagesList .pagesListOver:has(> .pageWrapper) {
+  background-color: transparent;
+}
+
+/* The copy that carries a dropped row the rest of the way to its place. It is
+   already lifted, and DropSettle moves it from script. */
+.dropSettle {
+  position: fixed;
+  z-index: 999;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.dropSettle .dragLiftBody {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dragLiftBody {
+    transform: none;
+    animation: none;
+    transition: none;
+  }
+
+  .dragLiftBody[data-into] {
+    transform: none;
+  }
+}
+
+.liftMenu {
+  display: flex;
+  flex-direction: column;
+  width: 262px;
+  max-width: 100%;
+  max-height: calc(100dvh - 120px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-radius: 24px;
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+  /* Grows out of the corner nearest the row it belongs to. */
+  transform-origin: top left;
+  animation: liftMenuIn var(--lift-ms, 250ms) var(--lift-ease, ease-out);
+}
+
+:global([dir="rtl"]) .liftMenu {
+  transform-origin: top right;
+}
+
+.liftItem {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  text-align: start;
   cursor: pointer;
-  border-radius: 4px;
-  font-size: 0.875rem;
-  padding-inline-start: 2px;
-  margin-inline-start: -4px;
-  margin-top: 8px;
 }
 
-.accordionAddButton:hover {
-  background-color: var(--accent);
-  color: var(--foreground);
+.liftItem > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.accordionAddButton:disabled {
+.liftItem > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.liftItem:active:not([data-touch]),
+.liftItem[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.liftItem:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+
+.liftItem:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.liftItemDestructive {
+  color: var(--destructive);
+}
+
+.liftBand {
+  flex: none;
+  width: 100%;
+  height: 7px;
+  margin: 0;
+  border: 0;
+  background-color: var(--hairline);
+}
+
+.liftNote {
+  padding: 12px 16px 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+
+/* The colour row sits in a box of its own, so a look can inset it. */
+.liftSwatches {
+  flex: none;
+}
+
+/* ── Material look ────────────────────────────────────────────────────────
+   Phones that are not Apple's (`<html data-look="material">`, see
+   src/lib/platformLook.ts). Same rows, drawn Material's way: each page is a
+   tonal tile, 2px from the next, and the group's outer corners are round.
+   No rules between rows, nothing blurred. Kept at the end of the file so it
+   also wins over the lifted-row rules above. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  /* One level of the tree is one icon's width: 24px. */
+  :global([data-look="material"]) .pagesList {
+    --row-indent: calc(var(--depth, 0) * 24px);
+  }
+
+  :global([data-look="material"]) .pagesListRoot {
+    min-height: 56px;
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  :global([data-look="material"]) .pagesListRoot.pagesListOver {
+    background-color: var(--hover);
+  }
+
+  :global([data-look="material"])
+    :global([data-drag-slide])
+    .pagesListRoot.pagesListOver:has(> .pageWrapper) {
+    background-color: transparent;
+  }
+
+  :global([data-look="material"]) .pageWrapper + .pageWrapper {
+    margin-top: 2px;
+  }
+
+  :global([data-look="material"]) .accordion {
+    padding-top: 2px;
+  }
+
+  :global([data-look="material"]) .pageRow::before {
+    content: none;
+  }
+
+  :global([data-look="material"]) .link {
+    min-height: 56px;
+    padding-inline: calc(16px + var(--row-indent)) 4px;
+    border-radius: 4px;
+    background-color: var(--tile);
+  }
+
+  /* A mouse in a narrow window. */
+  @media (hover: hover) {
+    :global([data-look="material"]) .link:hover {
+      background-color: color-mix(in oklab, var(--foreground) 6%, var(--tile));
+    }
+  }
+
+  :global([data-look="material"]) .link:active:not([data-touch]),
+  :global([data-look="material"]) .link[data-pressed] {
+    background-color: color-mix(in oklab, var(--foreground) 8%, var(--tile));
+  }
+
+  /* The open page, and the rows of a selection, are tonal. */
+  :global([data-look="material"]) .link.active,
+  :global([data-look="material"]) .link.selected {
+    background-color: var(--tonal);
+  }
+
+  :global([data-look="material"]) .empty,
+  :global([data-look="material"]) .allEmpty,
+  :global([data-look="material"]) .accordionAddButton {
+    min-height: 56px;
+    border-radius: 4px;
+    background-color: var(--tile);
+  }
+
+  :global([data-look="material"]) .allEmpty {
+    padding-inline-start: 16px;
+  }
+
+  :global([data-look="material"]) .accordionAddButton {
+    margin-top: 2px;
+  }
+
+  :global([data-look="material"]) .dropZoneActive.dropZoneBefore::after,
+  :global([data-look="material"]) .pageWrapper:has(> .pageRow > .dropZoneActive.dropZoneAfter)::after {
+    inset-inline: calc(16px + var(--row-indent)) 16px;
+  }
+
+  :global([data-look="material"]) .dropZoneActive.dropZoneInside {
+    border-radius: 4px;
+  }
+
+  /* Glass blurs the screen behind a held row. Material shows a row's options
+     in a bottom sheet instead (see OptionsSheet), and blurs nothing. */
+  :global([data-look="material"]) .liftScrim {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Material on touch: the dot stands where a 24px icon would, the title is
+   regular weight, and the arrow at the end is a 48px target. */
+@media (pointer: coarse) and (max-width: 768px),
+  (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) .link {
+    padding-inline: calc(16px + var(--row-indent)) 16px;
+  }
+
+  :global([data-look="material"]) .touchBlob {
+    margin-inline: 7px;
+  }
+
+  /* Regular weight; the open page keeps its own medium. */
+  :global([data-look="material"]) .linkTitle,
+  :global([data-look="material"]) .liftRow .linkTitle {
+    margin-inline-start: 16px;
+    font-weight: inherit;
+  }
+
+  :global([data-look="material"]) .collapseAction,
+  :global([data-look="material"]) .collapseAction:not(.hasChildren) {
+    min-width: 48px;
+    height: 48px;
+    border-radius: 24px;
+  }
+
+  :global([data-look="material"]) .collapseAction .collapseIcon {
+    width: 20px;
+    height: 20px;
+    stroke-width: 2;
+  }
+
+  :global([data-look="material"]) .kids {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  :global([data-look="material"]) .menuTrigger {
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+  }
+
+  /* A row picked up to be moved: the same tile, raised a level. */
+  :global([data-look="material"]) .liftRow {
+    padding-inline: 16px;
+    border-radius: 12px;
+    background-color: var(--surface-high);
+    box-shadow: var(--shadow-raised-3);
+  }
+
+  :global([data-look="material"]) .dragLiftBody:global(.list-row) {
+    border-radius: 12px;
+    background-color: var(--surface-high);
+  }
+}
+
+/* ── Material: a held row's options, in a bottom sheet ────────────────────
+   OptionsSheet. A header naming what was held (its dot or icon, its title, a
+   quiet second line), then 56px rows led by their icons. The rows are the
+   ones glass hangs under its lifted row, so the icon each ends on there
+   moves to the start here. Only Material renders the sheet, so these need no
+   look of their own. */
+.sheetHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 0 24px 8px;
+}
+
+.sheetLead {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--muted-foreground);
+}
+
+.sheetLead svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: var(--icon-stroke);
+}
+
+.sheetDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.sheetHeadText {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sheetHeadText > b,
+.sheetHeadText > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sheetHeadText > b {
+  font-weight: 500;
+}
+
+.sheetHeadText > span {
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  color: var(--muted-foreground);
+}
+
+.sheetItems {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+}
+
+.sheetItems .liftItem {
+  height: 56px;
+  gap: 16px;
+  padding: 0 24px;
+}
+
+.sheetItems .liftItem > svg {
+  order: -1;
+  width: 24px;
+  height: 24px;
+  stroke-width: var(--icon-stroke);
+  color: var(--muted-foreground);
+}
+
+.sheetItems .liftItemDestructive > svg {
+  color: var(--destructive);
+}
+
+/* A thin rule with room around it, where glass has a grey band. */
+.sheetItems .liftBand {
+  height: 1px;
+  margin: 8px 0;
+}
+
+/* The colour dots line up with the rows' icons. */
+.sheetItems .liftSwatches {
+  padding-inline: 8px;
+}
+
+/* The header already says how many pages a selection holds. */
+.sheetItems .liftNote {
+  display: none;
 }

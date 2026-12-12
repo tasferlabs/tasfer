@@ -1,7 +1,7 @@
 import React from "react";
 import style from "./Layout.module.css";
 import { clsx } from "clsx";
-import { ChevronLeft, PanelLeft } from "lucide-react";
+import { ArrowLeft, ChevronLeft, PanelLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import useMobileLayout from "../hooks/useMobileLayout";
 import useKeyboardInset from "../hooks/useKeyboardInset";
@@ -58,28 +58,38 @@ export function TopActionBar({
         (() => {
           const button = (
             <Button
-              variant="ghost"
-              size="icon-sm"
-              className={clsx("relative text-muted-foreground hover:text-foreground", style.appHeaderOpenSidebar, {
-                [style.visible]: isMobile || !open,
-              })}
+              // Phone: a round glass button, like every control that floats at
+              // the top of a phone screen; on Material the same class is a
+              // bare 48px icon button. Desktop: a quiet 28px icon button.
+              variant={isMobile ? "unstyled" : "ghost"}
+              size={isMobile ? "unstyled" : "icon-sm"}
+              className={clsx(
+                "relative",
+                isMobile
+                  ? "glass-button text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
               onClick={() => setOpen(true)}
             >
               {isMobile ? (
-                <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" />
+                // Back is a chevron on glass and an arrow on Material.
+                <>
+                  <ChevronLeft className="rtl:-scale-x-100 material:hidden" />
+                  <ArrowLeft className="hidden rtl:-scale-x-100 material:block" />
+                </>
               ) : (
-                <PanelLeft className="h-4 w-4 rtl:-scale-x-100" />
+                <PanelLeft className="rtl:-scale-x-100" />
               )}
               {notice !== null && (
                 <span
                   aria-hidden
-                  className="absolute end-0.5 top-0.5 size-2 rounded-full bg-destructive ring-2 ring-background"
+                  className="absolute end-0.5 top-0.5 size-2 rounded-full bg-destructive ring-2 ring-background mobile:end-2 mobile:top-2 material:end-2.5 material:top-2.5"
                 />
               )}
               {notice === null && updateNotice !== null && (
                 <span
                   aria-hidden
-                  className="absolute end-0.5 top-0.5 size-2 rounded-full bg-primary ring-2 ring-background"
+                  className="absolute end-0.5 top-0.5 size-2 rounded-full bg-primary ring-2 ring-background mobile:end-2 mobile:top-2 material:end-2.5 material:top-2.5"
                 />
               )}
               <span className="sr-only">{t("sidebar.open", "Open sidebar")}</span>
@@ -116,7 +126,13 @@ export function TopActionBar({
           );
         })()}
 
-      <div ref={slotRef} className={clsx("flex items-center gap-3 flex-1 min-w-0", style.appHeaderSlot)} />
+      <div
+        ref={slotRef}
+        className={clsx(
+          "flex min-w-0 flex-1 items-center gap-2.5",
+          style.appHeaderSlot,
+        )}
+      />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import { useActiveEditor } from "../contexts/ActiveEditorContext";
-import useDrawerSwipe from "../hooks/useDrawerSwipe";
+import useDrawerSwipe, { type DrawerBack } from "../hooks/useDrawerSwipe";
 import style from "./Layout.module.css";
 import { SidebarContent } from "./SidebarContent";
 
@@ -12,17 +12,22 @@ export function FloatingSidebar({
   onAddSpace,
   onSpaceSettings,
   onInviteMembers,
+  settingsRequest,
 }: {
   open: boolean;
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onAddSpace: () => void;
   onSpaceSettings: (spaceId: string) => void;
   onInviteMembers: (spaceId: string) => void;
+  /** Goes up by one each time the Settings screen is asked for from outside. */
+  settingsRequest: number;
 }) {
   const { i18n } = useTranslation();
   const location = useLocation();
   const prevLocation = useRef(location);
   const { editor } = useActiveEditor();
+  // Filled in by the drawer's content while it shows a screen to go back from.
+  const backRef = useRef<DrawerBack | null>(null);
 
   // Stays mounted at every position, closed included: the drag has to have
   // something to pull, and this is also the tree that has to be listening when a
@@ -37,13 +42,17 @@ export function FloatingSidebar({
     // a sideways drag on any of those is the user adjusting a selection, not
     // reaching for the drawer.
     ownsGesture: () => editor?.host.ownsPointerGesture() ?? false,
+    back: () => backRef.current,
   });
 
-  // Close sidebar when navigating to a page
+  // Close sidebar when navigating to a page. A move that was made to show
+  // something in the drawer says so, and leaves it open.
   useEffect(() => {
     if (prevLocation.current !== location) {
       prevLocation.current = location;
-      if (open) setOpen(false);
+      const keep = (location.state as { keepDrawer?: boolean } | null)
+        ?.keepDrawer;
+      if (open && !keep) setOpen(false);
     }
   }, [location, open, setOpen]);
 
@@ -60,6 +69,9 @@ export function FloatingSidebar({
         onSpaceSettings={onSpaceSettings}
         onInviteMembers={onInviteMembers}
         isMobile
+        open={open}
+        settingsRequest={settingsRequest}
+        backRef={backRef}
       />
     </div>
   );

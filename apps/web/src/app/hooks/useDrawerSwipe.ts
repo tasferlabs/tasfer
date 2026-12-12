@@ -1,4 +1,6 @@
 import React from "react";
+import { getClientPlatform } from "@/platform";
+import { settleMotion } from "@/platform/motion";
 
 /**
  * Discord-style drag for the mobile sidebar: pull the page aside from anywhere
@@ -42,8 +44,13 @@ const DND_DELAY_MS = 300;
 const FLICK_VELOCITY = 0.35;
 /** Fraction of the drawer's width a slow drag must cross to commit. */
 const COMMIT_FRACTION = 0.4;
-const SETTLE_MS = 280;
-const SETTLE_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+/**
+ * Stands in for a settle curve the WebView cannot parse — the iOS spring is a
+ * CSS `linear()` easing, which WebKit only learned in iOS 17.2. An assignment
+ * it rejects would leave the last drag's `transition: none` in place and the
+ * drawer would jump.
+ */
+const FALLBACK_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 /**
  * Surfaces that own a horizontal drag of their own. Anything else that grows
@@ -70,6 +77,66 @@ function claimedByContent(target: EventTarget | null) {
     el = el.parentElement;
   }
   return false;
+}
+
+/**
+ * The drawer's own way back, for when it is showing a screen that was pushed
+ * over its first one (a space's pages, Settings). Dragging that screen aside
+ * the way one drags a page aside goes back a screen instead of doing nothing.
+ */
+export interface DrawerBack {
+  /** The pushed screen: the element that follows the finger. */
+  screen: () => HTMLElement | null;
+  /** The drag has begun; the screen underneath has to be drawn now. */
+  onStart: () => void;
+  /** The screen has come to rest: gone (`true`) or back where it was. */
+  onEnd: (wentBack: boolean) => void;
+}
+
+/**
+ * Puts a pushed screen `away` of its own width off towards the trailing edge:
+ * 0 is in place, 1 is gone. With `settle` the move is animated the way the
+ * platform does it, exactly as the drawer's own is; the return value is how
+ * long that takes, 0 when the screen was simply placed.
+ */
+export function slideScreen(
+  screen: HTMLElement,
+  away: number,
+  isRtl: boolean,
+  settle?: { width?: number; from?: number; velocity?: number },
+): number {
+  const transform = `translateX(${(isRtl ? -100 : 100) * away}%)`;
+  screen.toggleAttribute("data-sliding", true);
+  if (
+    !settle ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  ) {
+    screen.style.transition = "none";
+    screen.style.transform = transform;
+    return 0;
+  }
+  const width = settle.width ?? screen.getBoundingClientRect().width;
+  const from = settle.from ?? 1 - away;
+  const { durationMs, easing } = settleMotion(getClientPlatform(), {
+    distancePx: Math.abs(away - from) * width,
+    velocityPxPerMs: settle.velocity,
+    opening: away < from,
+  });
+  const supported =
+    typeof CSS === "undefined" ||
+    CSS.supports("transition-timing-function", easing);
+  screen.style.transition = `transform ${durationMs}ms ${
+    supported ? easing : FALLBACK_EASE
+  }`;
+  screen.style.transform = transform;
+  return durationMs;
+}
+
+/** Hands a screen moved by {@link slideScreen} back to the stylesheet. */
+export function releaseScreen(screen: HTMLElement) {
+  screen.style.transition = "";
+  screen.style.transform = "";
+  screen.removeAttribute("data-sliding");
 }
 
 /**
@@ -102,6 +169,7 @@ export default function useDrawerSwipe({
   setOpen,
   isRtl,
   ownsGesture,
+  back,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -118,21 +186,77 @@ export default function useDrawerSwipe({
    * is on a handle the user can see.
    */
   ownsGesture?: () => boolean;
+  /**
+   * Asked as a drag starts on the open drawer, in the direction that would
+   * otherwise do nothing: is there a screen to go back from? Null when the
+   * drawer is on its first screen.
+   */
+  back?: () => DrawerBack | null;
 }) {
   const drawerRef = React.useRef<HTMLDivElement | null>(null);
   // Read through a ref so a new closure per render never re-subscribes.
   const ownsGestureRef = React.useRef(ownsGesture);
   ownsGestureRef.current = ownsGesture;
+  const backRef = React.useRef(back);
+  backRef.current = back;
+  // A back drag outlives the listeners that started it: letting go flips
+  // nothing here, and the screen is still settling when the next touch lands.
+  const backEnd = React.useRef<{ timer: number; finish: () => void } | null>(
+    null,
+  );
+  React.useEffect(
+    () => () => {
+      if (!backEnd.current) return;
+      window.clearTimeout(backEnd.current.timer);
+      backEnd.current.finish();
+    },
+    [],
+  );
 
+  /**
+   * `settle` animates the move the way the platform does; without it the
+   * drawer is placed, as it is under a finger. `from` and `velocity` describe
+   * a release: where the drag left the drawer and how fast (px/ms) it was
+   * heading for `progress`. A move with no drag behind it — the open prop
+   * changing — covers the whole width from a standstill.
+   */
   const applyProgress = React.useCallback(
-    (progress: number, animate: boolean) => {
+    (
+      progress: number,
+      settle?: { width?: number; from?: number; velocity?: number },
+    ) => {
       const drawer = drawerRef.current;
       if (!drawer) return;
       const offset = (isRtl ? 100 : -100) * (1 - progress);
-      drawer.style.transition = animate
-        ? `transform ${SETTLE_MS}ms ${SETTLE_EASE}`
-        : "none";
-      drawer.style.transform = `translateX(${offset}%)`;
+      const transform = `translateX(${offset}%)`;
+      if (!settle) {
+        drawer.style.transition = "none";
+        drawer.style.transform = transform;
+        return;
+      }
+      // Already there, or already on its way: a release sets the drawer moving
+      // and then flips the open prop, which asks for the same place again.
+      // Answering would swap the flick's curve for a standing start.
+      if (drawer.style.transform === transform) return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        drawer.style.transition = "none";
+        drawer.style.transform = transform;
+        return;
+      }
+      const width = settle.width ?? drawer.getBoundingClientRect().width;
+      const from = settle.from ?? 1 - progress;
+      const { durationMs, easing } = settleMotion(getClientPlatform(), {
+        distancePx: Math.abs(progress - from) * width,
+        velocityPxPerMs: settle.velocity,
+        opening: progress > from,
+      });
+      const supported =
+        typeof CSS === "undefined" ||
+        CSS.supports("transition-timing-function", easing);
+      drawer.style.transition = `transform ${durationMs}ms ${
+        supported ? easing : FALLBACK_EASE
+      }`;
+      drawer.style.transform = transform;
     },
     [isRtl],
   );
@@ -141,7 +265,7 @@ export default function useDrawerSwipe({
   // in on load for anyone who left it open.
   const hasPlaced = React.useRef(false);
   React.useLayoutEffect(() => {
-    applyProgress(open ? 1 : 0, hasPlaced.current);
+    applyProgress(open ? 1 : 0, hasPlaced.current ? {} : undefined);
     hasPlaced.current = true;
   }, [open, applyProgress]);
 
@@ -159,6 +283,9 @@ export default function useDrawerSwipe({
     let lastX = 0;
     let lastTime = 0;
     let velocity = 0;
+    // Set while the drag is pulling a pushed screen aside rather than the
+    // drawer itself; `progress` is then how far gone that screen is.
+    let backDrag: { handle: DrawerBack; screen: HTMLElement } | null = null;
 
     function onTouchStart(e: TouchEvent) {
       if (e.touches.length !== 1) return;
@@ -169,6 +296,8 @@ export default function useDrawerSwipe({
       // not a gesture the user can mean.
       if (drawer.closest('[aria-hidden="true"]')) return;
       const touch = e.touches[0];
+      // One screen at a time: the last one is still on its way out.
+      if (backEnd.current) return;
 
       fromEdge = false;
       if (open) {
@@ -194,6 +323,7 @@ export default function useDrawerSwipe({
       progress = open ? 1 : 0;
       tracking = true;
       active = false;
+      backDrag = null;
     }
 
     function onTouchMove(e: TouchEvent) {
@@ -221,15 +351,31 @@ export default function useDrawerSwipe({
         // a candidate and scrolling is the gesture we must not steal: take only
         // a clearly sideways drag, and only in the direction that would change
         // the drawer's state.
-        if (Math.abs(dx) <= Math.abs(dy) * AXIS_DOMINANCE || inward === open) {
+        if (Math.abs(dx) <= Math.abs(dy) * AXIS_DOMINANCE) {
           tracking = false;
           return;
+        }
+        if (inward === open) {
+          // The drawer has nowhere further to go this way. Open, that leaves
+          // the screens inside it: the drag goes back one, if there is one.
+          const handle = open ? (backRef.current?.() ?? null) : null;
+          const screen = handle?.screen() ?? null;
+          if (!handle || !screen) {
+            tracking = false;
+            return;
+          }
+          backDrag = { handle, screen };
         }
         if (ownsGestureRef.current?.()) {
           tracking = false;
+          backDrag = null;
           return;
         }
         active = true;
+        if (backDrag) {
+          progress = 0;
+          backDrag.handle.onStart();
+        }
         // Tell what the touch started on that it has lost it. Silence alone is
         // not enough: the editor's long press runs off a clock rather than off
         // movement, so a suppressed drag is exactly a finger it believes is
@@ -253,8 +399,13 @@ export default function useDrawerSwipe({
       e.stopPropagation();
       e.preventDefault();
       const travelled = (isRtl ? -dx : dx) / width;
-      progress = Math.min(1, Math.max(0, (open ? 1 : 0) + travelled));
-      applyProgress(progress, false);
+      if (backDrag) {
+        progress = Math.min(1, Math.max(0, travelled));
+        slideScreen(backDrag.screen, progress, isRtl);
+      } else {
+        progress = Math.min(1, Math.max(0, (open ? 1 : 0) + travelled));
+        applyProgress(progress);
+      }
 
       const elapsed = e.timeStamp - lastTime;
       if (elapsed > 0) velocity = (touch.clientX - lastX) / elapsed;
@@ -268,8 +419,33 @@ export default function useDrawerSwipe({
       active = false;
       if (!wasActive) return;
 
+      if (backDrag) {
+        const { handle, screen } = backDrag;
+        backDrag = null;
+        const inwardVelocity = isRtl ? -velocity : velocity;
+        const wentBack =
+          !revert &&
+          (Math.abs(inwardVelocity) > FLICK_VELOCITY
+            ? inwardVelocity > 0
+            : progress > COMMIT_FRACTION);
+        const durationMs = slideScreen(screen, wentBack ? 1 : 0, isRtl, {
+          width,
+          from: progress,
+          velocity: wentBack ? inwardVelocity : -inwardVelocity,
+        });
+        const finish = () => {
+          backEnd.current = null;
+          handle.onEnd(wentBack);
+        };
+        backEnd.current = {
+          timer: window.setTimeout(finish, durationMs),
+          finish,
+        };
+        return;
+      }
+
       if (revert) {
-        applyProgress(open ? 1 : 0, true);
+        applyProgress(open ? 1 : 0, { width, from: progress });
         return;
       }
 
@@ -282,7 +458,11 @@ export default function useDrawerSwipe({
             ? !open
             : open;
 
-      applyProgress(target ? 1 : 0, true);
+      applyProgress(target ? 1 : 0, {
+        width,
+        from: progress,
+        velocity: target ? inwardVelocity : -inwardVelocity,
+      });
       setOpen(target);
     }
 

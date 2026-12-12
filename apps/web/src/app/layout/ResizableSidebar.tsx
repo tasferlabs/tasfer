@@ -5,8 +5,14 @@ import style from "./Layout.module.css";
 import { SidebarContent } from "./SidebarContent";
 import useLocalStorage from "../hooks/useLocalStorage";
 import useResponsive from "../hooks/useResponsive";
-import { useSidebarPanel } from "../contexts/SidebarPanelContext";
-import clsx from "clsx";
+import { detectAdapterDetailed } from "@/platform";
+
+/** The gap between the window's edge and the panel, and the panel and the page. */
+const PANEL_GUTTER = 8;
+/** In a browser tab the panel is docked to the tab's edge: no gap, and a
+ *  slimmer panel once the tab is narrow (a tablet, or half a screen). */
+const DOCKED_WIDTH = 264;
+const DOCKED_NARROW_WIDTH = 232;
 
 export function ResizableSidebar({
   setOpen,
@@ -21,14 +27,21 @@ export function ResizableSidebar({
   onSpaceSettings: (spaceId: string) => void;
   onInviteMembers: (spaceId: string) => void;
 }) {
-  const { hasPanel } = useSidebarPanel();
   const { i18n } = useTranslation();
   const isRtl = i18n.dir() === "rtl";
 
   const isFine = useResponsive("(pointer: fine)");
+  const isNarrow = useResponsive("(max-width: 1023px)");
+  const isDocked = detectAdapterDetailed() === "web";
+  const gutter = isDocked ? 0 : PANEL_GUTTER;
   const sidebarRef = useRef<HTMLDivElement>(null);
   const [isResizing, setIsResizing] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useLocalStorage("sidebar-width", 268);
+  const [sidebarWidth, setSidebarWidth] = useLocalStorage(
+    // The docked panel keeps its own width: it is drawn narrower than the
+    // floating one, and the floating default is already saved on every device.
+    isDocked ? "sidebar-width-docked" : "sidebar-width",
+    isDocked ? DOCKED_WIDTH : 272,
+  );
   const shouldAnimate = useRef(false);
 
   React.useEffect(() => {
@@ -47,13 +60,18 @@ export function ResizableSidebar({
     (mouseMoveEvent: MouseEvent) => {
       if (isResizing && sidebarRef.current) {
         const rect = sidebarRef.current.getBoundingClientRect();
-        const newWidth = isRtl
+        // The stored width is the panel's own. The box around it also holds
+        // the window inset before the panel and the handle after it, and the
+        // pointer sits in the middle of the handle.
+        const fromEdge = isRtl
           ? rect.right - mouseMoveEvent.clientX
           : mouseMoveEvent.clientX - rect.left;
-        setSidebarWidth(newWidth);
+        setSidebarWidth(
+          Math.min(500, Math.max(240, fromEdge - gutter * 1.5)),
+        );
       }
     },
-    [isResizing, isRtl, setSidebarWidth],
+    [isResizing, isRtl, setSidebarWidth, gutter],
   );
 
   React.useEffect(() => {
@@ -65,7 +83,20 @@ export function ResizableSidebar({
     };
   }, [resize, stopResizing]);
 
-  const sidebarWidthDefaulted = !isFine ? 300 : (sidebarWidth as number);
+  // The panel is drawn 272px wide with an 8px gap on each side of it. Docked
+  // (a browser tab) it has no gaps, and in a narrow tab a panel nobody has
+  // resized slims down so the page keeps the width.
+  const panelWidth =
+    isDocked && isNarrow && sidebarWidth === DOCKED_WIDTH
+      ? DOCKED_NARROW_WIDTH
+      : (sidebarWidth as number);
+  const sidebarWidthDefaulted = !isFine
+    ? isDocked
+      ? isNarrow
+        ? DOCKED_NARROW_WIDTH
+        : DOCKED_WIDTH
+      : 300
+    : panelWidth + gutter * 2;
 
   return (
     <AnimatePresence mode="wait">
@@ -89,7 +120,7 @@ export function ResizableSidebar({
           </div>
           {isFine && (
             <div
-              className={clsx(style.appSidebarResizer, hasPanel && "border-s-popover! border-e-popover!")}
+              className={style.appSidebarResizer}
               onMouseDown={startResizing}
             />
           )}

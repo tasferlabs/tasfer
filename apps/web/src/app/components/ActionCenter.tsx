@@ -3,14 +3,18 @@ import { ShortcutKeys } from "./ShortcutKeys";
 import { Command } from "cmdk";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowLeft,
   Calendar,
-  ChevronLeft,
   Moon,
+  Pencil,
   Plus,
   RefreshCw,
+  Search,
   Settings,
   SpellCheck,
+  SquarePen,
   Sun,
+  X,
 } from "lucide-react";
 import { TimelineIcon } from "./TimelineIcon";
 import {
@@ -34,7 +38,8 @@ import { useToast } from "./Toast";
 import { useTheme } from "../hooks/useTheme";
 import { useQueryClient } from "@tanstack/react-query";
 import useMobileLayout from "../hooks/useMobileLayout";
-import useKeyboardInset from "../hooks/useKeyboardInset";
+import usePhoneLook from "../hooks/usePhoneLook";
+import { useKeyboardMotion } from "../hooks/useKeyboardInset";
 import { frecencyBoost, frecencyValue, scoreMatch } from "@/lib/actionRanking";
 import {
   PALETTE_USAGE_PREF_PREFIX,
@@ -46,28 +51,43 @@ import { useOwnPrefsStore } from "../contexts/OwnPrefsContext";
 import { SPELL_PREF_KEYS } from "@/spell/personalDictionary";
 import { useSpellService, useSpellSetting } from "@/spell/SpellProvider";
 import { Button } from "@/components/ui/button";
-import { fullscreenChromeBarStyle, NO_DRAG } from "@/lib/fullscreenChrome";
+import { fullscreenChromeBarStyle } from "@/lib/fullscreenChrome";
 import { detectAdapter } from "@/platform";
 
-const groupHeadingClass =
-  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground/70 [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide";
+/** Desktop group: a small quiet label over plain rows. */
+const groupClass =
+  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[length:var(--chrome-size-xs)] [&_[cmdk-group-heading]]:leading-(--chrome-leading-xs) [&_[cmdk-group-heading]]:text-muted-foreground";
 
-const itemClass =
-  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm cursor-pointer select-none data-[selected=true]:bg-accent";
+/** Material: the rows are tiles 2px apart with no card behind them, under a
+    small grey label that lines up with the tiles' text. */
+const materialCardClass =
+  "material:[&_[cmdk-group-items]]:gap-0.5 material:[&_[cmdk-group-items]]:bg-transparent material:[&_[cmdk-group-items]]:shadow-none material:[&_[cmdk-group-heading]]:px-4 material:[&_[cmdk-group-heading]]:text-[length:var(--chrome-size-sm)] material:[&_[cmdk-group-heading]]:leading-(--chrome-leading-sm) material:[&_[cmdk-group-heading]]:font-medium material:[&_[cmdk-group-heading]]:text-muted-foreground";
 
-const mobileItemClass =
-  "flex items-center gap-3 rounded-xl px-3 py-3 text-base cursor-pointer select-none data-[selected=true]:bg-accent active:bg-accent";
+/** What every phone group shares: its rows sit in one curved card. */
+const mobileCardClass = `[&_[cmdk-group-items]]:flex [&_[cmdk-group-items]]:flex-col [&_[cmdk-group-items]]:overflow-hidden [&_[cmdk-group-items]]:rounded-card [&_[cmdk-group-items]]:bg-panel [&_[cmdk-group-items]]:shadow-edge ${materialCardClass}`;
+
+/** Phone group: a bold section title over the card. On Material the label is
+    a 48px band and the groups follow each other with no extra gap. */
+const mobileGroupClass = `${mobileCardClass} [&+[cmdk-group]]:mt-[22px] [&_[cmdk-group-heading]]:px-1 [&_[cmdk-group-heading]]:pb-2 [&_[cmdk-group-heading]]:text-[20px] [&_[cmdk-group-heading]]:leading-[25px] [&_[cmdk-group-heading]]:font-bold material:[&+[cmdk-group]]:mt-0 material:[&_[cmdk-group-heading]]:pt-[18px] material:[&_[cmdk-group-heading]]:pb-[10px]`;
+
+/** Phone group on a short (landscape) viewport: the small grey section label. */
+const compactMobileGroupClass = `${mobileCardClass} [&+[cmdk-group]]:mt-3 [&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[13px] [&_[cmdk-group-heading]]:leading-[18px] [&_[cmdk-group-heading]]:text-muted-foreground`;
+
+/** A result row. cmdk marks the active one with `data-selected`, which the
+    shared `list-row` already paints as the selected fill. */
+const itemClass = "list-row cursor-pointer select-none";
+
+/** Phone, nothing typed yet: the lists are drawn with no row picked out, so
+    the keyboard's current row keeps the plain look until it is pressed. On
+    Material the plain look is the tile's own fill. */
+const mobileIdleItemClass = `${itemClass} mobile:data-[selected=true]:not-active:bg-transparent material:data-[selected=true]:not-active:bg-tile mobile:data-[selected=true]:font-normal`;
+
+/** Mobile rows on a short (landscape) viewport, where the keyboard eats the list. */
+const compactMobileItemClass = `${itemClass} mobile:min-h-11 mobile:py-1.5 material:min-h-12`;
 
 /** Top offset of the desktop dialog — 20% of the viewport, bounded on both ends. */
 const DIALOG_TOP = "clamp(1rem, 20dvh, 10rem)";
 const DIALOG_TOP_CLASS = "top-[clamp(1rem,20dvh,10rem)]";
-
-/** Mobile rows on a short (landscape) viewport, where the keyboard eats the list. */
-const compactMobileItemClass =
-  "flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm cursor-pointer select-none data-[selected=true]:bg-accent active:bg-accent";
-
-const iconBoxClass =
-  "flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-muted/60 text-muted-foreground";
 
 /** Most recent pages to surface when the palette opens with no query. */
 const RECENT_LIMIT = 7;
@@ -147,11 +167,19 @@ function MatchSnippet({ snippet, query }: { snippet: string; query: string }) {
     parts.push(snippet);
   }
   return (
-    <div className="mt-0.5 truncate text-xs text-muted-foreground">{parts}</div>
+    <div className="chrome-text-sm truncate text-muted-foreground">{parts}</div>
   );
 }
 
-export function ActionCenter() {
+export function ActionCenter({
+  onRun,
+  onOpenSettings,
+}: {
+  /** Called when a page or action is picked, before it runs. */
+  onRun?: () => void;
+  /** Where Settings is not a page (a phone), how to show it instead. */
+  onOpenSettings?: () => void;
+}) {
   const { open, setOpen } = useActionCenter();
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
@@ -161,7 +189,10 @@ export function ActionCenter() {
   const { setTheme, effectiveTheme } = useTheme();
   const queryClient = useQueryClient();
   const { isMobile, isShort } = useMobileLayout();
-  const keyboardInset = useKeyboardInset();
+  // Material docks the field to the top as the app bar; glass floats it at
+  // the bottom. The rest of the difference is CSS.
+  const material = usePhoneLook() === "material";
+  const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   const { checkForUpdate } = useVersion();
   const { toast } = useToast();
 
@@ -219,9 +250,10 @@ export function ActionCenter() {
     (id: string, fn: () => void) => {
       bumpFrecency(id);
       setOpen(false);
+      onRun?.();
       fn();
     },
-    [bumpFrecency],
+    [bumpFrecency, onRun],
   );
 
   // One toast carries the whole check: it opens as "checking" and is updated in
@@ -297,7 +329,15 @@ export function ActionCenter() {
           "add",
           t("common.add", "add"),
         ],
-        icon: <Plus size={16} />,
+        // Phone draws the compose glyph (Material's is the pencil); desktop
+        // keeps the plus.
+        icon: material ? (
+          <Pencil size={16} />
+        ) : isMobile ? (
+          <SquarePen size={16} />
+        ) : (
+          <Plus size={16} />
+        ),
         run: () => {
           if (newPageSpaceId)
             createPage.mutate({
@@ -359,7 +399,8 @@ export function ActionCenter() {
           t("settings.spelling.typoKw", "typo"),
         ],
         icon: <Settings size={16} />,
-        run: () => navigate("/settings"),
+        run: () =>
+          onOpenSettings ? onOpenSettings() : navigate("/settings"),
       },
       {
         id: "toggle-theme",
@@ -443,6 +484,8 @@ export function ActionCenter() {
     runUpdateCheck,
     spellService,
     spellEnabled,
+    isMobile,
+    material,
   ]);
 
   // Rank pages and actions for the current query. With a query, every item is
@@ -535,6 +578,11 @@ export function ActionCenter() {
     const spaceName = page.spaceId
       ? spaceNames?.get(page.spaceId)
       : undefined;
+    const hasPath = Boolean(spaceName || (page.path && page.path.length > 0));
+    const hasSnippet = Boolean(page.snippet && !titleMatched);
+    // Material's two-line tile is 72px; a title on its own keeps the 56px one.
+    const twoLineClass =
+      (hasPath || hasSnippet) && !isShort ? "material:min-h-[72px]" : "";
     return (
     <Command.Item
       key={`page-${page.id}`}
@@ -542,10 +590,14 @@ export function ActionCenter() {
       onSelect={() =>
         runAction(`page-${page.id}`, () => navigate(`/page/${page.id}`))
       }
-      className={cls}
+      // Two-line rows: the dot lines up with the title, and on phone the
+      // divider starts after the dot. The divider belongs to the row after
+      // it, so the inset is set only on a row that follows another.
+      // Material centres the dot in the tile, in the 24px slot an icon takes.
+      className={`${cls} desktop:py-1 mobile:items-start mobile:py-3 mobile:ps-[18px] mobile:[[cmdk-item]+&]:before:start-[40px] material:items-center material:py-2 material:ps-4 ${twoLineClass}`}
     >
       <span
-        className="shrink-0 inline-block w-3 h-3 rounded-full"
+        className="mt-1 inline-block size-2.5 shrink-0 rounded-full mobile:mt-[7px] material:mx-[7px] material:mt-0"
         style={{
           backgroundColor: (() => {
             const c =
@@ -560,16 +612,16 @@ export function ActionCenter() {
               : 0.3,
         }}
       />
-      <div className="flex-1 min-w-0">
-        <div className="truncate">
+      <div className="flex-1 min-w-0 mobile:flex mobile:flex-col mobile:gap-px material:gap-0">
+        <div className="truncate mobile:font-semibold material:font-normal">
           <TitlePreview title={page.title} titleMd={page.titleMd} />
         </div>
-        {(spaceName || (page.path && page.path.length > 0)) && (
-          <div className="text-xs text-muted-foreground truncate">
+        {hasPath && (
+          <div className="chrome-text-sm truncate font-normal text-muted-foreground">
             {spaceName}
             {page.path?.map((p, i) => (
               <Fragment key={p.id}>
-                {(i > 0 || spaceName) && " / "}
+                {(i > 0 || spaceName) && (isMobile ? " · " : " / ")}
                 <TitlePreview
                   title={p.title}
                   titleMd={p.titleMd}
@@ -579,7 +631,7 @@ export function ActionCenter() {
             ))}
           </div>
         )}
-        {page.snippet && !titleMatched && (
+        {hasSnippet && page.snippet && (
           <MatchSnippet snippet={page.snippet} query={search} />
         )}
       </div>
@@ -594,20 +646,21 @@ export function ActionCenter() {
       keywords={action.keywords}
       onSelect={() => runAction(action.id, action.run)}
       className={cls}
+      data-icon=""
     >
-      <div className={iconBoxClass}>{action.icon}</div>
-      <span>{action.label}</span>
+      {action.icon}
+      <span className="min-w-0 flex-1 truncate">{action.label}</span>
     </Command.Item>
   );
 
   const hasQuery = search.trim().length > 0;
 
-  const renderList = (cls: string) => {
+  const renderList = (cls: string, groupCls: string) => {
     if (hasQuery) {
       return (
         <Command.Group
           heading={t("common.results", "Results")}
-          className={groupHeadingClass}
+          className={groupCls}
         >
           {unified.map((item) =>
             item.kind === "page"
@@ -622,14 +675,14 @@ export function ActionCenter() {
         {recentPages.length > 0 && (
           <Command.Group
             heading={t("common.recent", "Recent")}
-            className={groupHeadingClass}
+            className={groupCls}
           >
             {recentPages.map((p) => renderPageItem(p.page, cls))}
           </Command.Group>
         )}
         <Command.Group
           heading={t("common.actions", "Actions")}
-          className={groupHeadingClass}
+          className={groupCls}
         >
           {recentActions.map((a) => renderActionItem(a.action, cls))}
         </Command.Group>
@@ -669,60 +722,111 @@ export function ActionCenter() {
               // keyboard would cover the bottom of the list — reserve its height
               // instead, never less than the home-indicator inset.
               paddingBottom: `max(${keyboardInset}px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))`,
+              transition:
+                keyboardTiming && `padding-bottom ${keyboardTiming}`,
             }}
           >
-            <Command shouldFilter={false} className="flex flex-col flex-1 min-h-0">
-              {/* A narrow desktop window takes this touch layout, and going
-                  full-screen escapes the shell's own chrome inset — on macOS
-                  the traffic lights are drawn over this row, so it has to
-                  clear them itself. No-op off Electron. */}
-              <div
-                className={`flex items-center gap-2 px-2 shrink-0 ${isShort ? "h-11" : "h-12"}`}
-                style={fullscreenChromeBarStyle()}
-              >
-                <Button
-                  variant="unstyled"
-                  size="unstyled"
-                  onClick={() => setOpen(false)}
-                  className="size-9 shrink-0 rounded-full text-muted-foreground active:bg-accent"
-                  style={NO_DRAG}
-                >
-                  <ChevronLeft className="size-[22px]" />
-                </Button>
-                <Command.Input
-                  ref={inputRef}
-                  value={search}
-                  onValueChange={setSearch}
-                  placeholder={t(
-                    "editor.searchPagesActions",
-                    "Search pages, actions...",
+            {/* A narrow desktop window takes this touch layout, and going
+                full-screen escapes the shell's own chrome inset — on macOS the
+                traffic lights are drawn over the top of the list, so this
+                strip keeps it clear of them. No height off Electron. */}
+            <div className="shrink-0" style={fullscreenChromeBarStyle()} />
+            <Command
+              shouldFilter={false}
+              className="relative flex flex-col flex-1 min-h-0"
+            >
+              {/* Glass: the search field floats at the bottom, riding above
+                  the keyboard, with the results scrolling under it. Material:
+                  the same field is the top app bar, in the flow above the
+                  results, with the back arrow before it. It stays first in the
+                  markup so it is first in the focus order. */}
+              <div className="absolute inset-x-2.5 bottom-2 z-10 flex items-center gap-2 material:static material:h-16 material:shrink-0 material:gap-0 material:border-b material:border-hairline material:bg-background material:px-1">
+                <label className="surface-glass flex h-[46px] min-w-0 flex-1 items-center gap-2 rounded-full ps-4 pe-1 text-muted-foreground material:h-12 material:gap-0 material:rounded-none material:bg-transparent material:ps-1 material:pe-0 material:shadow-none">
+                  <Search
+                    className="size-5 shrink-0 material:hidden"
+                    aria-hidden="true"
+                  />
+                  <Command.Input
+                    ref={inputRef}
+                    value={search}
+                    onValueChange={setSearch}
+                    placeholder={t(
+                      "editor.searchPagesActions",
+                      "Search pages, actions...",
+                    )}
+                    // Material has no button for it: the keyboard's own enter
+                    // key is drawn as search.
+                    enterKeyHint={material ? "search" : undefined}
+                    className="h-full min-w-0 flex-1 bg-transparent text-foreground caret-primary outline-none placeholder:text-muted-foreground"
+                  />
+                  {material ? (
+                    search ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch("");
+                          // The keyboard stays up for the next search.
+                          inputRef.current?.focus();
+                        }}
+                        aria-label={t("common.clear", "Clear")}
+                        className="glass-button"
+                      >
+                        <X aria-hidden="true" />
+                      </button>
+                    ) : null
+                  ) : search ? (
+                    <Button
+                      variant="unstyled"
+                      size="unstyled"
+                      onClick={() => setSearch("")}
+                      className="chrome-text-sm h-11 shrink-0 rounded-full px-3 font-normal text-muted-foreground active:text-foreground"
+                    >
+                      {t("common.cancel", "Cancel")}
+                    </Button>
+                  ) : (
+                    <span className="w-3 shrink-0" />
                   )}
-                  className="flex-1 h-10 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-                  style={NO_DRAG}
-                />
-                {search && (
-                  <Button
-                    variant="unstyled"
-                    size="unstyled"
-                    onClick={() => setSearch("")}
-                    className="h-9 shrink-0 px-3 text-sm font-normal text-muted-foreground active:text-foreground"
-                    style={NO_DRAG}
-                  >
-                    {t("common.cancel", "Cancel")}
-                  </Button>
-                )}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label={
+                    material
+                      ? t("common.back", "Back")
+                      : t("common.close", "Close")
+                  }
+                  className="glass-button size-[46px] rounded-full material:order-first material:size-12"
+                >
+                  {material ? (
+                    <ArrowLeft aria-hidden="true" className="rtl:-scale-x-100" />
+                  ) : (
+                    <X aria-hidden="true" />
+                  )}
+                </button>
               </div>
-              <div className="border-b border-border" />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-24 material:hidden"
+                style={{
+                  background:
+                    "linear-gradient(transparent, var(--background) 70%)",
+                }}
+              />
               <Command.List
                 ref={listRef}
-                className={`flex-1 overflow-y-auto ${isShort ? "px-2 py-1" : "p-2"}`}
+                className={`flex-1 overflow-y-auto scroll-pb-24 px-4 pb-24 material:scroll-pb-4 material:pt-2 material:pb-4 ${isShort ? "pt-2" : "pt-2.5"}`}
               >
                 <Command.Empty
-                  className={`text-center text-sm text-muted-foreground ${isShort ? "py-6" : "py-12"}`}
+                  className={`text-center text-muted-foreground ${isShort ? "py-6" : "py-12"}`}
                 >
                   {t("common.noResultsFound", "No results found")}
                 </Command.Empty>
-                {renderList(isShort ? compactMobileItemClass : mobileItemClass)}
+                {isShort
+                  ? renderList(compactMobileItemClass, compactMobileGroupClass)
+                  : renderList(
+                      hasQuery ? itemClass : mobileIdleItemClass,
+                      mobileGroupClass,
+                    )}
               </Command.List>
             </Command>
           </motion.div>
@@ -736,19 +840,22 @@ export function ActionCenter() {
       open={open}
       onOpenChange={setOpen}
       label={t("editor.actionCenter", "Action Center")}
-      overlayClassName="fixed inset-0 z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
-      contentClassName={`fixed ${DIALOG_TOP_CLASS} left-1/2 z-50 w-full max-w-[560px] -translate-x-1/2 bg-background ring-foreground/10 rounded-xl ring-1 shadow-lg overflow-hidden outline-none`}
+      overlayClassName="fixed inset-0 z-50 bg-scrim"
+      contentClassName={`fixed ${DIALOG_TOP_CLASS} left-1/2 z-50 w-full max-w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 surface-float chrome-text text-foreground rounded-dialog overflow-hidden outline-none`}
       shouldFilter={false}
     >
-      <Command.Input
-        value={search}
-        onValueChange={setSearch}
-        placeholder={t("editor.searchPagesActions", "Search pages, actions...")}
-        className="h-12 w-full border-b border-border bg-transparent px-4 text-sm outline-none placeholder:text-muted-foreground"
-      />
+      <label className="flex h-11 items-center gap-2 border-b border-hairline px-4 text-muted-foreground">
+        <Search className="size-4 shrink-0" aria-hidden="true" />
+        <Command.Input
+          value={search}
+          onValueChange={setSearch}
+          placeholder={t("editor.searchPagesActions", "Search pages, actions...")}
+          className="h-full min-w-0 flex-1 bg-transparent text-foreground caret-primary outline-none placeholder:text-muted-foreground"
+        />
+      </label>
       <Command.List
         ref={listRef}
-        className="overflow-y-auto p-2"
+        className="overflow-y-auto px-2 pb-2"
         // Height follows the viewport rather than a fixed 340px: on a short
         // window — or a tablet whose on-screen keyboard covers the bottom — the
         // list shrinks instead of running off-screen. 8rem covers the input row
@@ -757,23 +864,23 @@ export function ActionCenter() {
           maxHeight: `max(6rem, min(340px, calc(100dvh - ${DIALOG_TOP} - 8rem - ${keyboardInset}px)))`,
         }}
       >
-        <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
+        <Command.Empty className="py-8 text-center text-muted-foreground">
           {t("common.noResultsFound", "No results found")}
         </Command.Empty>
-        {renderList(itemClass)}
+        {renderList(itemClass, groupClass)}
       </Command.List>
 
       {/* Footer */}
-      <div className="border-t border-border px-4 py-2 flex items-center gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1">
+      <div className="chrome-text-xs flex h-9 items-center gap-4 border-t border-hairline px-4 text-muted-foreground">
+        <span className="flex items-center gap-1.5">
           <ShortcutKeys keys={["↑", "↓"]} />
           {t("page.navigateKw", "navigate")}
         </span>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1.5">
           <ShortcutKeys keys={["↵"]} />
           {t("common.selectKw", "select")}
         </span>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1.5">
           <ShortcutKeys keys={["esc"]} />
           {t("common.closeKw", "close")}
         </span>
@@ -781,3 +888,4 @@ export function ActionCenter() {
     </Command.Dialog>
   );
 }
+

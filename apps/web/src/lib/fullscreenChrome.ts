@@ -17,7 +17,7 @@ import { detectAdapterDetailed } from "@/platform";
 // - inset: content starts clear of the lights. Always physical-left — the OS
 //   draws the lights on the left in RTL too.
 // - height: a bar this tall centers its (vertically centered) content on the
-//   lights, which the shell renders at `y: 18` (apps/desktop/src/main/index.ts).
+//   lights, which the shell renders at `y: 28` (apps/desktop/src/main/index.ts).
 const MAC_TRAFFIC_LIGHT_INSET = "var(--mac-traffic-light-inset)";
 const MAC_CHROME_BAR_HEIGHT = "var(--mac-chrome-bar-height)";
 

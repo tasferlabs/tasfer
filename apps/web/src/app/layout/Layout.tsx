@@ -32,6 +32,7 @@ import { TreeExpandProvider } from "../contexts/TreeExpandContext";
 import { useFileDropImport } from "../hooks/useFileDropImport";
 import { useP2PPageEventsWithQueryClient } from "../hooks/useP2PPageEvents";
 import useLocalStorage from "../hooks/useLocalStorage";
+import type { SidebarOutletContext } from "../hooks/useSidebar";
 import useMobileLayout from "../hooks/useMobileLayout";
 import { useDevToolsEnabled } from "@/lib/devTools";
 import { isApplePlatform } from "@tasfer/editor";
@@ -135,11 +136,41 @@ function LayoutInner() {
   const isPageRoute =
     location.pathname === "/page" || location.pathname.startsWith("/page/");
 
+  // A phone has no Settings page: Settings is a screen in the drawer. Anything
+  // that asks for it there (the command palette, a saved link, a window made
+  // narrow while Settings was open) is answered by opening the drawer on it.
+  const [settingsRequest, setSettingsRequest] = React.useState(0);
+  const openPhoneSettings = React.useCallback(() => {
+    setSettingsRequest((n) => n + 1);
+    setFloatingOpen(true);
+  }, [setFloatingOpen]);
+  const onPhoneSettingsRoute = isMobile && location.pathname === "/settings";
+  const lastPath = React.useRef<string | null>(null);
+
   React.useEffect(() => {
     const path = location.pathname;
     if (path === "/") return;
+    if (onPhoneSettingsRoute) {
+      // The drawer is not there to ask until the spaces have loaded.
+      if (spacesLoading) return;
+      openPhoneSettings();
+      // Back to the page the drawer was over, so closing it lands there.
+      navigate(lastPath.current ?? "/page", {
+        replace: true,
+        state: { keepDrawer: true },
+      });
+      return;
+    }
+    lastPath.current = path + location.search;
     localStorage.setItem("lastRoute", path);
-  }, [location.pathname]);
+  }, [
+    location.pathname,
+    location.search,
+    onPhoneSettingsRoute,
+    spacesLoading,
+    openPhoneSettings,
+    navigate,
+  ]);
 
   const hasNoSpaces = !spacesLoading && !loadError && spaces.length === 0;
 
@@ -178,6 +209,14 @@ function LayoutInner() {
   // stays as it is: a click already says where focus goes.
   const { editor } = useActiveEditor();
   const sidebarOpen = isMobile ? !!floatingOpen : !!resizableOpen;
+  const sidebarOutletContext = React.useMemo<SidebarOutletContext>(
+    () => ({
+      sidebarOpen,
+      openSidebar: () =>
+        (isMobile ? setFloatingOpen : setResizableOpen)(true),
+    }),
+    [sidebarOpen, isMobile, setFloatingOpen, setResizableOpen],
+  );
   const focusTreeOnOpen = React.useRef(false);
   React.useEffect(() => {
     if (needsOnboarding) return;
@@ -291,6 +330,7 @@ function LayoutInner() {
             onAddSpace={() => setShowAddSpace(true)}
             onSpaceSettings={setGroupSettingsId}
             onInviteMembers={setInviteMembersId}
+            settingsRequest={settingsRequest}
           />
         ) : (
           <ResizableSidebar
@@ -308,6 +348,7 @@ function LayoutInner() {
             for it. Inert instead, so nothing behind the drawer is reachable. */}
         <div
           className={style.appFrame}
+          data-sidebar-closed={!isMobile && !resizableOpen ? "" : undefined}
           inert={
             isMobile && floatingOpen ? (true as unknown as boolean) : undefined
           }
@@ -322,7 +363,7 @@ function LayoutInner() {
             {hasNoSpaces && isPageRoute ? (
               <NoSpacesScreen onCreateSpace={() => setShowAddSpace(true)} />
             ) : (
-              <Outlet />
+              <Outlet context={sidebarOutletContext} />
             )}
           </div>
         </div>
@@ -346,7 +387,14 @@ function LayoutInner() {
       <FileDropChrome fileDrop={fileDrop} spaces={spaces} />
       {/* Nothing to search or act on yet, and its hotkey would open it over
           the onboarding dialog. */}
-      {!needsOnboarding && <ActionCenter />}
+      {!needsOnboarding && (
+        <ActionCenter
+          // On a phone the palette can open over the sidebar; a picked result
+          // belongs to the page, so the sidebar steps aside with it.
+          onRun={isMobile ? () => setFloatingOpen(false) : undefined}
+          onOpenSettings={isMobile ? openPhoneSettings : undefined}
+        />
+      )}
       <BottomToolDock>
         {devToolsEnabled && (
           <React.Suspense fallback={null}>

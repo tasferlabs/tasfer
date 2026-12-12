@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { commandModifierLabel } from "@/lib/shortcutLabel";
 
 const keycapClass =
-  "rounded border border-border bg-muted px-1.5 py-0.5 font-[inherit] text-[0.7rem] leading-none text-muted-foreground";
+  "inline-grid min-w-[18px] place-items-center rounded-[5px] bg-hover px-1 py-[3px] font-[inherit] text-[11px] leading-none text-muted-foreground";
 
 /**
  * A keyboard chord drawn as one keycap per key, e.g. ["⌘", "."] or
