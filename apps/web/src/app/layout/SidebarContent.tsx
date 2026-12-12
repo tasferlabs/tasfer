@@ -1752,7 +1752,8 @@ function SidebarNavLink({
       size="unstyled"
       className={clsx(navLinkClass, isActive && style.active, className)}
     >
-      <NavLink to={to} ref={ref}>
+      {/* Not draggable: the system would lift it as a bare web address. */}
+      <NavLink to={to} ref={ref} draggable={false}>
         {children}
       </NavLink>
     </Button>

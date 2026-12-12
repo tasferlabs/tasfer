@@ -97,7 +97,14 @@ export function MobileHome({
   return (
     <>
       <nav className={clsx("list-card", style.mobileCard)}>
-        <NavLink to="/calendar" className="list-row" data-icon>
+        {/* Not draggable: a held link would otherwise lift as a bare web
+            address, the system's own drag for any link. */}
+        <NavLink
+          to="/calendar"
+          className="list-row"
+          data-icon
+          draggable={false}
+        >
           <Calendar aria-hidden />
           <span className={style.mobileRowLabel}>
             {t("calendar.title", "Calendar")}
@@ -113,7 +120,12 @@ export function MobileHome({
           )}
           <ChevronRight aria-hidden className={style.mobileRowChevron} />
         </NavLink>
-        <NavLink to="/timeline" className="list-row" data-icon>
+        <NavLink
+          to="/timeline"
+          className="list-row"
+          data-icon
+          draggable={false}
+        >
           <TimelineIcon aria-hidden />
           <span className={style.mobileRowLabel}>
             {t("timeline.title", "Timeline")}
