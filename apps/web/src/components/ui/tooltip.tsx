@@ -32,7 +32,7 @@ function TooltipContent({
         sideOffset={sideOffset}
         className={cn(
           "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95",
-          "bg-popover text-popover-foreground rounded-md px-3 py-1.5 text-sm shadow-md",
+          "surface-popup chrome-text-sm text-popover-foreground rounded-(--radius-control) px-2 py-1",
           "z-50",
           className
         )}

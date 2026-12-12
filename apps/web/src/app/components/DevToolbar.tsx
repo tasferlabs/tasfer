@@ -32,7 +32,9 @@ import { useAssetUrl } from "../api/images.api";
 import { downloadFile } from "@/downloadFile";
 import { cn } from "@/lib/utils";
 import { DevEditorState } from "./DevEditorState";
+import { DevPressTuning, useSavedPressTuning } from "./DevPressTuning";
 import { useActiveEditor } from "../contexts/ActiveEditorContext";
+import useMobileLayout from "../hooks/useMobileLayout";
 import useResponsive from "../hooks/useResponsive";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { motion, AnimatePresence } from "framer-motion";
@@ -49,7 +51,14 @@ import {
   AlertCircle,
 } from "lucide-react";
 
-type Tab = "database" | "logs" | "network" | "crdt" | "peers" | "editor";
+type Tab =
+  | "database"
+  | "logs"
+  | "network"
+  | "crdt"
+  | "peers"
+  | "editor"
+  | "press";
 type DbView = "tables" | "query";
 
 type QueryResult =
@@ -1403,10 +1412,11 @@ export function DevToolbar() {
   const { t } = useTranslation();
   const { editor } = useActiveEditor();
   const devToolsEnabled = useDevToolsEnabled();
+  useSavedPressTuning();
   // Full-screen on touch devices (phones/tablets), not on narrow desktop windows.
   const isTouch = useResponsive("(pointer: coarse)");
+  const { isMobile } = useMobileLayout();
   const [open, setOpen] = useState(false);
-  const [hidden, setHidden] = useState(false);
   const [tab, setTab] = useState<Tab>("database");
   const [conn, setConn] = useState<ConnectionState>("disconnected");
   const [connectedPeers, setConnectedPeers] = useState<string[]>([]);
@@ -1824,7 +1834,7 @@ export function DevToolbar() {
     );
   }, [filteredNet]);
 
-  if (!devToolsEnabled || hidden) return null;
+  if (!devToolsEnabled) return null;
 
   const selectTable = (t: TableName) => {
     setTable(t);
@@ -1889,7 +1899,7 @@ export function DevToolbar() {
             "bg-popover/95 backdrop-blur-xl",
             isTouch ? "border-0" : "border-t border-border",
             "shadow-2xl",
-            "font-sans",
+            "font-chrome",
             "flex flex-col overflow-hidden",
           )}
         >
@@ -1914,7 +1924,7 @@ export function DevToolbar() {
             <div className="w-px h-3 bg-border shrink-0 mx-0.5" />
 
             <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar min-w-0 flex-1">
-              {(["database", "logs", "network", "crdt", "peers", "editor"] as Tab[]).map((tabId) => (
+              {(["database", "logs", "network", "crdt", "peers", "editor", "press"] as Tab[]).map((tabId) => (
                 <button
                   key={tabId}
                   onClick={() => setTab(tabId)}
@@ -1940,6 +1950,7 @@ export function DevToolbar() {
                       crdt: t("devInspector.tabs.crdt", "CRDT"),
                       peers: t("devInspector.tabs.peers", "Peers"),
                       editor: t("devInspector.tabs.editor", "Editor"),
+                      press: t("devInspector.tabs.press", "Press"),
                     }[tabId]}
                   </span>
                 </button>
@@ -3072,65 +3083,58 @@ export function DevToolbar() {
               <DevEditorState />
             </motion.div>
           )}
+
+          {/* ── Press tab: tune how controls answer a finger ── */}
+          {tab === "press" && (
+            <motion.div
+              key="press"
+              {...tabMotion}
+              className="flex flex-col flex-1 min-h-0"
+            >
+              <DevPressTuning />
+            </motion.div>
+          )}
         </motion.div>
       ) : (
-        <motion.div
+        // One button, built the same way as the word-count tag beside it, so
+        // the two match in size, text and the way they answer a press. Phone:
+        // a glass capsule. Desktop: quiet grey text on the page colour.
+        <motion.button
           key="pill"
+          type="button"
           initial={{ y: 12, opacity: 0, scale: 0.95 }}
           animate={{ y: 0, opacity: 1, scale: 1 }}
           exit={{ y: 12, opacity: 0, scale: 0.95 }}
           transition={{ type: "spring", damping: 30, stiffness: 500 }}
+          onClick={() => {
+            // Drop the editor's focus so the soft keyboard retracts: the
+            // panel is full-screen on touch and would otherwise open with the
+            // keyboard covering its bottom half.
+            editor?.blur();
+            setOpen(true);
+          }}
           className={cn(
-            "bg-popover/95 backdrop-blur-xl",
-            "border border-border rounded-full",
-            "shadow-lg font-sans",
-            "flex items-center h-8 px-0.5 gap-0.5",
+            "chrome-text-sm cursor-pointer select-none tabular-nums text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring",
+            isMobile
+              ? "glass-button flex w-auto items-center gap-2 px-4"
+              : "flex h-[30px] items-center gap-1.5 rounded-control bg-background px-2",
           )}
+          aria-label={t("devInspector.openLabel", "Open developer tools")}
+          title={peersSummary}
         >
-          {/* One target for the whole tag: the status dot, the label and the
-              peer count all open the panel. A tap that lands between them used
-              to hit dead pill chrome — doing nothing while still dropping the
-              editor's focus and the soft keyboard with it. */}
-          <button
-            onClick={() => {
-              // Drop the editor's focus so the soft keyboard retracts: the
-              // panel is full-screen on touch and would otherwise open with the
-              // keyboard covering its bottom half.
-              editor?.blur();
-              setOpen(true);
-            }}
-            className="flex items-center h-7 gap-1.5 ps-2.5 pe-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            aria-label={t("devInspector.openLabel", "Open developer tools")}
-            title={peersSummary}
-          >
-            <div
-              className={cn(
-                "w-1.5 h-1.5 rounded-full shrink-0",
-                conn === "connected" ? "bg-emerald-500" : "bg-red-500",
-              )}
-            />
-            <span className="text-[11px] font-medium">
-              {t("devInspector.shortLabel", "Dev")}
-            </span>
-            <span
-              className={cn(
-                "flex items-center h-5 px-1.5 gap-1 rounded-full",
-                "border border-border/70 bg-muted/40",
-                "text-[10px] text-muted-foreground tabular-nums",
-              )}
-            >
-              <Users className="w-2.5 h-2.5" />
-              {connectedPeers.length}
-            </span>
-          </button>
-          <button
-            onClick={() => setHidden(true)}
-            className="flex items-center justify-center w-6 h-6 rounded-full text-muted-foreground/50 hover:text-foreground hover:bg-muted transition-colors"
-            aria-label={t("devInspector.hide", "Hide developer tools")}
-          >
-            <X className="w-2.5 h-2.5" strokeWidth={2.5} />
-          </button>
-        </motion.div>
+          <span
+            className={cn(
+              "shrink-0 rounded-full",
+              isMobile ? "size-2" : "size-1.5",
+              conn === "connected" ? "bg-emerald-500" : "bg-red-500",
+            )}
+          />
+          <span>{t("devInspector.shortLabel", "Dev")}</span>
+          <span className="flex items-center gap-1">
+            <Users className={isMobile ? "size-4" : "size-3.5"} />
+            {connectedPeers.length}
+          </span>
+        </motion.button>
       )}
     </AnimatePresence>
   );

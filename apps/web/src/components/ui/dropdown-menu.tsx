@@ -3,11 +3,61 @@ import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
+import { hasNativeMenus } from "@/native/nativeUi"
+import { anchorOf, mergeRefs, useNativeMenu } from "@/native/useNativeMenu"
+
+// Material (the phone layout off Apple devices): a plain menu. The surface
+// (`surface-popup`, 16px corners) and the 48px rows come from the shared
+// tokens; the classes here add the 8px padding above and below, 12px side
+// padding, grey 24px icons 12px from the label, rules with 8px margins, and
+// the check of a checked row in the icon's place at the start.
+
+// Closes the menu from inside its content. Only set where the system draws
+// the menu (see useNativeMenu); everywhere else Radix keeps its own state.
+const NativeCloseContext = React.createContext<(() => void) | null>(null)
 
 function DropdownMenu({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  if (hasNativeMenus()) return <NativeDropdownMenu {...props} />
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+}
+
+// The same root, with the open state held here so the content can close the
+// menu once the system menu has been answered.
+function NativeDropdownMenu({
+  open: openProp,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  const [inner, setInner] = React.useState(defaultOpen ?? false)
+  const controlled = openProp !== undefined
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (!controlled) setInner(next)
+      onOpenChange?.(next)
+    },
+    [controlled, onOpenChange]
+  )
+  const close = React.useCallback(() => setOpen(false), [setOpen])
+  return (
+    <NativeCloseContext.Provider value={close}>
+      <DropdownMenuPrimitive.Root
+        data-slot="dropdown-menu"
+        {...props}
+        open={controlled ? openProp : inner}
+        onOpenChange={setOpen}
+      />
+    </NativeCloseContext.Provider>
+  )
+}
+
+// Where the menu hangs from: Radix labels the content with its trigger.
+function triggerAnchor(content: HTMLElement) {
+  const id = content.getAttribute("aria-labelledby")
+  const trigger = id ? content.ownerDocument.getElementById(id) : null
+  return trigger ? anchorOf(trigger) : null
 }
 
 function DropdownMenuPortal({
@@ -34,12 +84,28 @@ function DropdownMenuContent({
   align = "start",
   sideOffset = 4,
   onEscapeKeyDown,
+  ref,
+  style,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  // In the iOS app the system draws this menu: the content mounts hidden and
+  // is only read. Everywhere else `hidden` is false and nothing changes.
+  const closeMenu = React.useContext(NativeCloseContext)
+  const native = useNativeMenu(triggerAnchor, () => closeMenu?.())
+  const contentRef = React.useMemo(
+    () => mergeRefs(ref, native.ref),
+    [ref, native.ref]
+  )
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
+        ref={contentRef}
+        style={
+          native.hidden
+            ? { ...style, visibility: "hidden", pointerEvents: "none" }
+            : style
+        }
         sideOffset={sideOffset}
         align={align}
         // Escape dismisses only this layer; see the layered-surface contract
@@ -48,7 +114,7 @@ function DropdownMenuContent({
           onEscapeKeyDown?.(e)
           e.stopPropagation()
         }}
-        className={cn("data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 bg-popover text-popover-foreground min-w-32 rounded-md p-1 shadow-md ring-1 duration-100 z-50 max-h-(--radix-dropdown-menu-content-available-height) w-(--radix-dropdown-menu-trigger-width) origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto data-[state=closed]:overflow-hidden", className )}
+        className={cn("data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 surface-popup chrome-text text-popover-foreground min-w-32 mobile:min-w-[220px] rounded-(--radius-popup) p-1 mobile:p-0 material:py-2 duration-100 z-50 max-h-(--radix-dropdown-menu-content-available-height) w-(--radix-dropdown-menu-trigger-width) origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto data-[state=closed]:overflow-hidden", className )}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
@@ -78,7 +144,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-2 rounded-sm px-2 py-1.5 text-sm [&_svg:not([class*='size-'])]:size-4 group/dropdown-menu-item relative flex cursor-default items-center outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:ps-8 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "focus:bg-hover data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive desktop:not-data-[variant=destructive]:*:[svg]:text-muted-foreground material:not-data-[variant=destructive]:*:[svg]:text-muted-foreground gap-2 rounded-(--radius-control-sm) px-2 min-h-(--menu-row-h) py-1 mobile:gap-3 mobile:rounded-none mobile:px-4 material:px-3 [&_svg:not([class*='size-'])]:size-4 mobile:[&_svg:not([class*='size-'])]:size-5 material:[&_svg:not([class*='size-'])]:size-6 group/dropdown-menu-item relative flex cursor-default items-center outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:ps-8 mobile:data-[inset]:ps-12 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
       {...props}
@@ -96,14 +162,14 @@ function DropdownMenuCheckboxItem({
     <DropdownMenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
       className={cn(
-        "focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-2 rounded-sm py-1.5 pe-8 ps-2 text-sm [&_svg:not([class*='size-'])]:size-4 relative flex cursor-default items-center outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "focus:bg-hover gap-2 rounded-(--radius-control-sm) min-h-(--menu-row-h) py-1 pe-8 ps-2 mobile:gap-3 mobile:rounded-none mobile:pe-12 mobile:ps-4 material:pe-3 material:ps-12 [&_svg:not([class*='size-'])]:size-4 mobile:[&_svg:not([class*='size-'])]:size-5 material:[&_svg:not([class*='size-'])]:size-6 relative flex cursor-default items-center outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
       checked={checked}
       {...props}
     >
       <span
-        className="pointer-events-none absolute end-2 flex items-center justify-center pointer-events-none"
+        className="pointer-events-none absolute end-2 mobile:end-4 material:start-3 material:end-auto flex items-center justify-center"
         data-slot="dropdown-menu-checkbox-item-indicator"
       >
         <DropdownMenuPrimitive.ItemIndicator>
@@ -136,13 +202,13 @@ function DropdownMenuRadioItem({
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       className={cn(
-        "focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-2 rounded-sm py-1.5 pe-8 ps-2 text-sm [&_svg:not([class*='size-'])]:size-4 relative flex cursor-default items-center outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "focus:bg-hover gap-2 rounded-(--radius-control-sm) min-h-(--menu-row-h) py-1 pe-8 ps-2 mobile:gap-3 mobile:rounded-none mobile:pe-12 mobile:ps-4 material:pe-3 material:ps-12 [&_svg:not([class*='size-'])]:size-4 mobile:[&_svg:not([class*='size-'])]:size-5 material:[&_svg:not([class*='size-'])]:size-6 relative flex cursor-default items-center outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
       {...props}
     >
       <span
-        className="pointer-events-none absolute end-2 flex items-center justify-center pointer-events-none"
+        className="pointer-events-none absolute end-2 mobile:end-4 material:start-3 material:end-auto flex items-center justify-center"
         data-slot="dropdown-menu-radio-item-indicator"
       >
         <DropdownMenuPrimitive.ItemIndicator>
@@ -166,7 +232,7 @@ function DropdownMenuLabel({
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
-      className={cn("text-muted-foreground px-2 py-1.5 text-xs font-medium data-[inset]:ps-8", className)}
+      className={cn("chrome-text-xs text-muted-foreground px-2 py-1.5 mobile:px-4 font-semibold data-[inset]:ps-8 material:px-3 material:py-2 material:[font-size:var(--chrome-size-sm)] material:[line-height:var(--chrome-leading-sm)] material:font-medium material:data-[inset]:ps-12", className)}
       {...props}
     />
   )
@@ -179,7 +245,7 @@ function DropdownMenuSeparator({
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("bg-border -mx-1 my-1 h-px", className)}
+      className={cn("bg-hairline -mx-1 my-1 h-px mobile:mx-0 mobile:my-0 material:my-2", className)}
       {...props}
     />
   )
@@ -192,7 +258,7 @@ function DropdownMenuShortcut({
   return (
     <span
       data-slot="dropdown-menu-shortcut"
-      className={cn("text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground ms-auto text-xs tracking-widest", className)}
+      className={cn("chrome-text-sm text-muted-foreground ms-auto tabular-nums", className)}
       {...props}
     />
   )
@@ -217,7 +283,7 @@ function DropdownMenuSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-2 rounded-sm px-2 py-1.5 text-sm [&_svg:not([class*='size-'])]:size-4 flex cursor-default items-center outline-hidden select-none data-[inset]:ps-8 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "focus:bg-hover data-open:bg-selected *:[svg]:text-muted-foreground gap-2 rounded-(--radius-control-sm) px-2 min-h-(--menu-row-h) py-1 mobile:gap-3 mobile:rounded-none mobile:px-4 material:px-3 [&_svg:not([class*='size-'])]:size-4 mobile:[&_svg:not([class*='size-'])]:size-5 material:[&_svg:not([class*='size-'])]:size-6 flex cursor-default items-center outline-hidden select-none data-[inset]:ps-8 mobile:data-[inset]:ps-12 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
       {...props}
@@ -235,7 +301,9 @@ function DropdownMenuSubContent({
   return (
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
-      className={cn("data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 ring-foreground/10 bg-popover text-popover-foreground min-w-[96px] rounded-md p-1 shadow-lg ring-1 duration-100 z-50 origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden", className )}
+      // The system menu needs the sub-menu's rows before it is opened.
+      forceMount={hasNativeMenus() ? true : undefined}
+      className={cn("data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 surface-popup chrome-text text-popover-foreground min-w-[96px] rounded-(--radius-popup) p-1 mobile:p-0 material:py-2 duration-100 z-50 origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden", className )}
       {...props}
     />
   )

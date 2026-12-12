@@ -103,7 +103,7 @@ const FormLabel = React.forwardRef<
     <Label
       ref={ref}
       htmlFor={formItemId}
-      className={cn("text-sm font-medium", className)}
+      className={cn("chrome-text font-medium", className)}
       {...props}
     />
   )
@@ -146,7 +146,7 @@ const FormDescription = React.forwardRef<
     <p
       ref={ref}
       id={formDescriptionId}
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("chrome-text-sm text-muted-foreground", className)}
       {...props}
     />
   )
@@ -170,7 +170,7 @@ const FormMessage = React.forwardRef<
     <p
       ref={ref}
       id={formMessageId}
-      className={cn("text-sm font-medium text-destructive", className)}
+      className={cn("chrome-text-sm font-medium text-destructive", className)}
       {...props}
     >
       {body}

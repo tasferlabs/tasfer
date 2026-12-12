@@ -52,6 +52,12 @@ function PopoverButton({
         <Button
           type="button"
           {...buttonProps}
+          className={cn(
+            // In a split button the arrow is a narrow part of its own.
+            primaryAction &&
+              "desktop:w-[26px] desktop:px-0 desktop:[&_svg]:size-[13px]",
+            buttonProps.className,
+          )}
           aria-label={
             primaryAction ? popoverTriggerLabel : buttonProps["aria-label"]
           }
@@ -74,7 +80,7 @@ function PopoverButton({
 
   if (primaryAction) {
     return (
-      <ButtonGroup>
+      <ButtonGroup className="desktop:gap-px">
         <Button
           type="button"
           variant={buttonProps.variant}
