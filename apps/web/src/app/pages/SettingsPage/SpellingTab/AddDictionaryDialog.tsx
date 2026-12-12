@@ -222,7 +222,7 @@ export function AddDictionaryDialog({
 
       {candidate && (
         <>
-          <p className="text-sm text-muted-foreground">
+          <p className="chrome-text-sm text-muted-foreground">
             {candidate.kind === "pair"
               ? t(
                   "settings.spelling.addDialog.pairChosen",
@@ -237,7 +237,7 @@ export function AddDictionaryDialog({
                 })}
           </p>
           <div className="flex flex-col gap-1">
-            <label className="text-sm" htmlFor="spell-dict-label">
+            <label className="chrome-text-sm font-medium" htmlFor="spell-dict-label">
               {t("settings.spelling.addDialog.label", "Name")}
             </label>
             <Input
@@ -248,7 +248,7 @@ export function AddDictionaryDialog({
             />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-sm" htmlFor="spell-dict-script">
+            <label className="chrome-text-sm font-medium" htmlFor="spell-dict-script">
               {t("settings.spelling.addDialog.script", "Writing system")}
             </label>
             <Select
@@ -267,7 +267,7 @@ export function AddDictionaryDialog({
                 </SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
+            <p className="chrome-text-xs text-muted-foreground">
               {t(
                 "settings.spelling.addDialog.scriptHint",
                 "Words are only ever checked against dictionaries of their own writing system.",
@@ -278,7 +278,7 @@ export function AddDictionaryDialog({
       )}
 
       {problem && (
-        <p className="text-sm text-destructive" role="alert">
+        <p className="chrome-text-sm text-destructive" role="alert">
           {problemText(problem)}
         </p>
       )}
@@ -286,7 +286,7 @@ export function AddDictionaryDialog({
   );
 
   const cancelButton = (
-    <Button type="button" variant="ghost" onClick={() => close(false)}>
+    <Button type="button" variant="secondary" onClick={() => close(false)}>
       {t("common.cancel", "Cancel")}
     </Button>
   );
@@ -309,7 +309,7 @@ export function AddDictionaryDialog({
               <DrawerTitle>{title}</DrawerTitle>
               <DrawerDescription>{description}</DrawerDescription>
             </DrawerHeader>
-            <div className="flex flex-col gap-4 px-4">{body}</div>
+            <div className="flex flex-col gap-4 px-4 material:px-6">{body}</div>
             <DrawerFooter>
               {addButton}
               {cancelButton}

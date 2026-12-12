@@ -5,13 +5,127 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/app/components/Toast";
 import { useMobileUpdate } from "@/app/contexts/MobileUpdateContext";
+import { useVersion } from "@/app/contexts/VersionContext";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
+import { detectAdapter } from "@/platform";
 import { storeListing } from "@/lib/storeLinks";
+import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@/version";
+import { Section } from "../shared/Section";
+import { SettingRow } from "../shared/SettingRow";
+import rows from "../shared/rows.module.css";
+
+/**
+ * The Version row of the desktop layout, where the app does not update over
+ * the air: the version that is running and, in the desktop app, a button that
+ * looks for a newer one. A browser tab has nothing to ask (it updates through
+ * its service worker), so there the row only states the version.
+ *
+ * The check reports through one toast, the same way the command palette's
+ * "Check for Updates" does: it opens as "checking" and is updated in place
+ * with what was found.
+ */
+function DesktopVersion({ onVersionTap }: { onVersionTap?: () => void }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const { checkForUpdate } = useVersion();
+  const [checking, setChecking] = useState(false);
+  const canCheck = detectAdapter() === "electron";
+
+  const handleCheck = async () => {
+    setChecking(true);
+    const handle = toast.loading(t("update.checking", "Checking for updates…"));
+    try {
+      const outcome = await checkForUpdate();
+      switch (outcome.status) {
+        case "available":
+          handle.update({
+            variant: "success",
+            message: outcome.version
+              ? t(
+                  "update.checkFoundVersion",
+                  "Version {{version}} is downloading in the background",
+                  { version: outcome.version },
+                )
+              : t(
+                  "update.checkFound",
+                  "A new version is downloading in the background",
+                ),
+          });
+          break;
+        case "downloaded":
+          handle.update({
+            variant: "success",
+            message: outcome.version
+              ? t("update.readyDescVersion", "Restart to install {{version}}", {
+                  version: outcome.version,
+                })
+              : t("update.readyDesc", "Restart to finish installing."),
+          });
+          break;
+        case "up-to-date":
+          handle.update({
+            variant: "success",
+            message: t("update.upToDate", "You're on the latest version"),
+          });
+          break;
+        case "unsupported":
+          handle.update({
+            variant: "default",
+            message: t(
+              "update.checkUnsupported",
+              "This installation doesn't update itself",
+            ),
+          });
+          break;
+        case "error":
+          handle.update({
+            variant: "error",
+            message: t("update.checkFailed", "Couldn't check for updates"),
+          });
+          break;
+      }
+    } catch {
+      // The loading toast never closes by itself, so a check that throws
+      // still has to end it.
+      handle.update({
+        variant: "error",
+        message: t("update.checkFailed", "Couldn't check for updates"),
+      });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <Section>
+      <div className={rows.row}>
+        <div className={cn(rows.text, "select-none")} onClick={onVersionTap}>
+          <p className={rows.title}>{t("common.version", "Version")}</p>
+          <p className={cn(rows.hint, "tabular-nums")}>{APP_VERSION}</p>
+        </div>
+        {canCheck && (
+          <div className={rows.control}>
+            <Button
+              variant="secondary"
+              loading={checking}
+              onClick={() => void handleCheck()}
+            >
+              {t("update.checkForUpdates", "Check for Updates")}
+            </Button>
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
 
 /**
  * The phone apps' update rows: the version that is running with the one thing
  * that can be done about it, and whether new versions download on their own.
- * Draws nothing where the app does not update over the air (web, desktop).
+ * Where the app does not update over the air (web, desktop) the desktop
+ * layout gets the plain Version row instead, and a phone browser draws
+ * nothing.
  *
  * The version row always carries one button, and it follows the update: look
  * for one, download it, restart into it, or, when the new version needs a
@@ -25,11 +139,14 @@ export function AppUpdates({ onVersionTap }: { onVersionTap?: () => void }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const update = useMobileUpdate();
+  const { isMobile } = useMobileLayout();
   const switchId = useId();
   const [checking, setChecking] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
-  if (!update) return null;
+  if (!update) {
+    return isMobile ? null : <DesktopVersion onVersionTap={onVersionTap} />;
+  }
   const { status, autoUpdate } = update;
   const listing = storeListing();
 
@@ -161,44 +278,32 @@ export function AppUpdates({ onVersionTap }: { onVersionTap?: () => void }) {
   }
 
   return (
-    <div className="mb-5 border-t border-border">
-      <div className="border-b border-border py-3.5">
-        <div className="flex min-h-9 items-center gap-3">
-          <div className="min-w-0 flex-1 select-none" onClick={onVersionTap}>
-            <p>{t("common.version", "Version")}</p>
-            <p className="text-[0.8125rem] leading-normal text-muted-foreground">
-              {APP_VERSION}
-            </p>
-          </div>
-          {action}
-        </div>
-        {/* Always mounted, so a screen reader hears the state change. */}
-        <p
-          role="status"
-          className="text-[0.8125rem] leading-normal text-muted-foreground"
-        >
-          {detail && <span className="mt-1.5 block">{detail}</span>}
-        </p>
-      </div>
-      <div className="flex min-h-11 items-center gap-4 border-b border-border py-3.5">
-        <div className="min-w-0 flex-1">
-          <label htmlFor={switchId}>
-            {t("settings.updates.auto", "Update automatically")}
-          </label>
-          <p className="text-[0.8125rem] leading-normal text-muted-foreground">
-            {t(
-              "settings.updates.autoHint",
-              "Download new versions and switch to them the next time you open Tasfer.",
-            )}
+    <Section>
+      <div className={rows.row}>
+        <div className={cn(rows.text, "select-none")} onClick={onVersionTap}>
+          <p className={rows.title}>{t("common.version", "Version")}</p>
+          <p className={cn(rows.hint, "tabular-nums")}>{APP_VERSION}</p>
+          {/* Always mounted, so a screen reader hears the state change. */}
+          <p role="status" className={rows.hint}>
+            {detail}
           </p>
         </div>
+        <div className={rows.control}>{action}</div>
+      </div>
+      <SettingRow
+        htmlFor={switchId}
+        title={t("settings.updates.auto", "Update automatically")}
+        hint={t(
+          "settings.updates.autoHint",
+          "Download new versions and switch to them the next time you open Tasfer.",
+        )}
+      >
         <Switch
           id={switchId}
           checked={autoUpdate}
           onCheckedChange={update.setAutoUpdate}
-          className="shrink-0"
         />
-      </div>
-    </div>
+      </SettingRow>
+    </Section>
   );
 }

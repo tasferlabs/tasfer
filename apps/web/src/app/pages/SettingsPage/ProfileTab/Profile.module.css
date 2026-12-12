@@ -1,25 +1,17 @@
-.container {
-  max-width: 800px;
-}
-
-.section {
-  margin-bottom: 2rem;
-}
-
-.avatarSection {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
-
+/* 48px on desktop, as the canvas draws it; 56px on a phone. */
 .avatarWrapper {
   position: relative;
-  width: 80px;
-  height: 80px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   overflow: hidden;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.avatarWrapper:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .avatar {
@@ -34,9 +26,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 2rem;
+  /* Initials in green on a faint green wash, as the canvas draws avatars. */
+  background: color-mix(in oklab, var(--primary) 22%, var(--background));
+  color: var(--primary);
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -46,70 +39,52 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--scrim);
   opacity: 0;
   transition: opacity 0.15s;
   color: white;
 }
 
-.avatarWrapper:hover .avatarOverlay {
+.avatarWrapper:hover .avatarOverlay,
+.avatarWrapper:focus-visible .avatarOverlay {
   opacity: 1;
 }
 
-.row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  /* The description wraps beside the control, so it needs room to stop short
-     of it rather than run up against its edge. */
-  gap: 1.5rem;
-  margin-bottom: 1rem;
-}
-
-.column {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.title {
-  font-weight: 600;
-}
-
-.nameInput {
-  width: 300px;
-}
-
+/* Two lines tall on desktop (the shared field starts taller), growing with
+   what is typed. */
 .deviceDescription {
-  width: 300px;
-  flex: none;
   resize: none;
+  min-height: calc(2 * 1.4em + 14px);
+  padding-block: 6px;
+  line-height: 1.4;
 }
 
+/* The tab's one main action, under the card: 14px below it, closer than the
+   22px between two groups. */
 .actions {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
+  justify-content: flex-end;
+  margin-top: -8px;
 }
 
-@media (max-width: 640px) {
-  .row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.75rem;
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .avatarWrapper {
+    width: 56px;
+    height: 56px;
   }
 
-  .nameInput,
+  .avatarPlaceholder {
+    font-size: 22px;
+  }
+
   .deviceDescription {
-    width: 100%;
-  }
-
-  .avatarSection {
-    justify-content: center;
+    min-height: 4rem;
+    padding-block: 0.75rem;
+    line-height: var(--chrome-leading);
   }
 
   .actions {
-    margin-top: 1rem;
+    margin-top: 0;
   }
 
   .actions button {
@@ -117,12 +92,10 @@
   }
 }
 
-/* Once the pane is within a hair of the page container's own width the gutters
-   are gone and its 1rem of padding is all that is left, so holding the tab at a
-   reading width would strand it against the start edge with the rest of the row
-   empty. See `.scrollHost` in SettingsPage.module.css. */
-@container settings (max-width: 1232px) {
-  .container {
-    max-width: none;
+/* Material look: the sheet runs edge to edge, so the save button keeps the
+   24px inset the rows have. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) .actions {
+    padding-inline: 24px;
   }
 }

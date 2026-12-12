@@ -1,59 +1,125 @@
-/* Tabs cap their own content for readability, but only while this pane is wide
-   enough to still show gutters around `.container`. They ask the pane, not the
-   viewport, because the resizable sidebar takes 300-500px the viewport does not
-   know about. Query bound: the 1200px container plus its 2rem of padding. */
+/* One centred column for every tab, as the canvas draws it: 760px wide, 12px
+   under the top bar, with the tab strip and every section on its start edge. */
 .scrollHost {
   height: 100%;
   overflow-y: auto;
-  container: settings / inline-size;
 }
 
 .container {
-  max-width: 1200px;
+  box-sizing: border-box;
+  max-width: calc(760px + 64px);
   margin: 0 auto;
-  padding: 0 1rem 1rem;
+  padding: 12px 32px 32px;
 }
 
+/* The top bar's title sits 6px in, like the other screens' titles. */
 .heading {
-  font-size: 1rem;
+  padding-inline: 6px;
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
   font-weight: 600;
 }
 
+/* The strip and the tab under it are 22px apart, the same gap as between two
+   sections. */
+.tabs {
+  gap: 22px;
+}
+
+/* The tab strip: a faint 34px track with the chosen tab cut out of it in the
+   page colour, behind a hairline. Sized here because the shared Tabs block is
+   the smaller segmented control. */
 .tabsList {
-  margin-block: 1.5rem;
+  align-self: flex-start;
+  max-width: 100%;
+  height: 34px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background-color: var(--hover);
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-/* Mobile: settings list + drawer */
-.list {
-  display: flex;
-  flex-direction: column;
-  margin-top: 1rem;
+.tabsList::-webkit-scrollbar {
+  display: none;
 }
 
-.listItem {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 0;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  background: none;
+.tab {
+  flex: none;
+  height: 28px;
+  /* 12px with the block's own 1px transparent border. */
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+}
+
+.tab[data-state="active"] {
+  background-color: var(--background);
+  box-shadow: 0 0 0 1px var(--hairline);
   color: var(--foreground);
-  font-size: 1rem;
-  cursor: pointer;
-  text-align: start;
-  width: 100%;
 }
 
-.listItem:first-child {
-  border-top: 1px solid var(--border);
+/* Inside the strip's 3px padding, so the scrolling strip does not clip it. */
+.tab:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 0;
 }
 
-.listItemLabel {
+/* Phone (SettingsPhone): the tabs as grouped cards that open a sheet. */
+
+/* The cards, stacked with the gap the drawer's other lists have. */
+.home {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+/* The avatar is 44px with 2px of air above and below, inside the row's own
+   10px padding: 68px in all, as the canvas draws it. */
+.profileRow {
+  min-height: 68px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  /* Initials in green on a faint green wash, as the canvas draws avatars. */
+  background-color: color-mix(in oklab, var(--primary) 24%, var(--background));
+  color: var(--primary);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.who {
+  display: flex;
   flex: 1;
+  min-width: 0;
+  flex-direction: column;
 }
 
-.listItemChevron {
+.who b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.who span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
   color: var(--muted-foreground);
 }
 
@@ -64,24 +130,43 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 1rem 1rem;
+  padding: 4px 16px 16px;
   overflow-y: auto;
 }
 
-@media (max-width: 640px) {
-  .container {
-    padding: 0 1rem;
+/* ── Material look ────────────────────────────────────────────────────────
+   The home is groups of tonal tiles 16px apart. The profile is a two-line
+   tile: a 40px avatar centred on the column the other rows' icons sit in, the
+   name, and a muted second line. A tab's sheet is edge to edge; its rows and
+   labels carry their own 24px inset. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) .home {
+    gap: 16px;
   }
 
-  .tabsList {
-    width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    margin-block: 1rem;
+  /* Doubled so it beats the row's own height whichever file loads last. */
+  :global([data-look="material"]) .profileRow.profileRow {
+    min-height: 72px;
   }
 
-  .tabsList::-webkit-scrollbar {
-    display: none;
+  :global([data-look="material"]) .avatar {
+    width: 40px;
+    height: 40px;
+    margin-inline: -8px;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .who b {
+    font-weight: 400;
+  }
+
+  :global([data-look="material"]) .who span {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  :global([data-look="material"]) .drawerBody {
+    padding: 0 0 16px;
   }
 }

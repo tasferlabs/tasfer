@@ -1,25 +1,20 @@
-.container {
-  max-width: 800px;
-}
-
-/* The entries read as one tinted block, set apart from the settings above. */
-.list {
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, var(--muted), transparent 50%);
-  overflow: hidden;
-}
-
+/* The entries are a card of their own, set apart from the settings above. */
 .item {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  padding: 0.875rem 1rem;
+  gap: 6px;
+  padding: 12px 14px;
   min-width: 0;
 }
 
-.item + .item {
-  border-top: 1px solid var(--border);
+.item + .item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 14px;
+  height: 1px;
+  background-color: var(--hairline);
 }
 
 .itemHeader {
@@ -33,7 +28,7 @@
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--destructive);
+  color: var(--foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -42,14 +37,18 @@
 
 .count {
   flex-shrink: 0;
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
 
 .time {
   flex-shrink: 0;
   margin-inline-start: auto;
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
 
@@ -58,6 +57,7 @@
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 0.75rem;
   line-height: 1.5;
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -68,7 +68,8 @@
 }
 
 .details {
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
 }
 
 .summary {
@@ -81,14 +82,21 @@
   color: var(--foreground);
 }
 
+.summary:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .stack {
   margin-top: 0.375rem;
   padding: 0.5rem 0.75rem;
   max-height: 16rem;
   overflow: auto;
-  border-radius: var(--radius-md, 6px);
-  /* Sits on the tinted list, so it steps back to the page colour. */
+  border-radius: var(--radius-control);
+  /* A well inside the card: the page colour and a hairline edge. */
   background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--hairline);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 0.6875rem;
   line-height: 1.6;
@@ -104,7 +112,15 @@
   margin-inline-start: -0.5rem;
 }
 
-/* The same block as the list, holding a centred note, so the tab keeps its
+/* On a phone the two buttons are taps of their own, so they get more height
+   than the compact size gives them. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .actions > * {
+    min-height: 44px;
+  }
+}
+
+/* The same card as the list, holding a centred note, so the tab keeps its
    shape when there is nothing to show. */
 .empty {
   display: flex;
@@ -114,45 +130,64 @@
   padding: 1.5rem 1rem;
   text-align: center;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
 }
 
 /* Phones: the sheet body is a fixed height, and the list is the only part that
-   scrolls. The description stays on top and the clear bar stays below. */
-@media (max-width: 640px) {
-  .container,
-  .container > .section {
-    display: flex;
-    flex-direction: column;
+   scrolls. The settings stay on top and the clear bar stays below. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .container {
     flex: 1;
     min-height: 0;
   }
 
-  /* Out-ranks the shared section's own padding whatever the CSS load order. */
-  .container > .section {
-    padding-bottom: 0;
+  .entries {
+    flex: 1;
+    /* Never squeezed to nothing when the sheet is short. */
+    min-height: 10rem;
   }
 
-  /* With nothing to scroll, the block takes the rest of the sheet. */
+  .list {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+
+  /* With nothing to scroll, the note takes the rest of the card. */
   .empty {
     flex: 1;
   }
 
-  .list {
-    min-height: 0;
-    overflow: hidden auto;
-    overscroll-behavior: contain;
+  .item {
+    padding: 12px 16px;
+  }
+
+  .item + .item::before {
+    inset-inline: 16px;
   }
 }
 
 .bottomBar {
   flex-shrink: 0;
-  margin-top: 1rem;
 }
 
-/* See `.container` in InformationTab/Information.module.css. */
-@container settings (max-width: 1232px) {
-  .container {
-    max-width: none;
+/* ── Material look ────────────────────────────────────────────────────────
+   The entries sit straight on the sheet, 24px in. They are long blocks of
+   code text, so the rule between two of them stays. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) .item {
+    padding: 12px 24px;
+  }
+
+  :global([data-look="material"]) .item + .item::before {
+    inset-inline: 24px;
+  }
+
+  :global([data-look="material"]) .actions > * {
+    min-height: 48px;
+  }
+
+  :global([data-look="material"]) .bottomBar {
+    padding-inline: 24px;
   }
 }

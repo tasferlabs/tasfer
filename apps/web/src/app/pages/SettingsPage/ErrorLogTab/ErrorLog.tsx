@@ -1,7 +1,7 @@
 import { Check, Copy, Github } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import useResponsive from "@/app/hooks/useResponsive";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
 import { Button } from "@/components/ui/button";
 import { RelativeDate } from "@/components/ui/relative-date";
 import { Switch } from "@/components/ui/switch";
@@ -18,9 +18,8 @@ import {
   buildErrorLogDiagnostics,
   buildErrorLogIssueUrl,
 } from "@/lib/reportIssue";
-import { cn } from "@/lib/utils";
-import { Section } from "../shared/Section";
-import rows from "../shared/rows.module.css";
+import { Section, SettingsStack } from "../shared/Section";
+import { SettingRow } from "../shared/SettingRow";
 import styles from "./ErrorLog.module.css";
 
 const COPIED_MS = 2000;
@@ -99,13 +98,13 @@ export function ErrorLog() {
   const { t } = useTranslation();
   const entries = useSyncExternalStore(subscribeErrorLog, getErrorLog);
   const enabled = useSyncExternalStore(subscribeErrorLog, isErrorLogEnabled);
-  // Matches the breakpoint where Settings becomes a list of bottom sheets.
-  const isMobile = useResponsive("(max-width: 640px)");
+  // The layout where Settings becomes a list of bottom sheets.
+  const { isMobile } = useMobileLayout();
+  const switchId = useId();
 
   return (
-    <div className={styles.container}>
+    <SettingsStack className={styles.container}>
       <Section
-        className={styles.section}
         // On a phone the sheet's header already says "Error log".
         title={isMobile ? undefined : t("settings.errorLog.title", "Error log")}
         description={t("settings.errorLog.description", {
@@ -114,58 +113,52 @@ export function ErrorLog() {
             "Errors the app ran into on this device, kept for {{count, number}} days. They stay only here, and nothing is sent anywhere unless you report one.",
         })}
       >
-        <div className={rows.row}>
-          <div>
-            <p className={cn("text-sm", rows.title)}>
-              {t("settings.errorLog.enable", "Keep an error log")}
-            </p>
-            <p className="text-sm opacity-75">
-              {t(
-                "settings.errorLog.enableDescription",
-                "Save errors the app runs into on this device. Turning this off deletes the saved ones.",
-              )}
-            </p>
-          </div>
+        <SettingRow
+          htmlFor={switchId}
+          title={t("settings.errorLog.enable", "Keep an error log")}
+          hint={t(
+            "settings.errorLog.enableDescription",
+            "Save errors the app runs into on this device. Turning this off deletes the saved ones.",
+          )}
+        >
           <Switch
+            id={switchId}
             checked={enabled}
             onCheckedChange={setErrorLogEnabled}
             aria-label={t("settings.errorLog.enable", "Keep an error log")}
           />
-        </div>
+        </SettingRow>
 
         {enabled && !isMobile && (
-          <div className={rows.row}>
-            <div>
-              <p className={cn("text-sm", rows.title)}>
-                {t("settings.errorLog.clearAll", "Clear all")}
-              </p>
-              <p className="text-sm opacity-75">
-                {t(
-                  "settings.errorLog.clearAllDescription",
-                  "Delete every error saved on this device",
-                )}
-              </p>
-            </div>
+          <SettingRow
+            title={t("settings.errorLog.clearAll", "Clear all")}
+            hint={t(
+              "settings.errorLog.clearAllDescription",
+              "Delete every error saved on this device",
+            )}
+          >
             <Button
-              variant="outline"
+              variant="destructive"
               onClick={clearErrorLog}
               disabled={entries.length === 0}
             >
               {t("common.clear", "Clear")}
             </Button>
-          </div>
+          </SettingRow>
         )}
+      </Section>
 
+      <Section className={styles.entries} cardClassName={styles.list}>
         {!enabled ? (
-          <div className={cn(styles.list, styles.empty)}>
+          <div className={styles.empty}>
             {t("settings.errorLog.off", "The error log is off.")}
           </div>
         ) : entries.length === 0 ? (
-          <div className={cn(styles.list, styles.empty)}>
+          <div className={styles.empty}>
             {t("settings.errorLog.empty", "No errors recorded.")}
           </div>
         ) : (
-          <ul className={styles.list}>
+          <ul>
             {entries.map((entry) => (
               <ErrorLogItem key={entry.id} entry={entry} />
             ))}
@@ -177,11 +170,15 @@ export function ErrorLog() {
           that stays in view. */}
       {isMobile && enabled && entries.length > 0 && (
         <div className={styles.bottomBar}>
-          <Button variant="outline" className="w-full" onClick={clearErrorLog}>
+          <Button
+            variant="destructive"
+            className="w-full"
+            onClick={clearErrorLog}
+          >
             {t("settings.errorLog.clearAll", "Clear all")}
           </Button>
         </div>
       )}
-    </div>
+    </SettingsStack>
   );
 }

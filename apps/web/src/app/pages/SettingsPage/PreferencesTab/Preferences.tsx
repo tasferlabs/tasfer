@@ -1,4 +1,4 @@
-import styles from "./Preferences.module.css";
+import { SettingsStack } from "../shared/Section";
 import {
   DisplayDensity,
   LanguageSelect,
@@ -7,10 +7,10 @@ import {
 
 export function Preferences() {
   return (
-    <div className={styles.container}>
+    <SettingsStack>
       <LanguageSelect />
       <DisplayDensity />
       <ThemeSelect />
-    </div>
+    </SettingsStack>
   );
 }

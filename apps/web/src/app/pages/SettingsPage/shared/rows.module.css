@@ -1,29 +1,301 @@
-/* A labelled setting on the start side, its control on the end side. Shared by
-   the tabs that lay their settings out as rows. */
-.row {
+/* Rows inside a settings card (see Section.tsx).
+   `.row` is a labelled setting: text on the start side, its control on the end.
+   `.nav` is a row you press: icon, label, an optional value, a chevron.
+   Both draw the hairline that separates them from the row above.
+   The Material look redraws them in the block at the end of this file. */
+.row,
+.nav {
+  position: relative;
   display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  text-align: start;
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+  color: var(--foreground);
+}
+
+.row {
   justify-content: space-between;
-  margin-bottom: 1rem;
+  min-height: 56px;
+}
+
+/* A row whose control is taller than its text (a text area): the text stays
+   at the top instead of floating to the middle. */
+.top {
+  align-items: flex-start;
+}
+
+.nav {
+  min-height: 40px;
+  padding-block: 6px;
+  border: 0;
+  background: none;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+:is(.row, .nav) + :is(.row, .nav)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  /* Desktop: the rule runs the card's full width, as the canvas draws it. */
+  inset-inline: 0;
+  height: 1px;
+  background-color: var(--hairline);
+}
+
+@media (hover: hover) {
+  .nav:hover {
+    background-color: var(--hover);
+  }
+}
+
+/* The finger's held state is `data-pressed` (see press.ts); `:active` is the
+   mouse's. `--press-plain: 0` says this fill is the whole held look. */
+.nav:active:not([data-touch]),
+.nav[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.nav:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+
+.nav:disabled {
+  opacity: 0.5;
+  cursor: default;
+  background: none;
+}
+
+.navIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
+}
+
+.navLabel {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.navValue {
+  flex: none;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+}
+
+:global([dir="rtl"]) .chevron {
+  transform: scaleX(-1);
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .title {
-  font-weight: 600;
+  margin: 0;
+  font-weight: 500;
 }
 
-.selectTrigger {
-  margin-inline-start: 1rem;
-  width: 200px;
+.hint {
+  margin: 0;
+  font-size: var(--chrome-size-sm);
+  line-height: 1.4;
+  color: var(--muted-foreground);
 }
 
-@media (max-width: 640px) {
-  .row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.75rem;
+/* A link under the hint, for a second, quieter thing the row can do. */
+.link {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--chrome-size-sm);
+  line-height: 1.4;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--primary);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+/* A field on the end side of a row. A picker (select, time zone) is 210px; a
+   field you type in is 260px. */
+.field,
+.fieldWide {
+  width: 210px;
+  max-width: 100%;
+}
+
+.fieldWide {
+  width: 260px;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .row,
+  .nav {
+    gap: 12px;
+    min-height: 52px;
+    padding: 10px 16px;
   }
 
-  .selectTrigger {
-    margin-inline-start: 0;
+  :is(.row, .nav) + :is(.row, .nav)::before {
+    inset-inline: 16px;
+  }
+
+  .navLabel {
+    font-weight: 400;
+  }
+
+  .text {
+    gap: 1px;
+  }
+
+  /* The rule starts after the icon, as the phone lists draw it. */
+  .nav[data-icon] + .nav[data-icon]::before {
+    inset-inline-start: 50px;
+  }
+
+  /* Phone row icons are green, as the canvas draws them. */
+  .navIcon {
+    width: 22px;
+    height: 22px;
+    color: var(--primary);
+  }
+
+  .hint {
+    font-size: var(--chrome-size-xs);
+    line-height: var(--chrome-leading-xs);
+  }
+
+  /* A row whose control is a field: the field drops under the text and takes
+     the full width, since there is no room for both side by side. */
+  .wide {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding-block: 12px;
+  }
+
+  .wide .text {
+    flex: none;
+  }
+
+  .wide .control,
+  .wide .field,
+  .wide .fieldWide {
     width: 100%;
+  }
+}
+
+/* ── Material look (phones that are not Apple's) ──────────────────────────
+   On the page (the settings home) a row is a tonal tile: 56px, 16px between
+   its parts, a grey 24px icon, no rule above it and no chevron at its end.
+   Inside a sheet (every tab) the sheet is already that tone, so rows are
+   plain and run edge to edge, 24px in, as the shared list rows do. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) :is(.row, .nav) {
+    gap: 16px;
+    min-height: 56px;
+    padding: 8px 16px;
+    border-radius: 4px;
+    background-color: var(--tile);
+  }
+
+  /* Title over a line of explanation: the two-line tile. */
+  :global([data-look="material"]) .row:has(.hint) {
+    min-height: 72px;
+  }
+
+  :global([data-look="material"]) :is(.row, .nav) + :is(.row, .nav)::before,
+  :global([data-look="material"]) .nav[data-icon] + .nav[data-icon]::before {
+    content: none;
+  }
+
+  :global([data-look="material"]) .nav:active:not([data-touch]),
+  :global([data-look="material"]) .nav[data-pressed] {
+    background-color: color-mix(in oklab, var(--foreground) 8%, var(--tile));
+  }
+
+  :global([data-look="material"]) .navIcon {
+    width: 24px;
+    height: 24px;
+    color: var(--muted-foreground);
+  }
+
+  :global([data-look="material"]) .chevron {
+    display: none;
+  }
+
+  /* What a row says at its end (a version, a count): 14/20, muted. */
+  :global([data-look="material"]) .navValue {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  :global([data-look="material"]) .text {
+    gap: 0;
+  }
+
+  :global([data-look="material"]) .title {
+    font-weight: 400;
+  }
+
+  :global([data-look="material"]) .hint {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  :global([data-look="material"]) .wide {
+    gap: 8px;
+    padding-block: 12px;
+  }
+
+  :global([data-look="material"] .surface-float) :is(.row, .nav) {
+    padding-inline: 24px;
+    border-radius: 0;
+    background-color: transparent;
+  }
+
+  :global([data-look="material"] .surface-float) .nav:active:not([data-touch]),
+  :global([data-look="material"] .surface-float) .nav[data-pressed] {
+    background-color: var(--pressed);
   }
 }

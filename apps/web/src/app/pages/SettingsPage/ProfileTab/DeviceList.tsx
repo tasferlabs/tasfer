@@ -33,7 +33,9 @@ import {
 import type { DeviceInfo } from "@/platform";
 import { cn } from "@/lib/utils";
 import styles from "./DeviceList.module.css";
-import useResponsive from "@/app/hooks/useResponsive";
+import { Section } from "../shared/Section";
+import { NavRow, SettingRow } from "../shared/SettingRow";
+import rows from "../shared/rows.module.css";
 
 /**
  * When this device last heard from another one, by either of the two signals a
@@ -68,11 +70,15 @@ function byActivity(a: DeviceInfo, b: DeviceInfo): number {
 }
 
 /**
- * The whole devices section of Profile: what this identity is joined to, how
- * many, and the two ways in. It keeps the shape the rest of the tab uses — a
- * heading, one line under it, controls on the end side — so the count rides in
- * the button that acts on it rather than taking a line of its own. A count is a
- * fact about what managing would open, not a third thing to read.
+ * The whole devices group of Profile: what this identity is joined to, how
+ * many, and the two ways in. The count rides in the control that acts on it
+ * rather than taking a line of its own. A count is a fact about what managing
+ * would open, not a third thing to read.
+ *
+ * On desktop it is one row, meant to close the Profile card: the explanation
+ * with a quiet "Manage devices" link under it, and the link-a-device button on
+ * the end side. On a phone it is a card of its own with the two ways in as two
+ * rows.
  *
  * Linking is the section's own action and belongs to Profile, which owns the
  * dialog, so it arrives as `onLinkDevice`.
@@ -87,8 +93,8 @@ function byActivity(a: DeviceInfo, b: DeviceInfo): number {
 export function DeviceList({ onLinkDevice }: { onLinkDevice: () => void }) {
   const { t } = useTranslation();
   const devices = useOwnDevices();
+  const { isMobile } = useMobileLayout();
   const [open, setOpen] = useState(false);
-  const isSmallScreen = useResponsive("(max-width: 768px)");
 
   // What the count is a count of: the devices this one still talks to. A paused
   // device is one the person has already set aside, and the manager keeps it
@@ -106,58 +112,67 @@ export function DeviceList({ onLinkDevice }: { onLinkDevice: () => void }) {
           count: liveCount,
         });
 
-  return (
-    <>
-      <div className={styles.summary}>
-        <div className={styles.summaryText}>
-          <p className={styles.summaryTitle}>
-            {t("device.sectionTitle", "Your devices")}
-          </p>
-          <p className={styles.summaryDescription}>
-            {t(
-              "device.sectionDescription",
-              "Linked devices share all your spaces and appear as you.",
-            )}
-          </p>
-
-          {/* Stands where the plain count used to, carrying it: how many
-              devices there are answers what managing would open, so it belongs
-              under the section's text rather than beside the button linking
-              one, where the two would read as rival options. It wears the link
-              colour all the same — it is a way in, not a third line to read.
-              It appears on having devices, not on the count being above zero:
-              with every one of them paused, the way back to them is exactly
-              what the person came for. */}
-          {devices.length > 0 && !isSmallScreen && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className={styles.summaryManage}
-              onClick={() => setOpen(true)}
-            >
-              {manageLabel}
-            </Button>
+  // The manager appears on having devices, not on the count being above zero:
+  // with every one of them paused, the way back to them is exactly what the
+  // person came for.
+  if (!isMobile) {
+    return (
+      <>
+        <SettingRow
+          title={t("device.sectionTitle", "Your devices")}
+          hint={t(
+            "device.sectionDescription",
+            "Linked devices share all your spaces and appear as you.",
           )}
-        </div>
-
-        <div className={styles.summaryActions}>
-          <Button variant="outline" onClick={onLinkDevice}>
-            <MonitorSmartphone size={16} />
+          link={
+            devices.length > 0 && (
+              <button
+                type="button"
+                className={rows.link}
+                onClick={() => setOpen(true)}
+              >
+                {manageLabel}
+              </button>
+            )
+          }
+        >
+          <Button type="button" variant="secondary" onClick={onLinkDevice}>
+            <MonitorSmartphone className="size-3.5" aria-hidden />
             {t("device.title", "Link a device")}
           </Button>
-        </div>
-        {devices.length > 0 && isSmallScreen && (
-          <Button
-            variant="ghost"
-            // size="sm"
-            // className={styles.summaryManage}
-            onClick={() => setOpen(true)}
-            // className="mt-2"
-          >
-            {manageLabel}
-          </Button>
+        </SettingRow>
+
+        <DeviceManager devices={devices} open={open} onOpenChange={setOpen} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Section
+        title={t("device.sectionTitle", "Your devices")}
+        description={t(
+          "device.sectionDescription",
+          "Linked devices share all your spaces and appear as you.",
         )}
-      </div>
+      >
+        <NavRow
+          icon={MonitorSmartphone}
+          label={t("device.title", "Link a device")}
+          onClick={onLinkDevice}
+        />
+        {/* Carries the count: how many devices there are answers what managing
+            would open. It appears on having devices, not on the count being
+            above zero: with every one of them paused, the way back to them is
+            exactly what the person came for. */}
+        {devices.length > 0 && (
+          <NavRow
+            icon={Laptop}
+            label={manageLabel}
+            onClick={() => setOpen(true)}
+          />
+        )}
+      </Section>
 
       <DeviceManager devices={devices} open={open} onOpenChange={setOpen} />
     </>
@@ -305,9 +320,9 @@ function DeviceManager({
 
       {/* This surface's dialog wears no close cross, so it says its own way out.
           Nothing here is staged — every button has already taken effect — so it
-          dismisses rather than commits. */}
-      <div className={styles.footer}>
-        <Button variant="outline" onClick={() => onOpenChange(false)}>
+          dismisses rather than commits. Material: a text button. */}
+      <div className={styles.footer} data-buttons="text">
+        <Button variant="secondary" onClick={() => onOpenChange(false)}>
           {t("common.done", "Done")}
         </Button>
       </div>
@@ -326,7 +341,7 @@ function DeviceManager({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={styles.dialog}>{body}</DialogContent>
+      <DialogContent>{body}</DialogContent>
     </Dialog>
   );
 }
