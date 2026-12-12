@@ -107,9 +107,20 @@ export function wallNow(): Date {
 
 // ── Helpers ──
 
+// The label beside an hour line. On a 24-hour clock a bare "9" does not read
+// as a time, so it is "09:00"; a 12-hour clock already says "9 AM".
 export function formatHour(hour: number): string {
   const date = new Date();
   date.setHours(hour, 0, 0, 0);
+  const clock = createDateTimeFormatter({ hour: "2-digit", minute: "2-digit" });
+  if (clock.resolvedOptions().hour12 === false) {
+    // h23, so midnight is "00:00" and never "24:00".
+    return new Intl.DateTimeFormat(clock.resolvedOptions().locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(date);
+  }
   return formatTimePreferred(date, { hour: "numeric" });
 }
 
@@ -125,7 +136,7 @@ export function formatDate(date: Date): string {
 export function formatWeekRange(date: Date): string {
   const { start, end } = getWeekRange(date);
   const formatter = createDateTimeFormatter({
-    month: "long",
+    month: "short",
     day: "numeric",
     year: "numeric",
   });
@@ -184,6 +195,27 @@ export function formatTime(minutes: number): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/**
+ * A time short enough for the narrow hour gutter. On the hour it matches the
+ * gutter's own labels ("13:00", "1 PM"); off the hour a 12-hour clock drops
+ * its AM/PM ("12:45"), which the hour labels around it already say.
+ */
+export function formatGutterTime(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (m === 0) return formatHour(h);
+  const date = new Date();
+  date.setHours(h, m, 0, 0);
+  const clock = createDateTimeFormatter({ hour: "numeric", minute: "2-digit" });
+  if (clock.resolvedOptions().hour12 === false) return clock.format(date);
+  return clock
+    .formatToParts(date)
+    .filter((part) => part.type !== "dayPeriod")
+    .map((part) => part.value)
+    .join("")
+    .trim();
 }
 
 export function formatEventTime(
@@ -304,20 +336,21 @@ export function getEventLaneInsets(
   const startFraction = lane / laneCount;
   const endFraction = (lane + 1) / laneCount;
   const remainingFraction = 1 - endFraction;
-  const baseStart = compact ? 0 : 68;
-  const baseEnd = compact ? 0 : 8;
   const startGap = lane > 0 ? 2 : 0;
   const endGap = lane < laneCount - 1 ? 2 : 0;
-  const startOffset =
-    baseStart * (1 - startFraction) - baseEnd * startFraction + startGap;
-  const endOffset =
-    -baseStart * remainingFraction +
-    baseEnd * (1 - remainingFraction) +
-    endGap;
-
+  // The lanes share what is left inside the column's own gutters. The gutters
+  // are CSS variables so each layout can set its own: a week column keeps 3px
+  // at its start and 6px at its end on a wide window and nothing on a phone;
+  // a day column starts after the hour labels.
+  const start = compact
+    ? "var(--week-inset-start, 3px)"
+    : "var(--day-inset-start, 59px)";
+  const end = compact
+    ? "var(--week-inset-end, 6px)"
+    : "var(--day-inset-end, 6px)";
   return {
-    insetInlineStart: `calc(${startFraction * 100}% + ${startOffset}px)`,
-    insetInlineEnd: `calc(${remainingFraction * 100}% + ${endOffset}px)`,
+    insetInlineStart: `calc(${startFraction * 100}% + ${start} * ${1 - startFraction} - ${end} * ${startFraction} + ${startGap}px)`,
+    insetInlineEnd: `calc(${remainingFraction * 100}% - ${start} * ${remainingFraction} + ${end} * ${1 - remainingFraction} + ${endGap}px)`,
   };
 }
 
@@ -325,6 +358,16 @@ export function shortDayName(date: Date): string {
   return formatDatePreferred(date, { weekday: "short" });
 }
 
+/** One letter for the day ("M"), for the phone's week strip. */
+export function narrowDayName(date: Date): string {
+  return formatDatePreferred(date, { weekday: "narrow" });
+}
+
+export function formatMonthShort(date: Date): string {
+  return formatDatePreferred(date, { month: "short" });
+}
+
+/** The month's whole name ("December"): the title of the Material top bar. */
 export function formatMonthLong(date: Date): string {
   return formatDatePreferred(date, { month: "long" });
 }

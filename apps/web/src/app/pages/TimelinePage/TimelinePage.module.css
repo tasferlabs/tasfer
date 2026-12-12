@@ -1,19 +1,64 @@
+/* Rows here are the shared `list-row` (and `list-card` on phone); this file
+   only adds what the timeline needs on top. Colours come from the shared
+   tokens in styles.css. */
+
 .container {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  font-family: var(--font-chrome);
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
 }
 
 /* ── Top bar ── */
 
 .headerTitle {
+  font-family: var(--font-chrome);
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
   font-weight: 600;
-  font-size: 1rem;
-  letter-spacing: -0.01em;
+  color: var(--foreground);
   /* Align with the list row content below it. The top bar pads 0.5rem; the
-     row text sits at .list (0.75rem) + .row (0.625rem) from the frame edge. */
-  padding-inline-start: 0.875rem;
+     row text sits at .list (8px) + row (8px) from the frame edge. */
+  padding-inline-start: 0.5rem;
+}
+
+/* Phone: the title sits in the middle of the screen with a quiet line under
+   it. The bar's slot starts after the 44px back button, so the end margin
+   mirrors that start (button plus its gap, less the bar's end padding) to
+   centre the pair on the screen rather than on the slot. */
+.mobileHeader {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-inline-end: 56px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.mobileHeader b {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.mobileHeader span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--muted-foreground);
 }
 
 /* Selected-page cluster lifted into the top action bar on desktop, so the
@@ -24,34 +69,16 @@
   gap: 0.625rem;
   min-width: 0;
   margin-inline-start: auto;
-  padding-inline: 0.75rem;
-}
-
-.headerDot {
-  flex: 0 0 auto;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--muted-foreground);
-}
-
-.headerSelTitle {
-  min-width: 0;
-  max-width: 28ch;
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding-inline: 0.5rem;
 }
 
 .headerSelMeta {
   flex: 0 0 auto;
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
   white-space: nowrap;
-  padding-inline-end: 0.25rem;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 980px) {
@@ -75,10 +102,27 @@
   flex: 0 0 auto;
   width: clamp(280px, 28%, 380px);
   min-width: 240px;
-  max-width: 560px;
-  overflow-y: auto;
+  /* Never past half the page, so the preview beside it keeps its room. */
+  max-width: min(400px, 50%);
+  overflow: hidden;
+  border-inline-end: 1px solid var(--hairline);
+}
+
+/* The list scrolls in the same thin overlay scrollbar as the app sidebar. */
+.listScroll {
+  height: 100%;
+}
+
+.listScroll > :global([data-radix-scroll-area-viewport]) {
   overscroll-behavior: contain;
-  border-inline-end: 1px solid var(--border);
+}
+
+/* Radix wraps the content in a `display: table` div that grows to its widest
+   row; as a block the rows stay as wide as the pane and their titles
+   truncate. */
+.listScroll > :global([data-radix-scroll-area-viewport]) > div {
+  display: block !important;
+  min-width: 0 !important;
 }
 
 .previewPane {
@@ -108,13 +152,12 @@
   -webkit-app-region: no-drag;
 }
 
-/* Fill the whole 6px handle on hover/drag, matching the main app sidebar's
-   resize bar width rather than a thin hairline. */
+/* Grey, not green: a resize handle is not a main action. */
 .resizer::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: var(--primary);
+  background: color-mix(in oklab, var(--foreground) 18%, transparent);
   opacity: 0;
   transition: opacity 0.15s ease;
 }
@@ -140,91 +183,67 @@
   bottom: 100%;
   width: 1px;
   height: 100vh;
-  background: var(--border);
+  background: var(--hairline);
   pointer-events: none;
 }
 
-/* ── List ── */
+/* ── Desktop list ── */
 
 .list {
   display: flex;
   flex-direction: column;
-  padding: 0.75rem;
-  gap: 0.25rem;
+  gap: 12px;
+  padding: 8px;
 }
 
-/* Shared row shell: a main content area plus a trailing Restore control. The
-   hover/active highlight lives here so it spans the full row width. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* "Today", then one label per month. */
+.groupLabel {
+  padding: 4px 8px;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* The locale gives "today" in lower case. */
+.groupLabel::first-letter,
+.mobileGroupLabel::first-letter {
+  text-transform: uppercase;
+}
+
 .row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding-inline-end: 0.25rem;
-  border-radius: 8px;
   color: var(--foreground);
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
+  flex: none;
 }
 
-.row:hover {
-  background: color-mix(in srgb, var(--accent), transparent 35%);
-}
-
-.rowActive,
-.rowActive:hover {
-  background: var(--accent);
-}
-
-/* Accent rail on the selected row — uses the page's own color when set. */
-.rowActive::before {
-  content: "";
-  position: absolute;
-  inset-block: 0.375rem;
-  inset-inline-start: 0;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--row-accent, var(--page-color-default));
-}
-
-/* Content area: dot/icon + title + meta. Carries the inner padding so the
-   shell stays edge-to-edge for the highlight. */
-.rowMain {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  padding: 0.5rem 0.625rem;
-}
-
-/* Page rows are the selection target — the whole row opens the preview, so it's
-   clickable and keyboard-focusable. The Restore icon is the only nested button. */
+/* Every row is a selection target: the whole row opens its preview or
+   details, so it's clickable and keyboard-focusable. */
 .pageRow {
   cursor: pointer;
 }
 
-.pageRow:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
+/* The page glyph carries the page's own colour when it has one, otherwise the
+   same colour as every other row icon. */
+.pageIcon {
+  color: var(--row-accent, var(--muted-foreground));
 }
 
-/* Page glyph, mirroring the muted folder on space rows. Tinted with the page's
-   own color when it has one (carried by --row-accent on the row), otherwise
-   muted so a colorless page stays quiet. */
-.pageIcon {
-  flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
-  color: var(--row-accent, var(--muted-foreground));
+/* Phone row icons are green; a page with its own colour keeps it. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .pageIcon {
+    color: var(--row-accent, var(--primary));
+  }
 }
 
 .rowTitle {
   flex: 1;
   min-width: 0;
-  font-size: 0.875rem;
-  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -237,7 +256,9 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: 12ch;
-  font-size: 0.6875rem;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
+  font-weight: 400;
   color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;
@@ -246,23 +267,23 @@
 
 .rowMeta {
   flex: 0 0 auto;
-  font-size: 0.6875rem;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
+  font-weight: 400;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 
-/* Space rows aren't selectable — the Restore button is the only target — and
-   settings rows are a record with no action at all, so neither takes the
-   row-wide hover highlight that page rows use. */
-.spaceRow:hover,
-.settingRow:hover {
-  background: transparent;
-}
-
 /* A settings change is a sentence with names in it, too long for one line in
    a narrow list, so it wraps above its author and time. */
-.settingRow .rowMain {
+.settingRow {
   align-items: flex-start;
+  padding-block: 6px;
+}
+
+.settingRow > svg {
+  /* Centre on the first line of the title. */
+  margin-top: 1px;
 }
 
 /* A join by one of this person's devices has a note on hover; the dotted
@@ -274,27 +295,15 @@
   cursor: default;
 }
 
-.settingIcon {
-  flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
-  /* Center on the first line of the 0.875rem title. */
-  margin-top: 0.125rem;
-  color: var(--muted-foreground);
-}
-
 .settingText {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: 2px;
 }
 
 .settingTitle {
-  font-size: 0.875rem;
-  font-weight: 500;
-  line-height: 1.3;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -302,128 +311,53 @@
   overflow: hidden;
 }
 
-.spaceIcon {
-  flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
-  color: var(--muted-foreground);
-}
-
-/* Quiet recovery action: a muted icon button that reads as calm at rest and
-   lifts to a soft pill on hover/focus. The boldness is spent on one honest
-   micro-interaction — the counter-clockwise arrow winds further back, echoing
-   the undo it performs. */
-.restore {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  transition:
-    color 140ms ease,
-    background-color 140ms ease;
-}
-
-.restore:hover {
-  color: var(--foreground);
-  background: color-mix(in srgb, var(--accent), transparent 30%);
-}
-
-.restore:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
-.restore:disabled {
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.restoreIcon {
-  width: 15px;
-  height: 15px;
-  transition: transform 240ms cubic-bezier(0.34, 1.2, 0.64, 1);
-}
-
-.restore:hover .restoreIcon,
-.restore:focus-visible .restoreIcon {
-  transform: rotate(-55deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .restoreIcon {
-    transition: none;
-  }
-  .restore:hover .restoreIcon,
-  .restore:focus-visible .restoreIcon {
-    transform: none;
-  }
-}
-
-/* ── Mobile touch list ──
-   Distinct from the desktop master–detail list: roomy two-line rows whose only
-   job is to open the item. Restore lives inside the drawer, so there is no
-   inline control to catch a stray thumb. */
+/* ── Phone list ──
+   Dated groups, each one curved card of two-line rows. A row's only job is to
+   open the item; Restore lives inside the sheet, so there is no inline control
+   to catch a stray thumb. */
 
 .mobileList {
   display: flex;
   flex-direction: column;
+  gap: 22px;
+  /* The page frame does not scroll, so the list does. */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px
+    calc(
+      16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+    );
+}
+
+.mobileGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mobileGroupLabel {
   margin: 0;
-  padding: 0.5rem 0.5rem
-    max(0.5rem, env(safe-area-inset-bottom, 0px));
+  padding: 0 4px;
+  font-size: 20px;
+  line-height: 25px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.mobileCard {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
+/* The hairline between rows comes from the shared `list-card`, which also
+   handles rows wrapped in list items. */
+
 .mobileRow {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  width: 100%;
-  min-height: 3.75rem;
-  padding: 0.75rem 0.5rem 0.75rem 0.75rem;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
   color: var(--foreground);
-  text-align: start;
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 140ms ease;
-}
-
-/* Touch feedback only — no resting highlight, so the list stays quiet. */
-.mobileRow:active {
-  background: color-mix(in srgb, var(--accent), transparent 25%);
-}
-
-/* Settings changes are a record, not a target: no press feedback, no pointer. */
-.mobileRowStatic {
-  cursor: default;
-}
-
-.mobileRowStatic:active {
-  background: transparent;
-}
-
-.mobileRow:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
-/* The icon carries the page's own color so a deleted page keeps its identity;
-   spaces and colorless pages fall back to muted. */
-.mobileIcon {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  color: var(--row-accent, var(--muted-foreground));
 }
 
 .mobileText {
@@ -431,13 +365,10 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.1875rem;
 }
 
 .mobileTitle {
-  font-size: 0.9375rem;
   font-weight: 500;
-  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -456,15 +387,16 @@
 .mobileSub {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.3em;
   min-width: 0;
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
   color: var(--muted-foreground);
 }
 
 .mobileSubLabel {
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 16ch;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -472,7 +404,6 @@
 
 .mobileDot {
   flex: 0 0 auto;
-  opacity: 0.6;
 }
 
 .mobileTime {
@@ -481,10 +412,13 @@
 }
 
 .mobileChevron {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  color: color-mix(in srgb, var(--muted-foreground), transparent 35%);
+  width: 14px;
+  height: 14px;
+  color: color-mix(
+    in oklab,
+    var(--muted-foreground) 60%,
+    transparent
+  );
 }
 
 /* The chevron points toward the opening edge; flip it under RTL. */
@@ -492,55 +426,118 @@
   transform: scaleX(-1);
 }
 
-/* ── Mobile space restore sheet ──
+/* ── Phone space restore sheet ──
    Spaces have no page preview, so tapping one opens this compact confirm sheet
    with a single, deliberate Restore action. */
 .spaceSheet {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 4px;
   text-align: center;
-  padding: 1.5rem 1.5rem max(1.5rem, env(safe-area-inset-bottom, 0px));
+  padding: 20px 20px 16px;
 }
 
 .spaceSheetIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 3.25rem;
-  height: 3.25rem;
-  margin-bottom: 0.25rem;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 8px;
   border-radius: 16px;
   color: var(--muted-foreground);
-  background: color-mix(in srgb, var(--muted-foreground), transparent 88%);
+  background: var(--pressed);
 }
 
 .spaceSheetTitle {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
   font-weight: 600;
-  letter-spacing: -0.01em;
   word-break: break-word;
 }
 
 .spaceSheetMeta {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
   color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 .spaceSheetHint {
-  margin: 0.25rem 0 0;
+  margin: 8px 0 0;
   max-width: 26rem;
-  font-size: 0.8125rem;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
 }
 
+/* The one main action: a full-width pill on the phone, a plain button in the
+   desktop pane. */
 .spaceSheetButton {
+  margin-top: 20px;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .spaceSheetButton {
+    width: 100%;
+  }
+}
+
+/* ── Change details ──
+   A settings change is only a record: the same compact sheet, with what is
+   known about the change in place of a Restore action. */
+.details {
+  align-self: stretch;
+  margin: 16px 0 0;
+  padding: 2px 14px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  text-align: start;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+}
+
+.detailRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 10px;
+}
+
+.detailRow + .detailRow {
+  box-shadow: inset 0 1px 0
+    color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.detailRow dt {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.detailRow dd {
+  margin: 0;
+  min-width: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Desktop: the details sit centred in the preview pane. */
+.detailsPane {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.detailsPane > * {
   width: 100%;
-  max-width: 18rem;
-  margin-top: 0.875rem;
+  max-width: 26rem;
 }
 
 /* ── Preview ── */
@@ -553,12 +550,15 @@
   min-height: 0;
 }
 
+/* Shown in the phone sheet only; desktop puts these in the top bar. */
 .previewHeader {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 1.25rem;
-  border-bottom: 1px solid var(--border);
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 14px 6px;
+  padding-inline-start: 20px;
 }
 
 .previewColor {
@@ -572,24 +572,25 @@
 .previewHeading {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
   min-width: 0;
   flex: 1;
 }
 
 .previewTitle {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
   font-weight: 600;
-  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .previewMeta {
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
   color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 .previewBody {
@@ -599,6 +600,17 @@
   position: relative;
 }
 
+/* In the phone sheet the page sits in its own well: page colour, hairline,
+   curved like a list card. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .previewBody {
+    margin: 6px 12px 12px;
+    border-radius: var(--radius-card);
+    background-color: var(--background);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+}
+
 .previewState {
   display: flex;
   align-items: center;
@@ -606,18 +618,19 @@
   height: 100%;
   padding: 2rem;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: var(--chrome-size);
 }
 
 /* ── Empty states ── */
 
 .empty,
-.previewEmpty {
+.previewEmpty,
+.previewBlank {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 4px;
   flex: 1;
   text-align: center;
   padding: 2rem;
@@ -628,35 +641,274 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 3.5rem;
-  height: 3.5rem;
-  margin-bottom: 0.5rem;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 12px;
   border-radius: 999px;
   color: var(--muted-foreground);
-  background: color-mix(in srgb, var(--muted-foreground), transparent 90%);
+  background: var(--pressed);
+}
+
+/* The preview body is not a flex box, so the blank state fills it itself. */
+.previewBlank {
+  height: 100%;
+}
+
+/* A faint drawing, as on the "No spaces open" screen. */
+.blankArt {
+  width: 150px;
+  max-width: 100%;
+  margin-bottom: 12px;
+  color: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
 }
 
 .previewEmpty .emptyIcon {
-  width: 3rem;
-  height: 3rem;
+  width: 48px;
+  height: 48px;
 }
 
 .emptyTitle {
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
   font-weight: 600;
   color: var(--foreground);
 }
 
 .emptyHint {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   max-width: 24rem;
 }
 
-/* ── Mobile preview drawer ── */
+/* ── Material look ──
+   Phones that are not Apple's. The same markup as above, drawn Material's
+   way: the title at the start of a docked bar, labelled groups of tonal
+   tiles, and sheets with a header row and plain action rows. The tiles
+   themselves come from the shared `list-card` and `list-row`. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  /* Top bar: title at the start, 22/28 regular, with a quiet second line. */
+  :global([data-look="material"]) .mobileHeader {
+    align-items: flex-start;
+    margin-inline-end: 0;
+    padding-inline: 4px;
+    text-align: start;
+  }
 
-.drawerContent {
-  height: 88vh;
-  padding: 0;
+  :global([data-look="material"]) .mobileHeader b {
+    font-size: var(--chrome-size-title);
+    line-height: var(--chrome-leading-title);
+    font-weight: 400;
+  }
+
+  :global([data-look="material"]) .mobileHeader span {
+    font-size: var(--chrome-size-xs);
+    line-height: var(--chrome-leading-xs);
+  }
+
+  /* The list: a section label per period, then its tiles. The label carries
+     the space between groups, so the groups themselves sit flush. */
+  :global([data-look="material"]) .mobileList {
+    gap: 0;
+    padding-top: 8px;
+  }
+
+  :global([data-look="material"]) .mobileGroup {
+    gap: 0;
+  }
+
+  /* 48px tall with the text in its lower 40px. Kept a block, not a flex box,
+     so the first letter can still be capitalised. */
+  :global([data-look="material"]) .mobileGroupLabel {
+    padding: 18px 16px 10px;
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  /* A two-line tile. A change that wraps onto a second line grows past it. */
+  :global([data-look="material"]) .mobileRow {
+    min-height: 72px;
+  }
+
+  :global([data-look="material"]) .mobileTitle {
+    font-weight: 400;
+  }
+
+  :global([data-look="material"]) .mobileSub {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  /* The whole tile opens the item; nothing points at it. */
+  :global([data-look="material"]) .mobileChevron {
+    display: none;
+  }
+
+  /* Leading icons are grey; a page with its own colour keeps it. */
+  :global([data-look="material"]) .pageIcon {
+    color: var(--row-accent, var(--muted-foreground));
+  }
+
+  /* ── Sheets ──
+     The header is the page options sheet's: a mark, the name in medium, a
+     quiet line under it. Below it come plain 56px rows, inset 24px. */
+  :global([data-look="material"]) .spaceSheet {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0 16px;
+    padding: 6px 0 8px;
+    text-align: start;
+  }
+
+  :global([data-look="material"]) .spaceSheetIcon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    margin-inline-start: 24px;
+    border-radius: 0;
+    background: none;
+  }
+
+  :global([data-look="material"]) .spaceSheetIcon svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  :global([data-look="material"]) .spaceSheetTitle {
+    grid-column: 2;
+    grid-row: 1;
+    padding-inline-end: 24px;
+    font-size: var(--chrome-size);
+    line-height: var(--chrome-leading);
+    font-weight: 500;
+  }
+
+  /* A change has no second line, so its sentence gets that room instead. */
+  :global([data-look="material"]) .changeSheet .spaceSheetTitle {
+    padding-block: 10px;
+  }
+
+  :global([data-look="material"]) .spaceSheetMeta {
+    grid-column: 2;
+    grid-row: 2;
+    padding-inline-end: 24px;
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  :global([data-look="material"]) .spaceSheetHint {
+    grid-column: 1 / -1;
+    max-width: none;
+    margin: 14px 0 0;
+    padding: 0 24px 8px;
+  }
+
+  /* The sheet's action: the shared row, lined up with the header. */
+  .sheetAction {
+    grid-column: 1 / -1;
+    padding-inline: 24px;
+    color: var(--foreground);
+  }
+
+  .sheetAction:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  /* What is known about a change: a label at the start, its value quiet at
+     the end, one 56px row each. No well and no rules. */
+  :global([data-look="material"]) .details {
+    grid-column: 1 / -1;
+    margin: 14px 0 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    font-size: var(--chrome-size);
+    line-height: var(--chrome-leading);
+  }
+
+  :global([data-look="material"]) .detailRow {
+    align-items: center;
+    min-height: 56px;
+    padding: 8px 24px;
+  }
+
+  :global([data-look="material"]) .detailRow + .detailRow {
+    box-shadow: none;
+  }
+
+  :global([data-look="material"]) .detailRow dt {
+    color: var(--foreground);
+  }
+
+  :global([data-look="material"]) .detailRow dd {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+    color: var(--muted-foreground);
+  }
+
+  /* ── Page preview sheet ──
+     The same header, with Restore as a text button at its end, and the page
+     in an outlined card as version history draws it. */
+  :global([data-look="material"]) .previewHeader {
+    gap: 16px;
+    min-height: 64px;
+    padding: 0 12px 8px;
+    padding-inline-start: 24px;
+  }
+
+  /* The dot takes an icon's 24px, so the name lines up with the rows. */
+  :global([data-look="material"]) .previewColor {
+    margin-inline: 7px;
+  }
+
+  :global([data-look="material"]) .previewTitle {
+    font-size: var(--chrome-size);
+    line-height: var(--chrome-leading);
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .previewMeta {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  /* The shared Button draws the text button (a text-sized `ghost`, see
+     TimelinePreview). Only the icon is this screen's: Material leaves it
+     out, so the label sits 12px in on both sides. */
+  :global([data-look="material"]) .previewRestore {
+    padding-inline: 12px;
+  }
+
+  :global([data-look="material"]) .previewRestore svg {
+    display: none;
+  }
+
+  :global([data-look="material"]) .previewBody {
+    margin: 0 16px 16px;
+    border-radius: 12px;
+  }
+
+  /* ── Empty states ── Regular weight, and a tonal disc behind the icon. */
+  :global([data-look="material"]) .emptyIcon {
+    background: var(--tile);
+  }
+
+  :global([data-look="material"]) .emptyTitle {
+    font-weight: 400;
+  }
+
+  /* Inside the preview card the line is a caption, not a screen title. */
+  :global([data-look="material"]) .previewBlank .emptyTitle {
+    font-size: var(--chrome-size);
+    line-height: var(--chrome-leading);
+    font-weight: 500;
+  }
 }

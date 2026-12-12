@@ -14,6 +14,7 @@ import i18next from "i18next";
 import { useTranslation } from "react-i18next";
 import {
   getPages,
+  useGetPages,
   useSearchPages,
   type IListPage,
   type ISearchPage,
@@ -87,13 +88,24 @@ type TagRowModel = {
  * mounts with a selection already made (e.g. picked via DraftParentSearch, or
  * pre-filled from the last used parent), the drill path opens to the selection's
  * ancestors so it appears selected in context.
+ *
+ * `full` draws it as a page list instead, one level at a time: see
+ * {@link DraftTagList}.
  */
 export function DraftTagPicker({
-  spaceId,
-  value,
-  onChange,
-  excludeId,
-}: {
+  full,
+  ...props
+}: DraftTagPickerProps & {
+  /**
+   * Draw the picker as a full-width page list that shows one level at a time,
+   * for a sheet with room for it, instead of rows of tags.
+   */
+  full?: boolean;
+}) {
+  return full ? <DraftTagList {...props} /> : <DraftTagRows {...props} />;
+}
+
+interface DraftTagPickerProps {
   spaceId: string | null;
   value: ISearchPage | null;
   onChange: (page: ISearchPage | null) => void;
@@ -103,7 +115,126 @@ export function DraftTagPicker({
    * the children of a page the user drilled into, and a hidden tag can't be.
    */
   excludeId?: string;
-}) {
+}
+
+/**
+ * The `full` look of {@link DraftTagPicker}: the pages inside the chosen
+ * parent as one card of full-width rows, like a space's page list on the
+ * phone. Tapping a row makes that page the parent and shows its sub-pages in
+ * place of the list; a page with none shows an empty card, since it can still
+ * hold the new page.
+ *
+ * It keeps no state of its own: `value` is the level on screen (null for the
+ * space's top level). The host steps back up by handing in the parent of
+ * `value`, which {@link parentOf} builds.
+ */
+function DraftTagList({
+  spaceId,
+  value,
+  onChange,
+  excludeId,
+}: DraftTagPickerProps) {
+  const { t } = useTranslation();
+  const { data } = useGetPages(spaceId, value?.id ?? null);
+  const pages = excludeId ? data?.filter((p) => p.id !== excludeId) : data;
+  // A page with no colour of its own takes its nearest coloured ancestor's,
+  // which for every row here is the level on screen or one above it.
+  const inherited =
+    value?.color ??
+    [...(value?.path ?? [])].reverse().find((p) => p.color)?.color ??
+    null;
+
+  // Nothing until the level has loaded: an empty card would read as "no pages".
+  if (!pages) return null;
+
+  return (
+    <div
+      className="list-card"
+      role="group"
+      aria-label={t("calendar.parentPage", "Parent page")}
+    >
+      {pages.map((page) => {
+        const color = page.color ?? inherited;
+        return (
+          <button
+            key={page.id}
+            type="button"
+            className="list-row"
+            onClick={() =>
+              onChange({
+                id: page.id,
+                title: page.title,
+                titleMd: page.titleMd,
+                parentId: page.parentId,
+                spaceId: page.spaceId ?? spaceId,
+                color: page.color ?? null,
+                path: value
+                  ? [
+                      ...(value.path ?? []),
+                      {
+                        id: value.id,
+                        title: value.title ?? "",
+                        titleMd: value.titleMd ?? undefined,
+                        color: value.color,
+                      },
+                    ]
+                  : [],
+              })
+            }
+          >
+            <span
+              aria-hidden
+              className="inline-block size-2.5 shrink-0 rounded-full"
+              style={{
+                backgroundColor: color || "var(--page-color-default)",
+                opacity: color ? 1 : 0.3,
+              }}
+            />
+            <span className="block min-w-0 flex-1 truncate text-start">
+              <TitlePreview title={page.title} titleMd={page.titleMd} />
+            </span>
+            {/* Every row opens: any page can hold the new one. Material rows
+                carry no chevron. */}
+            <span className="text-muted-foreground/60 material:hidden">
+              <ChevronRight aria-hidden className="size-3.5 rtl:-scale-x-100" />
+            </span>
+          </button>
+        );
+      })}
+      {pages.length === 0 && (
+        <p className="px-4 py-4 text-center text-muted-foreground">
+          {t("page.noPagesHere", "No pages here")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The page one level above `page` in a `full` {@link DraftTagPicker}, rebuilt
+ * from the path the picker handed out; null when `page` sits at the top level.
+ */
+export function parentOf(page: ISearchPage): ISearchPage | null {
+  const path = page.path ?? [];
+  const parent = path[path.length - 1];
+  if (!parent) return null;
+  return {
+    id: parent.id,
+    title: parent.title,
+    titleMd: parent.titleMd,
+    parentId: path[path.length - 2]?.id ?? null,
+    spaceId: page.spaceId,
+    color: parent.color ?? null,
+    path: path.slice(0, -1),
+  };
+}
+
+function DraftTagRows({
+  spaceId,
+  value,
+  onChange,
+  excludeId,
+}: DraftTagPickerProps) {
   const { t } = useTranslation();
   // The pages we've drilled into (each has children). `drillPath[i]` is the
   // opened page whose children fill row `i + 1`; row 0 is always the top level.
@@ -493,6 +624,13 @@ export function DraftTagPicker({
               isSelected && style.draftTagSelected,
               isOpen && style.draftTagOpen,
             )}
+            // The desktop popover tints the whole tag with this instead of
+            // showing the dot.
+            style={
+              resolvedColor
+                ? { ["--tag-color" as string]: resolvedColor }
+                : undefined
+            }
             onFocus={() => setCursor({ row: rowIndex, col: colIndex })}
             onClick={() => pick(rowModel, tag)}
           >

@@ -47,6 +47,7 @@ import {
   formatDate,
   formatWeekRange,
   formatTime,
+  formatGutterTime,
   formatTimeRange,
   isSameDay,
   getDayRange,
@@ -60,6 +61,8 @@ import {
   getEventLaneInsets,
   type CalendarEventLayout,
   shortDayName,
+  narrowDayName,
+  formatMonthShort,
   formatMonthLong,
   zonedWallDate,
   wallDateToUtcIso,
@@ -70,8 +73,21 @@ import {
 import { triggerHaptic } from "@/platform/bridge";
 import { EventCard } from "./EventCard";
 import { EventPreview } from "./EventPreview";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { DateTimePickerOverlay } from "@/components/datetimepickers/DateTimePickerOverlay";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  SquarePen,
+} from "lucide-react";
 import { DateTime } from "luxon";
 import style from "./CalendarPage.module.css";
 import clsx from "clsx";
@@ -82,6 +98,9 @@ export interface DraftEvent {
   scheduledAt: string;
   duration: number;
 }
+
+/** How close two gutter times can sit before they run into each other. */
+const DRAG_TIME_CLEARANCE_PX = 16;
 
 // ── Create-drag state ──
 
@@ -168,6 +187,7 @@ export default function CalendarPage() {
   const [today, setToday] = useState(() => wallNow());
   const isToday = isSameDay(selectedDate, today);
   const [miniCalOpen, setMiniCalOpen] = useState(false);
+
   const tz = getResolvedTimezone();
 
   // Overlay state derived from selectedDate
@@ -371,11 +391,19 @@ export default function CalendarPage() {
       viewMode === "week" ? getWeekRange(prevDate) : getDayRange(prevDate);
     const nextRange =
       viewMode === "week" ? getWeekRange(nextDate) : getDayRange(nextDate);
+    // The phone's day view shows the whole week in its strip, with a dot under
+    // each day that has something on it, so it reads the week as well.
+    const stripRange =
+      viewMode === "day" && isMobile ? getWeekRange(selectedDate) : null;
     return {
-      start: wallMsToInstantMs(prevRange.start),
-      end: wallMsToInstantMs(nextRange.end),
+      start: wallMsToInstantMs(
+        stripRange ? Math.min(prevRange.start, stripRange.start) : prevRange.start,
+      ),
+      end: wallMsToInstantMs(
+        stripRange ? Math.max(nextRange.end, stripRange.end) : nextRange.end,
+      ),
     };
-  }, [prevDate, nextDate, viewMode]);
+  }, [prevDate, nextDate, viewMode, isMobile, selectedDate]);
 
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const prevWeekDays = useMemo(() => getWeekDays(prevDate), [prevDate]);
@@ -2124,6 +2152,21 @@ export default function CalendarPage() {
     if (entry) toast({ message: entry.redoMessage });
   }, [popRedo, toast]);
 
+  // A new draft without a drag: the "c" key, and the phone's round button.
+  // Land where the user is looking: the next quarter-hour when today is on
+  // screen, the start of the working day otherwise. The draft opens with the
+  // title focused on desktop, so a whole event is "c", type, ⌘↵ — no pointer,
+  // and no drag to place a card the fields can restate.
+  const createPageAtDefaultTime = useCallback(() => {
+    const start = isToday
+      ? Math.ceil(nowMinutes / SNAP_MINUTES) * SNAP_MINUTES
+      : KEYBOARD_CREATE_START_MINUTES;
+    createPageAtTime(
+      Math.min(start, TOTAL_HOURS * 60 - KEYBOARD_CREATE_MINUTES),
+      KEYBOARD_CREATE_MINUTES,
+    );
+  }, [createPageAtTime, isToday, nowMinutes]);
+
   // ── Keyboard shortcuts ──
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -2167,21 +2210,10 @@ export default function CalendarPage() {
           e.preventDefault();
           goToToday();
           break;
-        case "c": {
+        case "c":
           e.preventDefault();
-          // Land where the user is looking: the next quarter-hour when today is
-          // on screen, the start of the working day otherwise. The draft opens
-          // with the title focused, so a whole event is "c", type, ⌘↵ — no
-          // pointer, and no drag to place a card the fields can restate.
-          const start = isToday
-            ? Math.ceil(nowMinutes / SNAP_MINUTES) * SNAP_MINUTES
-            : KEYBOARD_CREATE_START_MINUTES;
-          createPageAtTime(
-            Math.min(start, TOTAL_HOURS * 60 - KEYBOARD_CREATE_MINUTES),
-            KEYBOARD_CREATE_MINUTES,
-          );
+          createPageAtDefaultTime();
           break;
-        }
         case "1":
           e.preventDefault();
           setViewMode("day");
@@ -2196,12 +2228,10 @@ export default function CalendarPage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
-    createPageAtTime,
+    createPageAtDefaultTime,
     viewMode,
     previewPageId,
     draftEvent,
-    isToday,
-    nowMinutes,
     runUndo,
     runRedo,
   ]);
@@ -2250,6 +2280,7 @@ export default function CalendarPage() {
             onDelete={handleEventDelete}
             compact={viewMode === "week"}
             isDraft={page.id === "__draft__"}
+            selected={page.id === previewPageId}
           />
         ))}
 
@@ -2356,7 +2387,38 @@ export default function CalendarPage() {
     );
   }
 
+  // The start and end of the box being dragged in this week panel (a moved
+  // event's landing spot, or a new event being drawn). Week columns too narrow
+  // to hold the time inside the box show it in the hour gutter instead.
+  function getWeekDragTimes(days: Date[]): number[] {
+    let start: number;
+    let end: number;
+    if (activeDragPage) {
+      const ghostDay =
+        dragTargetDay || zonedWallDate(activeDragPage.scheduledAt);
+      if (!days.some((d) => isSameDay(d, ghostDay))) return [];
+      start = Math.max(
+        0,
+        Math.min(
+          pageToStartMin(activeDragPage) + dragDeltaMinutes,
+          TOTAL_HOURS * 60 - SNAP_MINUTES,
+        ),
+      );
+      end = start + (activeDragPage.duration || 60);
+    } else if (createDrag && days.some((d) => isSameDay(d, createDrag.date))) {
+      start = createDrag.startMinutes;
+      end = createDrag.endMinutes;
+    } else {
+      return [];
+    }
+    // A box too short for two lines of type keeps its start time only.
+    const roomForBoth =
+      ((end - start) / 60) * hourHeight >= DRAG_TIME_CLEARANCE_PX;
+    return roomForBoth && end <= TOTAL_HOURS * 60 ? [start, end] : [start];
+  }
+
   function renderWeekPanel(days: Date[], isCenter: boolean) {
+    const dragTimes = getWeekDragTimes(days);
     return (
       <div
         ref={isCenter ? gridRef : undefined}
@@ -2373,12 +2435,30 @@ export default function CalendarPage() {
               <div
                 key={hour}
                 className={style.weekTimeLabel}
+                // Step aside for a drag time that lands on this label. Only
+                // matters while the drag times are shown (narrow columns).
+                data-under-drag-time={
+                  dragTimes.some(
+                    (min) =>
+                      Math.abs((min / 60 - hour) * hourHeight) <
+                      DRAG_TIME_CLEARANCE_PX,
+                  ) || undefined
+                }
                 style={{ top: hour * hourHeight }}
               >
                 {formatHour(hour)}
               </div>
             ) : null,
           )}
+          {dragTimes.map((min) => (
+            <div
+              key={min}
+              className={style.weekDragTime}
+              style={{ top: (min / 60) * hourHeight }}
+            >
+              {formatGutterTime(min)}
+            </div>
+          ))}
         </div>
         {days.map((day, i) => {
           let dayPages = getPagesForDay(day);
@@ -2421,22 +2501,41 @@ export default function CalendarPage() {
     );
   }
 
+  // Every calendar view, in menu order. A new view is one more entry here.
+  const viewOptions: { mode: ViewMode; label: string }[] = [
+    { mode: "day", label: t("calendar.day", "Day") },
+    { mode: "week", label: t("calendar.week", "Week") },
+  ];
+  // Whether today is already on screen, so "Today" would do nothing.
+  const todayShown =
+    viewMode === "week"
+      ? weekDays.some((day) => isSameDay(day, today))
+      : isToday;
+
   return (
     <div className={style.container}>
       <TopActionBarPortal>
         <div className={style.headerNav}>
           <button
+            type="button"
             className={style.headerNavButton}
             onClick={() => goToDay(-1)}
+            aria-label={t("calendar.previous", "Previous")}
           >
             {isRtl ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
           </button>
-          <button className={style.todayButton} onClick={goToToday}>
+          <button
+            type="button"
+            className={style.todayButton}
+            onClick={goToToday}
+          >
             {t("common.today", "Today")}
           </button>
           <button
+            type="button"
             className={style.headerNavButton}
             onClick={() => goToDay(1)}
+            aria-label={t("calendar.next", "Next")}
           >
             {isRtl ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
           </button>
@@ -2449,49 +2548,33 @@ export default function CalendarPage() {
             ? formatDate(selectedDate)
             : formatWeekRange(selectedDate)}
         </span>
-        <button
-          className={clsx(
-            style.headerTitle,
-            style.headerTitleMobile,
-            style.miniCalTrigger,
-          )}
-          onClick={() => setMiniCalOpen(true)}
-        >
-          {formatMonthLong(selectedDate)}
-          <ChevronDown size={14} />
-        </button>
-        <button
-          className={clsx(style.todayButtonMobile, "ms-auto")}
-          onClick={goToToday}
-          aria-label={t("common.today", "Today")}
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        {/* Phone: the month. Glass draws a capsule with the short name ("Dec")
+            so the bar keeps free room beside "Today"; Material draws it as the
+            bar's title, the whole name with a drop-down arrow after it. */}
+        <div className={style.monthSlot}>
+          <button
+            type="button"
+            className={clsx(
+              style.headerTitle,
+              style.headerTitleMobile,
+              style.miniCalTrigger,
+              "glass-button w-auto px-4",
+            )}
+            onClick={() => setMiniCalOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={miniCalOpen}
           >
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <line x1="3" y1="10" x2="21" y2="10" />
-            <line x1="8" y1="2" x2="8" y2="6" />
-            <line x1="16" y1="2" x2="16" y2="6" />
-            <text
-              x="12"
-              y="19"
-              textAnchor="middle"
-              stroke="none"
-              fill="currentColor"
-              fontSize="8"
-              fontWeight="700"
-            >
-              {wallNow().getDate()}
-            </text>
-          </svg>
-        </button>
+            <span className={style.monthName}>
+              <span className="material:hidden">
+                {formatMonthShort(selectedDate)}
+              </span>
+              <span className="hidden material:inline">
+                {formatMonthLong(selectedDate)}
+              </span>
+            </span>
+            <ChevronDown size={14} aria-hidden />
+          </button>
+        </div>
         <DateTimePickerOverlay
           open={miniCalOpen}
           onClose={() => setMiniCalOpen(false)}
@@ -2512,26 +2595,79 @@ export default function CalendarPage() {
           maxDate="9999-12-31"
           minDate="0001-01-01"
         />
-        <div className={clsx(style.viewToggle, "me-4")}>
-          <button
-            className={`${style.viewToggleButton} ${viewMode === "day" ? style.viewToggleActive : ""}`}
-            onClick={() => setViewMode("day")}
-          >
-            {t("calendar.day", "Day")}
-          </button>
-          <button
-            className={`${style.viewToggleButton} ${viewMode === "week" ? style.viewToggleActive : ""}`}
-            onClick={() => setViewMode("week")}
-          >
-            {t("calendar.week", "Week")}
-          </button>
+        {/* Phone: "Today" shows only when today is off screen, and the view is
+            one control that opens a menu, so more views fit later. Glass draws
+            both as capsules; Material draws "Today" as an icon button with
+            today's number in a small square, and the view as a text button.
+            On a wide window the views stay a switch. */}
+        <div className={style.viewGroup}>
+          {!todayShown && (
+            <button
+              type="button"
+              className={clsx(
+                style.todayButtonMobile,
+                "glass-button w-auto px-4",
+              )}
+              onClick={goToToday}
+            >
+              <span className={style.todayLabel}>
+                {t("common.today", "Today")}
+              </span>
+              <span className={style.todayBadge} aria-hidden>
+                {today.getDate()}
+              </span>
+            </button>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className={clsx(
+                  style.viewMenuTrigger,
+                  "glass-button w-auto px-4",
+                )}
+              >
+                {viewOptions.find((o) => o.mode === viewMode)?.label}
+                <ChevronDown size={14} aria-hidden />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto">
+              <DropdownMenuRadioGroup
+                value={viewMode}
+                onValueChange={(mode) => setViewMode(mode as ViewMode)}
+              >
+                {viewOptions.map((o) => (
+                  <DropdownMenuRadioItem key={o.mode} value={o.mode}>
+                    {o.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className={style.viewToggle}>
+            {viewOptions.map((o) => (
+              <button
+                type="button"
+                key={o.mode}
+                className={clsx(
+                  style.viewToggleButton,
+                  viewMode === o.mode && style.viewToggleActive,
+                )}
+                aria-pressed={viewMode === o.mode}
+                onClick={() => setViewMode(o.mode)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
         </div>
       </TopActionBarPortal>
 
       {allDayPages.length > 0 && (
         <div className={style.allDaySection}>
           {allDayPages.map((page) => (
-            <div
+            <button
+              type="button"
               key={page.id}
               className={style.allDayBadge}
               onClick={() => navigate(`/page/${page.id}`)}
@@ -2541,16 +2677,12 @@ export default function CalendarPage() {
                   (page.path &&
                     [...page.path].reverse().find((p) => p.color)?.color) ??
                   null;
-                return c
-                  ? {
-                      backgroundColor: `color-mix(in srgb, ${c}, transparent 85%)`,
-                      color: c,
-                    }
-                  : undefined;
+                // Painted in the page's own colour (see `.allDayBadge`).
+                return c ? { ["--event-color" as string]: c } : undefined;
               })()}
             >
               {page.title || t("common.untitled", "Untitled")}
-            </div>
+            </button>
           ))}
         </div>
       )}
@@ -2566,22 +2698,62 @@ export default function CalendarPage() {
         {viewMode === "day" ? (
           /* ── Day View ── */
           <>
-            <div className={style.dayHeader}>
-              <div className={style.weekTimeLabelSpacer} />
-              <div
-                className={clsx(
-                  style.dayHeaderDay,
-                  isToday && style.weekDayHeaderToday,
-                )}
-              >
-                <span className={style.weekDayName}>
-                  {shortDayName(selectedDate)}
-                </span>
-                <span className={style.weekDayNumber}>
-                  {selectedDate.getDate()}
-                </span>
+            {isMobile ? (
+              /* Phone: the week. Glass draws it in one curved card with the
+                 picked day a green pill; Material draws it flat on the page
+                 with the picked day a green circle and a rule under the row.
+                 Today is green type, and a dot marks a day that has something
+                 on it. */
+              <div className={style.weekStrip}>
+                {weekDays.map((day, i) => {
+                  const picked = isSameDay(day, selectedDate);
+                  const hasEvents = getPagesForDay(day).some(
+                    (p) => p.id !== "__draft__",
+                  );
+                  return (
+                    <button
+                      type="button"
+                      key={i}
+                      className={clsx(
+                        style.weekStripDay,
+                        picked && style.weekStripPicked,
+                        isSameDay(day, today) && style.weekStripToday,
+                      )}
+                      aria-current={picked ? "date" : undefined}
+                      aria-label={formatDate(day)}
+                      onClick={() => guardDiscard(() => setSelectedDate(day))}
+                    >
+                      <span className={style.weekStripName} aria-hidden>
+                        {narrowDayName(day)}
+                      </span>
+                      <span className={style.weekStripNumber}>
+                        {day.getDate()}
+                        {hasEvents && (
+                          <i className={style.weekStripDot} aria-hidden />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+            ) : (
+              <div className={style.dayHeader}>
+                <div className={style.weekTimeLabelSpacer} />
+                <div
+                  className={clsx(
+                    style.dayHeaderDay,
+                    isToday && style.weekDayHeaderToday,
+                  )}
+                >
+                  <span className={style.weekDayName}>
+                    {shortDayName(selectedDate)}
+                  </span>
+                  <span className={style.weekDayNumber}>
+                    {selectedDate.getDate()}
+                  </span>
+                </div>
+              </div>
+            )}
             <div
               className={style.timeline}
               ref={timelineRef}
@@ -2659,6 +2831,7 @@ export default function CalendarPage() {
                           }
                           onDelete={handleEventDelete}
                           isDraft={page.id === "__draft__"}
+                          selected={page.id === previewPageId}
                         />
                       ),
                     )}
@@ -2836,9 +3009,11 @@ export default function CalendarPage() {
             <div className={style.weekHeader}>
               <div className={style.weekTimeLabelSpacer} />
               {weekDays.map((day, i) => (
-                <div
+                <button
+                  type="button"
                   key={i}
                   className={`${style.weekDayHeader} ${isSameDay(day, today) ? style.weekDayHeaderToday : ""}`}
+                  aria-current={isSameDay(day, today) ? "date" : undefined}
                   onClick={() =>
                     guardDiscard(() => {
                       setSelectedDate(day);
@@ -2848,7 +3023,7 @@ export default function CalendarPage() {
                 >
                   <span className={style.weekDayName}>{shortDayName(day)}</span>
                   <span className={style.weekDayNumber}>{day.getDate()}</span>
-                </div>
+                </button>
               ))}
             </div>
               <div className={style.swipeStrip} onTouchStart={handleSwipeTouchStart} onTouchEnd={handleSwipeTouchEnd} onTouchCancel={handleSwipeTouchEnd}>
@@ -2869,6 +3044,21 @@ export default function CalendarPage() {
         )}
 
       </DndContext>
+
+      {/* Phone: the button that starts a new page on this day: the round glass
+          button, or Material's FAB with a plus. It steps aside while a sheet
+          is open. */}
+      {isMobile && !previewPageId && !draftEvent && (
+        <button
+          type="button"
+          className={clsx("glass-button fab", style.newEventButton)}
+          onClick={createPageAtDefaultTime}
+          aria-label={t("page.newPage", "New page")}
+        >
+          <SquarePen className="material:hidden" aria-hidden />
+          <Plus className="hidden material:block" aria-hidden />
+        </button>
+      )}
 
       <EventPreview
         pageId={previewPageId}
