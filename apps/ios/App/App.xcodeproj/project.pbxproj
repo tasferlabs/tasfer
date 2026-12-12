@@ -26,6 +26,7 @@
 		A1000001TASFER000000000008 /* TasferBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000008 /* TasferBridgePlugin.swift */; };
 		A1000001TASFER000000000009 /* NoAccessoryWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000009 /* NoAccessoryWebView.swift */; };
 		A1000001TASFER000000000011 /* ContextMenuBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000011 /* ContextMenuBridge.swift */; };
+		A1000001TASFER000000000017 /* NativeUIBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000017 /* NativeUIBridge.swift */; };
 		A1000001TASFER000000000013 /* SqliteBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000013 /* SqliteBridgePlugin.swift */; };
 		A1000001TASFER000000000014 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000014 /* InfoPlist.xcstrings */; };
 		A1000001TASFER000000000015 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000015 /* PrivacyInfo.xcprivacy */; };
@@ -54,6 +55,7 @@
 		A1000002TASFER000000000008 /* TasferBridgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasferBridgePlugin.swift; sourceTree = "<group>"; };
 		A1000002TASFER000000000009 /* NoAccessoryWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoAccessoryWebView.swift; sourceTree = "<group>"; };
 		A1000002TASFER000000000011 /* ContextMenuBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextMenuBridge.swift; sourceTree = "<group>"; };
+		A1000002TASFER000000000017 /* NativeUIBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeUIBridge.swift; sourceTree = "<group>"; };
 		A1000002TASFER000000000013 /* SqliteBridgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SqliteBridgePlugin.swift; sourceTree = "<group>"; };
 		A1000002TASFER000000000014 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		A1000002TASFER000000000015 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -104,6 +106,7 @@
 					A1000002TASFER000000000008 /* TasferBridgePlugin.swift */,
 				A1000002TASFER000000000009 /* NoAccessoryWebView.swift */,
 				A1000002TASFER000000000011 /* ContextMenuBridge.swift */,
+				A1000002TASFER000000000017 /* NativeUIBridge.swift */,
 				A1000002TASFER000000000013 /* SqliteBridgePlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -232,6 +235,7 @@
 					A1000001TASFER000000000008 /* TasferBridgePlugin.swift in Sources */,
 				A1000001TASFER000000000009 /* NoAccessoryWebView.swift in Sources */,
 				A1000001TASFER000000000011 /* ContextMenuBridge.swift in Sources */,
+				A1000001TASFER000000000017 /* NativeUIBridge.swift in Sources */,
 				A1000001TASFER000000000013 /* SqliteBridgePlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
