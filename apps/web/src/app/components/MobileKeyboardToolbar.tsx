@@ -223,6 +223,9 @@ export function MobileKeyboardToolbar({
   );
   const openMenu = menus.find((menu) => menu.id === openPanelId);
   const morePanelOpen = openPanelId === "more";
+  // A panel is really on screen: the open id can outlive its menu (the caret
+  // left the table), and then there is nothing to dismiss.
+  const panelShown = !!openMenu || (morePanelOpen && layout.more.length > 0);
   // Light up the overflow trigger when one of its hidden controls is active,
   // mirroring an active inline mark on the visible bar.
   const moreActive = layout.more.some(
@@ -315,6 +318,9 @@ export function MobileKeyboardToolbar({
       // scrollable zones survives (see the chip/cell handlers).
       onMouseDown={(e) => e.preventDefault()}
     >
+      {/* A tap anywhere off an open panel closes it and goes no further, the
+          way the native iOS bar's menus dismiss: the caret stays where it is. */}
+      {panelShown && <PanelDismiss onDismiss={() => setOpenPanelId(null)} />}
       {/* Transient panel above the bar — a menu's options, or the more drawer. */}
       {openMenu && (
         <PanelRow side="start" bottomInset={model.bottomInset}>
@@ -362,7 +368,7 @@ export function MobileKeyboardToolbar({
       {/* Material: this row is the bar itself, one flat 48px strip with a rule
           on its top edge. The two capsules inside it lose their fill,
           shape and shadow and become plain groups of the same strip. */}
-      <div className="flex flex-row items-center gap-2 material:gap-0 material:bg-tile material:px-0.5 material:shadow-[inset_0_1px_0_var(--hairline)]">
+      <div className="relative flex flex-row items-center gap-2 material:gap-0 material:bg-tile material:px-0.5 material:shadow-[inset_0_1px_0_var(--hairline)]">
         <div
           className={cn(
             "surface-bar flex min-w-0 flex-1 flex-row items-stretch overflow-hidden rounded-full",
@@ -515,6 +521,34 @@ function ScrollRow({
     >
       {children}
     </div>
+  );
+}
+
+/**
+ * An invisible layer over the whole screen, under the bar and its open panel.
+ * It takes the tap that dismisses the panel, so the document below does not
+ * also act on it. It closes on the finished tap, not the touch-down: closing
+ * earlier would unmount it mid-tap and let the rest of that tap land on the
+ * document. A swipe produces no click, so it closes when the finger lifts.
+ */
+function PanelDismiss({ onDismiss }: { onDismiss: () => void }) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  return (
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 touch-none"
+      onPointerDown={(e) => {
+        start.current = { x: e.clientX, y: e.clientY };
+      }}
+      onPointerUp={(e) => {
+        const from = start.current;
+        start.current = null;
+        if (e.pointerType !== "touch" || !from) return;
+        const moved = Math.hypot(e.clientX - from.x, e.clientY - from.y);
+        if (moved > 10) onDismiss();
+      }}
+      onClick={onDismiss}
+    />
   );
 }
 
