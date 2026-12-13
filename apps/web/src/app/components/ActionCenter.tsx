@@ -593,8 +593,9 @@ export function ActionCenter({
       // Two-line rows: the dot lines up with the title, and on phone the
       // divider starts after the dot. The divider belongs to the row after
       // it, so the inset is set only on a row that follows another.
-      // Material centres the dot in the tile, in the 24px slot an icon takes.
-      className={`${cls} desktop:py-1 mobile:items-start mobile:py-3 mobile:ps-[18px] mobile:[[cmdk-item]+&]:before:start-[40px] material:items-center material:py-2 material:ps-4 ${twoLineClass}`}
+      // Material centres the dot in the tile, in the 24px slot an icon takes,
+      // and has no divider: the inset above would bring it back, so hide it.
+      className={`${cls} desktop:py-1 mobile:items-start mobile:py-3 mobile:ps-[18px] mobile:[[cmdk-item]+&]:before:start-[40px] material:items-center material:py-2 material:ps-4 material:[[cmdk-item]+&]:before:hidden ${twoLineClass}`}
     >
       <span
         className="mt-1 inline-block size-2.5 shrink-0 rounded-full mobile:mt-[7px] material:mx-[7px] material:mt-0"
