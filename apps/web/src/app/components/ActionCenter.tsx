@@ -4,13 +4,18 @@ import { Command } from "cmdk";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
+  ArrowDownToLine,
   ArrowLeft,
+  ArrowUpFromLine,
   Calendar,
+  CalendarCheck,
   Folder,
   FoldHorizontal,
   History,
   LetterText,
+  MonitorSmartphone,
   Moon,
+  PanelLeft,
   Pencil,
   Plus,
   RefreshCw,
@@ -20,12 +25,17 @@ import {
   SpellCheck,
   SquarePen,
   Sun,
+  SunMoon,
   TextSearch,
   Type,
   UnfoldHorizontal,
+  UserPlus,
   X,
 } from "lucide-react";
 import { TimelineIcon } from "./TimelineIcon";
+import { AddSpaceIcon } from "./AddSpaceIcon";
+import { useExportDialog } from "./ExportDialogProvider";
+import { useImportDialog } from "./ImportDialogProvider";
 import {
   Fragment,
   useCallback,
@@ -110,6 +120,11 @@ interface ActionItem {
   keywords: string[];
   icon: ReactNode;
   run: () => void;
+  /**
+   * The action shows something over the screen it was asked from (a sheet),
+   * so the phone's sidebar stays where it is underneath.
+   */
+  keepSidebar?: boolean;
   /** Set on an action that works on the open page; it is listed under
       "This Page" instead of with the app-wide actions. */
   onPage?: boolean;
@@ -187,11 +202,23 @@ function MatchSnippet({ snippet, query }: { snippet: string; query: string }) {
 export function ActionCenter({
   onRun,
   onOpenSettings,
+  onNewSpace,
+  onLinkDevice,
+  onInviteMembers,
+  sidebar,
 }: {
   /** Called when a page or action is picked, before it runs. */
   onRun?: () => void;
   /** Where Settings is not a page (a phone), how to show it instead. */
   onOpenSettings?: () => void;
+  /** Opens the dialog that makes a space. */
+  onNewSpace?: () => void;
+  /** Opens the dialog that links another of the person's devices. */
+  onLinkDevice?: () => void;
+  /** Opens the invite dialog for a shared space. */
+  onInviteMembers?: (spaceId: string) => void;
+  /** The sidebar and how to flip it. Left out where there is none to hide. */
+  sidebar?: { open: boolean; toggle: () => void };
 }) {
   const { open, setOpen, pageCommands } = useActionCenter();
   const {
@@ -207,7 +234,9 @@ export function ActionCenter({
   const { t } = useTranslation();
   const { spaces } = useSpaces();
   const newPageSpaceId = useNewPageSpaceId();
-  const { setTheme, effectiveTheme } = useTheme();
+  const { theme, setTheme, effectiveTheme } = useTheme();
+  const { openImport } = useImportDialog();
+  const { openExportAll } = useExportDialog();
   const queryClient = useQueryClient();
   const { isMobile, isShort } = useMobileLayout();
   // Material docks the field to the top as the app bar; Apple floats it at
@@ -268,10 +297,10 @@ export function ActionCenter({
   );
 
   const runAction = useCallback(
-    (id: string, fn: () => void) => {
+    (id: string, fn: () => void, keepSidebar = false) => {
       bumpFrecency(id);
       setOpen(false);
-      onRun?.();
+      if (!keepSidebar) onRun?.();
       fn();
     },
     [bumpFrecency, onRun],
@@ -383,6 +412,21 @@ export function ActionCenter({
         run: () => navigate("/calendar"),
       },
       {
+        id: "calendar-today",
+        label: t("palette.goToToday", "Go to Today"),
+        keywords: [
+          "today",
+          t("palette.todayKw", "today"),
+          "calendar",
+          t("calendar.calendarKw", "calendar"),
+          "now",
+        ],
+        icon: <CalendarCheck size={16} />,
+        // The calendar reads the request and moves to today, also when it is
+        // already open on another day.
+        run: () => navigate("/calendar", { state: { today: Date.now() } }),
+      },
+      {
         id: "timeline",
         label: t("nav.goToTimeline", "Go to Timeline"),
         keywords: [
@@ -446,6 +490,26 @@ export function ActionCenter({
       },
     ];
 
+    if (theme !== "system") {
+      items.push({
+        id: "system-theme",
+        label: t("palette.useSystemTheme", "Use System Theme"),
+        keywords: [
+          "theme",
+          t("settings.theme.themeKw", "theme"),
+          "system",
+          t("palette.systemKw", "system"),
+          "auto",
+          "automatic",
+          t("palette.automaticKw", "automatic"),
+          "appearance",
+          t("settings.appearanceKw", "appearance"),
+        ],
+        icon: <SunMoon size={16} />,
+        run: () => setTheme("system"),
+      });
+    }
+
     if (spellService) {
       items.push({
         id: "toggle-spellcheck",
@@ -492,6 +556,137 @@ export function ActionCenter({
         run: () => void runUpdateCheck(),
       });
     }
+
+    if (sidebar) {
+      items.push({
+        id: "toggle-sidebar",
+        label: sidebar.open
+          ? t("palette.hideSidebar", "Hide Sidebar")
+          : t("palette.showSidebar", "Show Sidebar"),
+        keywords: [
+          "sidebar",
+          t("palette.sidebarKw", "sidebar"),
+          "panel",
+          "show",
+          t("palette.showKw", "show"),
+          "hide",
+          t("palette.hideKw", "hide"),
+          "toggle",
+          t("common.toggleKw", "toggle"),
+        ],
+        icon: <PanelLeft size={16} className="rtl:-scale-x-100" />,
+        run: sidebar.toggle,
+      });
+    }
+
+    // These open a dialog over whatever is on screen, so a phone's sidebar
+    // stays where it is underneath.
+    if (onNewSpace) {
+      items.push({
+        id: "new-space",
+        keepSidebar: true,
+        label: t("palette.newSpace", "New Space"),
+        keywords: [
+          "space",
+          t("common.spaceKw", "space"),
+          "workspace",
+          "create",
+          t("common.createKw", "create"),
+          "new",
+          t("common.newKw", "new"),
+          "add",
+          t("common.add", "add"),
+        ],
+        icon: <AddSpaceIcon size={16} />,
+        run: onNewSpace,
+      });
+    }
+    if (onLinkDevice) {
+      items.push({
+        id: "link-device",
+        keepSidebar: true,
+        label: t("palette.linkDevice", "Link a Device"),
+        keywords: [
+          "device",
+          t("palette.deviceKw", "device"),
+          "link",
+          t("palette.linkKw", "link"),
+          "sync",
+          t("palette.syncKw", "sync"),
+          "pair",
+          "phone",
+          "connect",
+        ],
+        icon: <MonitorSmartphone size={16} />,
+        run: onLinkDevice,
+      });
+    }
+    if (onInviteMembers) {
+      // Only a shared space has members to invite. With several, each gets
+      // its own row, named, so searching a space's name finds it.
+      const shared = spaces.filter((space) => !space.personal);
+      for (const space of shared) {
+        items.push({
+          id: `invite-members:${space.id}`,
+          keepSidebar: true,
+          label:
+            shared.length === 1
+              ? t("palette.inviteMembers", "Invite Members")
+              : t("palette.inviteMembersTo", "Invite Members to {{space}}", {
+                  space: space.name || t("common.untitled", "Untitled"),
+                  // React escapes the label; escaping it here too would show
+                  // a name's "&" as "&amp;".
+                  interpolation: { escapeValue: false },
+                }),
+          keywords: [
+            "invite",
+            t("palette.inviteKw", "invite"),
+            "members",
+            t("palette.membersKw", "members"),
+            "share",
+            t("palette.shareKw", "share"),
+            "people",
+            "collaborate",
+          ],
+          icon: <UserPlus size={16} />,
+          run: () => onInviteMembers(space.id),
+        });
+      }
+    }
+    items.push({
+      id: "import",
+      keepSidebar: true,
+      label: t("palette.importPages", "Import Pages"),
+      keywords: [
+        "import",
+        t("palette.importKw", "import"),
+        "upload",
+        t("blocks.uploadKw", "upload"),
+        "markdown",
+        "zip",
+        "files",
+      ],
+      icon: <ArrowDownToLine size={16} />,
+      // No space is picked for them: the dialog asks where the pages go.
+      run: () => openImport(),
+    });
+    items.push({
+      id: "export-all",
+      keepSidebar: true,
+      label: t("palette.exportAllPages", "Export All Pages"),
+      keywords: [
+        "export",
+        t("palette.exportKw", "export"),
+        "download",
+        t("palette.downloadKw", "download"),
+        "backup",
+        t("palette.backupKw", "backup"),
+        "zip",
+        "all",
+      ],
+      icon: <ArrowUpFromLine size={16} />,
+      run: openExportAll,
+    });
 
     // The open page's own actions: the same ones its menu has, so they run
     // the menu's dialogs and follow its rules. A view-only page hands over
@@ -673,6 +868,14 @@ export function ActionCenter({
     isMobile,
     material,
     pageCommands,
+    theme,
+    sidebar,
+    onNewSpace,
+    onLinkDevice,
+    onInviteMembers,
+    spaces,
+    openImport,
+    openExportAll,
     editorWidth,
     setEditorWidth,
     fontStyle,
@@ -845,7 +1048,7 @@ export function ActionCenter({
       key={action.id}
       value={action.id}
       keywords={action.keywords}
-      onSelect={() => runAction(action.id, action.run)}
+      onSelect={() => runAction(action.id, action.run, action.keepSidebar)}
       className={cls}
       data-icon=""
     >

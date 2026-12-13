@@ -7,7 +7,7 @@ import {
   useCallback,
 } from "react";
 import { TopActionBarPortal } from "../../layout/TopActionBarSlot";
-import { useNavigate, useBlocker } from "react-router-dom";
+import { useNavigate, useBlocker, useLocation } from "react-router-dom";
 import { useConfirmation } from "@/app/components/ConfirmationDialog";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -939,6 +939,19 @@ export default function CalendarPage() {
       timelineRef.current.scrollTop = Math.max(0, targetScroll);
     }
   }, [selectedDate, viewMode]);
+
+  // The command palette's "Go to Today" arrives as a navigation carrying a
+  // fresh `today` stamp, also when the calendar is already open on another
+  // day. Each stamp is answered once, so a later re-render cannot pull the
+  // view back to today.
+  const todayRequest = (useLocation().state as { today?: number } | null)
+    ?.today;
+  const answeredTodayRequest = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!todayRequest || answeredTodayRequest.current === todayRequest) return;
+    answeredTodayRequest.current = todayRequest;
+    guardDiscard(() => setSelectedDate(wallNow()));
+  }, [todayRequest, guardDiscard]);
 
   // ── Day navigation ──
   function goToDay(offset: number) {

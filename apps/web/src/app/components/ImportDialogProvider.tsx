@@ -15,7 +15,7 @@ export interface ImportParent {
 }
 
 interface ImportTarget {
-  spaceId: string;
+  spaceId?: string;
   parent: ImportParent | null;
 }
 
@@ -23,9 +23,9 @@ interface ImportDialogContextValue {
   /**
    * Open the shared import dialog. `spaceId` preselects the target space; pass
    * `parent` to also preselect a page to import under (e.g. the page whose menu
-   * opened this).
+   * opened this). With no space, the person picks where the pages go.
    */
-  openImport: (spaceId: string, parent?: ImportParent) => void;
+  openImport: (spaceId?: string, parent?: ImportParent) => void;
 }
 
 const ImportDialogContext = createContext<ImportDialogContextValue | undefined>(
@@ -45,7 +45,7 @@ export function ImportDialogProvider({
 }) {
   const [target, setTarget] = useState<ImportTarget | null>(null);
 
-  const openImport = useCallback((spaceId: string, parent?: ImportParent) => {
+  const openImport = useCallback((spaceId?: string, parent?: ImportParent) => {
     setTarget({ spaceId, parent: parent ?? null });
   }, []);
 

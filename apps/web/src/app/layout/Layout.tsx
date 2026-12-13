@@ -46,6 +46,12 @@ import { readTreeRows, visibleTreeRows } from "./components/treeKeyboard";
 import { TopActionBar } from "./TopActionBar";
 import { TopActionBarSlotProvider } from "./TopActionBarSlot";
 
+const LinkDeviceDialog = React.lazy(() =>
+  import("../components/LinkDeviceDialog").then((module) => ({
+    default: module.LinkDeviceDialog,
+  })),
+);
+
 const DevToolbar = React.lazy(() =>
   import("../components/DevToolbar").then((module) => ({
     default: module.DevToolbar,
@@ -111,6 +117,7 @@ function LayoutInner() {
     false,
   );
   const [showAddSpace, setShowAddSpace] = React.useState(false);
+  const [showLinkDevice, setShowLinkDevice] = React.useState(false);
   const [groupSettingsId, setGroupSettingsId] = React.useState<string | null>(
     null,
   );
@@ -369,6 +376,13 @@ function LayoutInner() {
         </div>
       </div>
       <AddSpaceDialog open={showAddSpace} onOpenChange={setShowAddSpace} />
+      {/* Settings has its own; this one is for the command palette, which can
+          ask for it from any screen. */}
+      {showLinkDevice && (
+        <React.Suspense fallback={null}>
+          <LinkDeviceDialog open onOpenChange={setShowLinkDevice} />
+        </React.Suspense>
+      )}
       <EditGroupDialog
         spaceId={groupSettingsId || ""}
         open={!!groupSettingsId}
@@ -393,6 +407,19 @@ function LayoutInner() {
           // belongs to the page, so the sidebar steps aside with it.
           onRun={isMobile ? () => setFloatingOpen(false) : undefined}
           onOpenSettings={isMobile ? openPhoneSettings : undefined}
+          onNewSpace={() => setShowAddSpace(true)}
+          onLinkDevice={() => setShowLinkDevice(true)}
+          onInviteMembers={setInviteMembersId}
+          // A phone has no sidebar to hide: its pages screen is where the
+          // palette is usually opened from.
+          sidebar={
+            isMobile
+              ? undefined
+              : {
+                  open: sidebarOpen,
+                  toggle: () => setResizableOpen(!sidebarOpen),
+                }
+          }
         />
       )}
       <BottomToolDock>

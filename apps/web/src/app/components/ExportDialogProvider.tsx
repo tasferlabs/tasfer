@@ -8,14 +8,17 @@ const ExportAllDialog = React.lazy(() =>
   })),
 );
 
+/** One page and its subpages, or (with no page) whole spaces to pick from. */
 interface ExportTarget {
-  spaceId: string;
-  page: IListPage;
+  spaceId?: string;
+  page: IListPage | null;
 }
 
 interface ExportDialogContextValue {
   /** Open the shared export dialog for one page and its subpages. */
   openExport: (spaceId: string, page: IListPage) => void;
+  /** Open it for whole spaces: the person picks which ones. */
+  openExportAll: () => void;
 }
 
 const ExportDialogContext = createContext<ExportDialogContextValue | undefined>(
@@ -38,8 +41,10 @@ export function ExportDialogProvider({
     setTarget({ spaceId, page });
   }, []);
 
+  const openExportAll = useCallback(() => setTarget({ page: null }), []);
+
   return (
-    <ExportDialogContext.Provider value={{ openExport }}>
+    <ExportDialogContext.Provider value={{ openExport, openExportAll }}>
       {children}
       {target && (
         <React.Suspense fallback={null}>
