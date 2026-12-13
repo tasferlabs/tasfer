@@ -48,7 +48,6 @@ import {
 import { ScrollArea } from "../../components/ui/scroll-area";
 import {
   useCreatePage,
-  useGetPage,
   useDeletePage,
   useMovePage,
   useReorderPage,
@@ -98,6 +97,7 @@ import {
 } from "./components/treeKeyboard";
 import { useTranslation } from "react-i18next";
 import { useSidebarPanel } from "../contexts/SidebarPanelContext";
+import useLocalStorage from "../hooks/useLocalStorage";
 import useResponsive from "../hooks/useResponsive";
 import usePhoneLook from "../hooks/usePhoneLook";
 import {
@@ -898,52 +898,21 @@ export function SidebarContent({
 
   // ── Phone drawer: which of its screens is showing ──
   // The spaces screen, with one space's pages or Settings pushed over it. The
-  // drawer comes back on the screen it was closed on. It moves to the open
-  // page's space only when there is nothing to come back to: the first time it
-  // opens, and when the page changed while it was shut (a link, the palette),
-  // the way going back from a page lands on the list it came from.
-  const { data: openPage, isPending: openPagePending } = useGetPage(
-    isMobile ? currentPageId : undefined,
+  // drawer always comes back on the screen it was left on, and never moves by
+  // itself: not when the open page changes while it is shut, and not after the
+  // app restarts, which is why the space on screen is kept in storage.
+  const [storedViewSpaceId, setViewSpaceId] = useLocalStorage<string | null>(
+    "phoneDrawerSpaceId",
+    null,
   );
-  const openPageSpaceId = openPage?.spaceId ?? null;
-  const [viewSpaceId, setViewSpaceId] = useState<string | null>(null);
-  // A page that cannot be found has no space of its own, so the drawer opened
-  // from there shows the space the person was last in.
-  const { lastSpaceId, setLastSpaceId } = useSpaces();
-  const followedOpen = React.useRef(false);
-  /** The page that was open when the drawer last showed. Undefined before
-   * its first opening. */
-  const seenPageId = React.useRef<string | null | undefined>(undefined);
+  const viewSpaceId = storedViewSpaceId ?? null;
+  const { setLastSpaceId } = useSpaces();
+  // The Recent card is a search with no query, which nothing else refreshes.
   React.useEffect(() => {
-    if (!isMobile) return;
-    if (!open) {
-      followedOpen.current = false;
-      return;
-    }
-    const pageId = currentPageId ?? null;
-    if (!followedOpen.current) {
-      const pageChanged = seenPageId.current !== pageId;
-      if (pageChanged && currentPageId && openPagePending) return; // still loading
-      followedOpen.current = true;
-      if (pageChanged) {
-        setViewSpaceId(
-          currentPageId ? (openPageSpaceId ?? lastSpaceId ?? null) : null,
-        );
-      }
-      // The Recent card is a search with no query, which nothing else refreshes.
+    if (isMobile && open) {
       queryClient.invalidateQueries({ queryKey: ["pages-search"] });
     }
-    // A page picked in the drawer is one it has seen, so it stays put.
-    seenPageId.current = pageId;
-  }, [
-    isMobile,
-    open,
-    currentPageId,
-    openPagePending,
-    openPageSpaceId,
-    lastSpaceId,
-    queryClient,
-  ]);
+  }, [isMobile, open, queryClient]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const showSettings = !!isMobile && settingsOpen;
   const viewSpace =
