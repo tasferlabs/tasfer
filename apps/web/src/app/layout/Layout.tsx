@@ -151,6 +151,13 @@ function LayoutInner() {
     setSettingsRequest((n) => n + 1);
     setFloatingOpen(true);
   }, [setFloatingOpen]);
+  // Same for the sheet that asks where a new page goes: it belongs to the
+  // drawer, and the command palette asks for it from here.
+  const [newPageRequest, setNewPageRequest] = React.useState(0);
+  const openPhoneNewPage = React.useCallback(
+    () => setNewPageRequest((n) => n + 1),
+    [],
+  );
   const onPhoneSettingsRoute = isMobile && location.pathname === "/settings";
   const lastPath = React.useRef<string | null>(null);
 
@@ -338,6 +345,7 @@ function LayoutInner() {
             onSpaceSettings={setGroupSettingsId}
             onInviteMembers={setInviteMembersId}
             settingsRequest={settingsRequest}
+            newPageRequest={newPageRequest}
           />
         ) : (
           <ResizableSidebar
@@ -407,6 +415,7 @@ function LayoutInner() {
           // belongs to the page, so the sidebar steps aside with it.
           onRun={isMobile ? () => setFloatingOpen(false) : undefined}
           onOpenSettings={isMobile ? openPhoneSettings : undefined}
+          onNewPage={isMobile ? openPhoneNewPage : undefined}
           onNewSpace={() => setShowAddSpace(true)}
           onLinkDevice={() => setShowLinkDevice(true)}
           onInviteMembers={setInviteMembersId}

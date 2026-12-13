@@ -52,7 +52,10 @@ import { TitlePreview } from "../TitlePreview";
 import { useActionCenter } from "../contexts/ActionCenterContext";
 import { usePageSettings } from "../contexts/PageSettingsContext";
 import { useSpaces } from "../contexts/SpaceContext";
-import { useNewPageSpaceId } from "../hooks/useNewPageSpaceId";
+import {
+  useNewPageSpaceId,
+  useOpenPageSpaceId,
+} from "../hooks/useNewPageSpaceId";
 import { useVersion } from "../contexts/VersionContext";
 import { useToast } from "./Toast";
 import { useTheme } from "../hooks/useTheme";
@@ -202,6 +205,7 @@ function MatchSnippet({ snippet, query }: { snippet: string; query: string }) {
 export function ActionCenter({
   onRun,
   onOpenSettings,
+  onNewPage,
   onNewSpace,
   onLinkDevice,
   onInviteMembers,
@@ -211,6 +215,11 @@ export function ActionCenter({
   onRun?: () => void;
   /** Where Settings is not a page (a phone), how to show it instead. */
   onOpenSettings?: () => void;
+  /**
+   * Where a new page first asks where it goes (a phone), how to ask. Without
+   * it the page is made right away, next to the one on screen.
+   */
+  onNewPage?: () => void;
   /** Opens the dialog that makes a space. */
   onNewSpace?: () => void;
   /** Opens the dialog that links another of the person's devices. */
@@ -291,6 +300,15 @@ export function ActionCenter({
     },
   });
 
+  // With no space there is nowhere to ask about.
+  const askWhereNewPageGoes = !!onNewPage && spaces.length > 0;
+  // Where nothing asks, the page is made next to the one on screen. With
+  // several spaces and no page open it has no obvious home, so the action is
+  // left out and each space's own add button in the sidebar does it.
+  const openPageSpaceId = useOpenPageSpaceId();
+  const canMakeNewPage =
+    askWhereNewPageGoes || spaces.length === 1 || !!openPageSpaceId;
+
   const bumpFrecency = useCallback(
     (id: string) => recordPaletteUse(ownPrefs, id),
     [ownPrefs],
@@ -365,38 +383,43 @@ export function ActionCenter({
   }, [toast, t, checkForUpdate]);
 
   const actions = useMemo<ActionItem[]>(() => {
-    const items: ActionItem[] = [
-      {
-        id: "new-page",
-        label: t("page.newPageTitle", "New Page"),
-        keywords: [
-          "create",
-          t("common.createKw", "create"),
-          "new",
-          t("common.newKw", "new"),
-          "page",
-          t("common.pageKw", "page"),
-          "add",
-          t("common.add", "add"),
-        ],
-        // Phone draws the compose glyph (Material's is the pencil); desktop
-        // keeps the plus.
-        icon: material ? (
-          <Pencil size={16} />
-        ) : isMobile ? (
-          <SquarePen size={16} />
-        ) : (
-          <Plus size={16} />
-        ),
-        run: () => {
-          if (newPageSpaceId)
-            createPage.mutate({
-              title: "",
-              parentId: null,
-              spaceId: newPageSpaceId,
-            });
-        },
+    const newPage: ActionItem = {
+      id: "new-page",
+      label: t("page.newPageTitle", "New Page"),
+      keywords: [
+        "create",
+        t("common.createKw", "create"),
+        "new",
+        t("common.newKw", "new"),
+        "page",
+        t("common.pageKw", "page"),
+        "add",
+        t("common.add", "add"),
+      ],
+      // Phone draws the compose glyph (Material's is the pencil); desktop
+      // keeps the plus.
+      icon: material ? (
+        <Pencil size={16} />
+      ) : isMobile ? (
+        <SquarePen size={16} />
+      ) : (
+        <Plus size={16} />
+      ),
+      // On a phone the same sheet as the sidebar's new-page button, over
+      // whatever the palette was opened from.
+      keepSidebar: askWhereNewPageGoes,
+      run: () => {
+        if (askWhereNewPageGoes) onNewPage();
+        else if (newPageSpaceId)
+          createPage.mutate({
+            title: "",
+            parentId: null,
+            spaceId: newPageSpaceId,
+          });
       },
+    };
+    const items: ActionItem[] = [
+      ...(canMakeNewPage ? [newPage] : []),
       {
         id: "calendar",
         label: t("nav.goToCalendar", "Go to Calendar"),
@@ -858,6 +881,9 @@ export function ActionCenter({
     t,
     effectiveTheme,
     newPageSpaceId,
+    askWhereNewPageGoes,
+    canMakeNewPage,
+    onNewPage,
     createPage,
     navigate,
     setTheme,

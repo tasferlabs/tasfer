@@ -9,7 +9,12 @@ import { useSpaces } from "../contexts/SpaceContext";
  */
 export function useNewPageSpaceId(): string | null {
   const { firstSpaceId } = useSpaces();
+  return useOpenPageSpaceId() ?? firstSpaceId;
+}
+
+/** The space of the page on screen, or null off a page. */
+export function useOpenPageSpaceId(): string | null {
   const openPageId = useMatch("/page/:id")?.params.id;
   const { data: openPage } = useGetPage(openPageId);
-  return openPage?.spaceId ?? firstSpaceId;
+  return openPage?.spaceId ?? null;
 }

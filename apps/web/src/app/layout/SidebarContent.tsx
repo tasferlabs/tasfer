@@ -48,6 +48,7 @@ import { ScrollArea } from "../../components/ui/scroll-area";
 import {
   useCreatePage,
   useDeletePage,
+  useGetPage,
   useMovePage,
   useReorderPage,
   type IListPage,
@@ -215,6 +216,7 @@ export function SidebarContent({
   isMobile,
   open = true,
   settingsRequest = 0,
+  newPageRequest = 0,
   backRef,
 }: {
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -229,6 +231,11 @@ export function SidebarContent({
    * (the command palette, a link to Settings) asks for the Settings screen.
    */
   settingsRequest?: number;
+  /**
+   * Phone drawer only: goes up by one each time the command palette asks for
+   * the sheet that asks where a new page goes.
+   */
+  newPageRequest?: number;
   /** Phone drawer only: how the drawer's swipe goes back a screen. */
   backRef?: React.Ref<DrawerBack | null>;
 }) {
@@ -1018,8 +1025,21 @@ export function SidebarContent({
   // goes. It starts inside the space on screen, or the only space there is;
   // on the spaces screen with several, it asks which one first.
   const [newPageSheetOpen, setNewPageSheetOpen] = useState(false);
+  // The command palette opens the same sheet, also with the drawer shut. The
+  // screen is then the open page, so the sheet starts in that page's space.
+  const seenNewPageRequest = React.useRef(newPageRequest);
+  React.useEffect(() => {
+    if (newPageRequest === seenNewPageRequest.current) return;
+    seenNewPageRequest.current = newPageRequest;
+    setNewPageSheetOpen(true);
+  }, [newPageRequest]);
+  const { data: openPage } = useGetPage(
+    isMobile && !open ? currentPageId : undefined,
+  );
+  const openPageSpace = orderedSpaces.find((s) => s.id === openPage?.spaceId);
   const newPageSpaceId =
-    viewSpace?.id ?? (orderedSpaces.length === 1 ? orderedSpaces[0].id : null);
+    (open ? viewSpace?.id : openPageSpace?.id) ??
+    (orderedSpaces.length === 1 ? orderedSpaces[0].id : null);
 
   const banners = (
     <div className={style.appSidebarBanners}>

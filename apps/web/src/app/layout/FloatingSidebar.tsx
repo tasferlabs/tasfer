@@ -13,6 +13,7 @@ export function FloatingSidebar({
   onSpaceSettings,
   onInviteMembers,
   settingsRequest,
+  newPageRequest,
 }: {
   open: boolean;
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -21,6 +22,8 @@ export function FloatingSidebar({
   onInviteMembers: (spaceId: string) => void;
   /** Goes up by one each time the Settings screen is asked for from outside. */
   settingsRequest: number;
+  /** Goes up by one each time the new-page sheet is asked for from outside. */
+  newPageRequest: number;
 }) {
   const { i18n } = useTranslation();
   const location = useLocation();
@@ -71,6 +74,7 @@ export function FloatingSidebar({
         isMobile
         open={open}
         settingsRequest={settingsRequest}
+        newPageRequest={newPageRequest}
         backRef={backRef}
       />
     </div>
