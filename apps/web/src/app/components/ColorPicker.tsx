@@ -194,7 +194,7 @@ export function ColorPicker({ color, onChange }: ColorPickerProps) {
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent>
-          {/* Glass centres the title; Material sets it at the start, with
+          {/* Apple centres the title; Material sets it at the start, with
               the dots 24px in from the sheet's edges like it. */}
           <DrawerHeader className="items-center material:items-start">
             <DrawerTitle>{t("editor.chooseColor", "Choose color")}</DrawerTitle>

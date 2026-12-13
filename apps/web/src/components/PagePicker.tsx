@@ -32,7 +32,7 @@ const ROW_CLASS =
  * `role="radiogroup"` whose rows are `role="radio"` buttons with
  * `aria-checked`. On Material each row gets a radio button at its start (a
  * 20px ring, with a 10px dot in the chosen one) and loses the check at its
- * end. It does nothing on glass or desktop, where the check marks the choice.
+ * end. It does nothing on Apple or desktop, where the check marks the choice.
  *
  * Drawn on the row's `::after`, moved to the start, so a list whose rows are
  * built elsewhere (`SpaceSelect`) can take it through `className`.
@@ -167,7 +167,7 @@ function PagePickerList({
           className="surface-well h-(--field-h) w-full rounded-(--radius-field) px-(--field-px) outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring material:border material:border-edge material:bg-transparent material:shadow-none material:focus-visible:border-primary"
         />
       )}
-      {/* Glass: a check at the end marks the choice. Material: a radio button
+      {/* Apple: a check at the end marks the choice. Material: a radio button
           at the start, and the page's colour dot moves to the end. */}
       <div role="radiogroup" className={cn("list-card", RADIO_ROWS)}>
         {showNoneOption && search === "" && (

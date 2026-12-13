@@ -123,7 +123,7 @@ function DrawerContent({
    * Material only (the phone layout off Apple devices): cover the whole
    * screen as a full-screen dialog instead of a bottom sheet. The page colour
    * edge to edge, no round corners, no grabber. The content brings its own
-   * top bar (see `SheetHeader`). It does nothing on glass or desktop. Pair it
+   * top bar (see `SheetHeader`). It does nothing on Apple or desktop. Pair it
    * with `handleOnly` on the `Drawer`, so a swipe on the content scrolls
    * instead of dragging the dialog away.
    */
@@ -247,7 +247,7 @@ function DrawerContent({
             "flex min-h-0 flex-1 flex-col overflow-hidden",
             full
               ? "[--drawer-edge:0px]"
-              : // Glass and desktop: a curved panel floating 8px in from the
+              : // Apple and desktop: a curved panel floating 8px in from the
                 // edges. Material: a bottom sheet docks to the bottom edge,
                 // full width, with only its top corners round (28px, from
                 // `--radius-sheet`). `--drawer-edge` is how far the panel
@@ -264,7 +264,7 @@ function DrawerContent({
             transition: keyboardTiming && `padding-bottom ${keyboardTiming}`,
           }}
         >
-          {/* Grabber: 36×5 on glass, Material's 32×4 with 22px above and
+          {/* Grabber: 36×5 on Apple, Material's 32×4 with 22px above and
               below. A full-screen dialog has none. */}
           {!full && (
             <div className="mx-auto mt-2 hidden h-[5px] w-9 shrink-0 rounded-full bg-foreground/20 group-data-[vaul-drawer-direction=bottom]/drawer-content:block material:my-[22px] material:h-1 material:w-8 material:bg-muted-foreground/50" />

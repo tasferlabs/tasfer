@@ -2548,7 +2548,7 @@ export default function CalendarPage() {
             ? formatDate(selectedDate)
             : formatWeekRange(selectedDate)}
         </span>
-        {/* Phone: the month. Glass draws a capsule with the short name ("Dec")
+        {/* Phone: the month. Apple draws a capsule with the short name ("Dec")
             so the bar keeps free room beside "Today"; Material draws it as the
             bar's title, the whole name with a drop-down arrow after it. */}
         <div className={style.monthSlot}>
@@ -2558,7 +2558,7 @@ export default function CalendarPage() {
               style.headerTitle,
               style.headerTitleMobile,
               style.miniCalTrigger,
-              "glass-button w-auto px-4",
+              "bar-button w-auto px-4",
             )}
             onClick={() => setMiniCalOpen(true)}
             aria-haspopup="dialog"
@@ -2596,7 +2596,7 @@ export default function CalendarPage() {
           minDate="0001-01-01"
         />
         {/* Phone: "Today" shows only when today is off screen, and the view is
-            one control that opens a menu, so more views fit later. Glass draws
+            one control that opens a menu, so more views fit later. Apple draws
             both as capsules; Material draws "Today" as an icon button with
             today's number in a small square, and the view as a text button.
             On a wide window the views stay a switch. */}
@@ -2606,7 +2606,7 @@ export default function CalendarPage() {
               type="button"
               className={clsx(
                 style.todayButtonMobile,
-                "glass-button w-auto px-4",
+                "bar-button w-auto px-4",
               )}
               onClick={goToToday}
             >
@@ -2624,7 +2624,7 @@ export default function CalendarPage() {
                 type="button"
                 className={clsx(
                   style.viewMenuTrigger,
-                  "glass-button w-auto px-4",
+                  "bar-button w-auto px-4",
                 )}
               >
                 {viewOptions.find((o) => o.mode === viewMode)?.label}
@@ -2699,7 +2699,7 @@ export default function CalendarPage() {
           /* ── Day View ── */
           <>
             {isMobile ? (
-              /* Phone: the week. Glass draws it in one curved card with the
+              /* Phone: the week. Apple draws it in one curved card with the
                  picked day a green pill; Material draws it flat on the page
                  with the picked day a green circle and a rule under the row.
                  Today is green type, and a dot marks a day that has something
@@ -3045,13 +3045,13 @@ export default function CalendarPage() {
 
       </DndContext>
 
-      {/* Phone: the button that starts a new page on this day: the round glass
+      {/* Phone: the button that starts a new page on this day: the round bar
           button, or Material's FAB with a plus. It steps aside while a sheet
           is open. */}
       {isMobile && !previewPageId && !draftEvent && (
         <button
           type="button"
-          className={clsx("glass-button fab", style.newEventButton)}
+          className={clsx("bar-button fab", style.newEventButton)}
           onClick={createPageAtDefaultTime}
           aria-label={t("page.newPage", "New page")}
         >

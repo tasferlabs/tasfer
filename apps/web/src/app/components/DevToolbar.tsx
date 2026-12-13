@@ -3098,7 +3098,7 @@ export function DevToolbar() {
       ) : (
         // One button, built the same way as the word-count tag beside it, so
         // the two match in size, text and the way they answer a press. Phone:
-        // a glass capsule. Desktop: quiet grey text on the page colour.
+        // a capsule. Desktop: quiet grey text on the page colour.
         <motion.button
           key="pill"
           type="button"
@@ -3116,7 +3116,7 @@ export function DevToolbar() {
           className={cn(
             "chrome-text-sm cursor-pointer select-none tabular-nums text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring",
             isMobile
-              ? "glass-button flex w-auto items-center gap-2 px-4"
+              ? "bar-button flex w-auto items-center gap-2 px-4"
               : "flex h-[30px] items-center gap-1.5 rounded-control bg-background px-2",
           )}
           aria-label={t("devInspector.openLabel", "Open developer tools")}

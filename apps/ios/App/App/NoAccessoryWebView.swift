@@ -747,9 +747,10 @@ final class LayoutReportingScrollView: UIScrollView {
 
 // MARK: - Glass capsule
 
-/// A floating glass capsule, the native twin of the web app's `surface-glass`:
-/// blurred, faintly tinted, with a hairline edge, a shine along the top and a
-/// soft drop shadow. Put controls in `contentView`.
+/// A floating glass capsule: blurred, faintly tinted, with a hairline edge, a
+/// shine along the top and a soft drop shadow. The web app's own floating
+/// controls (`surface-bar`) are solid, so the two no longer match. Put
+/// controls in `contentView`.
 final class GlassCapsuleView: UIView {
     private let effectView = UIVisualEffectView(
         effect: UIBlurEffect(style: .systemUltraThinMaterial))

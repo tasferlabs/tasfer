@@ -185,7 +185,7 @@ export function ExportAllDialog({
           </>
         )
       }
-      // Cancel alone: one wide pill on glass, a text button at the end on
+      // Cancel alone: one wide pill on Apple, a text button at the end on
       // Material.
       sheetFooter={exporting ? <SheetButtons>{cancel}</SheetButtons> : run}
     >

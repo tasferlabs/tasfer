@@ -5,10 +5,10 @@ The shared layer lives in `apps/web/styles.css` and `apps/web/src/components/ui/
 ## Variants
 
 - `mobile:` is the phone layout, the exact query `useMobileLayout()` uses. `desktop:` is the opposite.
-- `glass:` and `material:` are the phone layout on that look only (Apple devices, everything else). `apple:` is an Apple device on any layout, for the few desktop spots that blur.
+- `apple-phone:` and `material:` are the phone layout on that look only (Apple devices, everything else). `apple:` is an Apple device on any layout, for the few dimmed backdrops that blur the page behind them.
 - In a CSS module write `:global([data-look="material"]) .yourClass` inside the phone media query.
-- `usePhoneLook()` returns `"glass"`, `"material"` or `null` on desktop. Use it only to move or swap a control.
-- In a dev build `?look=material` or `?look=glass` forces a look; `?look=auto` clears it.
+- `usePhoneLook()` returns `"apple"`, `"material"` or `null` on desktop. Use it only to move or swap a control.
+- In a dev build `?look=material` or `?look=apple` forces a look; `?look=auto` clears it.
 
 ## Colour utilities (`bg-*`, `border-*`, `text-*`)
 
@@ -17,7 +17,7 @@ The shared layer lives in `apps/web/styles.css` and `apps/web/src/components/ui/
 - `bg-selected`: the selected row.
 - `bg-pressed`: held-down fill, and the quiet fill of secondary phone buttons.
 - `border-hairline` / `bg-hairline`: the 1px edge and the rule between rows.
-- `bg-glass`: see-through fill for floating phone buttons (prefer `surface-glass`, which adds the blur).
+- `bg-bar`: the solid grey fill of floating phone buttons (prefer `surface-bar`, which adds the edge and shadow). Never see-through or blurred.
 - `bg-scrim`: dim behind dialogs and sheets. `bg-scrim-soft`: lighter, for a sheet over content you can still use.
 
 ## Material surfaces
@@ -33,7 +33,7 @@ Defined for every look; only the Material look paints with them.
 
 On Material the existing tokens change by themselves: chrome type 16/24, 14/20, 12/16 and a 22/28 regular title; cards 20px, sheets 28px, menus 16px, fields 4px; controls 48px, fields 56px, menu rows 48px.
 
-On Material the shared classes redraw themselves: `glass-button` is a bare 48px icon button, `surface-glass` is opaque, `list-card` and `list-row` are tonal tiles (plain rows inside a sheet), `surface-popup` is the menu surface and `surface-float` the sheet surface.
+On Material the shared classes redraw themselves: `bar-button` is a bare 48px icon button, `surface-bar` is opaque, `list-card` and `list-row` are tonal tiles (plain rows inside a sheet), `surface-popup` is the menu surface and `surface-float` the sheet surface.
 
 ## Radius utilities (`rounded-*`)
 
@@ -52,7 +52,7 @@ On Material the shared classes redraw themselves: `glass-button` is a bare 48px 
 - `shadow-edge`: inset hairline only.
 - `shadow-popup`: hairline plus a soft drop.
 - `shadow-float`: hairline plus the big drop.
-- `shadow-glass`: the glass button's edge and shine.
+- `shadow-bar`: the floating button's edge and soft drop.
 
 ## Type
 
@@ -66,7 +66,7 @@ On Material the shared classes redraw themselves: `glass-button` is a bare 48px 
 - `surface-well`: page colour and hairline, for a field or preview inside a panel.
 - `surface-float`: panel, hairline and big shadow (dialog, sheet, drawer).
 - `surface-popup`: panel, hairline and soft shadow (menu, popover, tooltip).
-- `surface-glass`: glass fill, blur and shine.
+- `surface-bar`: a floating phone control's solid fill, edge and soft drop. No blur.
 
 ## Sizes that change on phone
 
@@ -81,8 +81,8 @@ On Material the shared classes redraw themselves: `glass-button` is a bare 48px 
 - Phone list card: `list-card` with `list-row` children. The rows may be direct children or each wrapped in an `<li>` (put `list-card` on the `<ul>`); the hairline between rows works both ways, so do not draw your own.
 - List row: `list-row` on a `<button>` or `<a>`. Mark the current one with `aria-current`, `aria-selected="true"`, `aria-pressed="true"` or `data-selected`. On phone add `data-icon` when the row starts with an icon, so the divider starts after it.
 - Row icons: an `<svg>` directly inside a `list-row` is grey and 16px on desktop, green and 22px on phone. Do not add a colour class to it. A row with `text-destructive` gets a red icon. Give a trailing chevron its own faint grey (`text-muted-foreground/60`, usually by wrapping it in a `<span>`).
-- The phone's main action (new page, new event, insert): `glass-button fab`. Glass keeps the round glass button; Material draws the FAB.
-- Floating phone button: `glass-button` (44px round); for a pill with text add `w-auto px-4`. Its icon is 22px by default, also when the button is a shared `Button`; do not add `size-[22px]`. An icon with its own `size-*` class, or sized by the screen's own stylesheet, keeps that size.
+- The phone's main action (new page, new event, insert): `bar-button fab`. Apple keeps the round bar button; Material draws the FAB.
+- Floating phone button: `bar-button` (44px round); for a pill with text add `w-auto px-4`. Its icon is 22px by default, also when the button is a shared `Button`; do not add `size-[22px]`. An icon with its own `size-*` class, or sized by the screen's own stylesheet, keeps that size.
 - Initials avatar: `avatar-tint` on the round mark, plus your own size and font size. Set `--avatar-color` inline for a person who has a colour; without it the mark is green.
 - Device count badge: `DeviceCountBadge` (`.device-count-badge`). Its number is drawn in the page colour (`--background`), which reads on the green default and on a person's colour in both themes; set `--badge-color` through the `color` prop, never a text colour.
 - Page colour dots: `ColorSwatchGrid` from `src/app/components/ColorPicker.tsx` is the grid alone, for a menu or sheet; `ColorPicker` is the same grid behind a trigger.
@@ -102,7 +102,7 @@ On Material the shared classes redraw themselves: `glass-button` is a bare 48px 
 - `<TabsList variant="underline">`: underlined tabs on Material; the default look elsewhere.
 - `DrawerContent fullScreen` (with `handleOnly` on `Drawer`): a full-screen dialog on Material.
 - `PhoneSheet` / `ResponsiveDialog` (`src/app/components/PageDialogShell.tsx`): on Material a fitted sheet has the title at the start and its action as a text button at the end; a `tall` one, or `fullScreen`, is a full-screen dialog with the action in the bar.
-- `SheetHeader` (same file): the header of a hand-built drawer. Glass draws the round close button, centred title and action pill; Material draws its own. Do not write that header by hand.
+- `SheetHeader` (same file): the header of a hand-built drawer. Apple draws the round close button, centred title and action pill; Material draws its own. Do not write that header by hand.
 - `DateTimePicker` takes an optional leading `icon` for its row.
 - A block's own `material:` class beats a caller's plain class; override it with a `material:`-prefixed class.
 - Sheets, drawers, menus and dialogs are the panel colour. Do not paint `bg-background` inside them, except with `surface-well`.

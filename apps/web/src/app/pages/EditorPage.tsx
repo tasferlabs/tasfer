@@ -259,7 +259,7 @@ export default function EditorPage() {
   const { editor: activeEditor, setEditor: setActiveEditor } =
     useActiveEditor();
   const { isMobile } = useMobileLayout();
-  // Material docks the page's bottom bar under the page; glass floats it over.
+  // Material docks the page's bottom bar under the page; Apple floats it over.
   const dockedBottomBar = usePhoneLook() === "material";
   const [hasCover, setHasCover] = useState(false);
   const canvasLift = isMobile && !hasCover ? PHONE_CANVAS_LIFT : 0;
@@ -867,7 +867,7 @@ export default function EditorPage() {
             }
           }}
         />
-        {/* Glass: the bar floats over the end of the page. */}
+        {/* Apple: the bar floats over the end of the page. */}
         {!dockedBottomBar && phoneBar}
       </div>
       {/* Material: the bar is docked under the page, so the page ends above
@@ -963,7 +963,7 @@ function ScheduleContent({
   };
 
   // Phone: two rows, each showing its value at the end and opening its picker
-  // on a tap, then the row that removes the date. Glass draws the two in one
+  // on a tap, then the row that removes the date. Apple draws the two in one
   // curved card and removing in a card of its own. Material draws plain rows
   // with a grey icon at the start and a rule above the red one.
   if (isMobile) {
@@ -977,7 +977,7 @@ function ScheduleContent({
                 Material's icon is laid over the room the row leaves for it. */}
             <Calendar
               aria-hidden="true"
-              className="pointer-events-none absolute start-4 top-1/2 z-1 size-6 -translate-y-1/2 text-muted-foreground glass:hidden"
+              className="pointer-events-none absolute start-4 top-1/2 z-1 size-6 -translate-y-1/2 text-muted-foreground apple-phone:hidden"
             />
             <Controller
               control={control}
@@ -1007,7 +1007,7 @@ function ScheduleContent({
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild disabled={readonly}>
                     <button type="button" className="list-row">
-                      <Clock aria-hidden="true" className="glass:hidden" />
+                      <Clock aria-hidden="true" className="apple-phone:hidden" />
                       <span className="min-w-0 flex-1 truncate">
                         {t("calendar.duration", "Duration")}
                       </span>
@@ -1048,7 +1048,7 @@ function ScheduleContent({
                 onClick={handleRemoveSchedule}
                 className="list-row text-destructive"
               >
-                <CalendarX aria-hidden="true" className="glass:hidden" />
+                <CalendarX aria-hidden="true" className="apple-phone:hidden" />
                 {t("calendar.removeFromSchedule", "Remove from Schedule")}
               </button>
             </div>
@@ -1333,14 +1333,14 @@ function PageActionBar({ pageId }: { pageId: string }) {
     null;
 
   // Phone: back (from the layout), then at the end the people here and the
-  // page menu. Glass floats them over the page as a pill and a round button;
+  // page menu. Apple floats them over the page as a pill and a round button;
   // Material sets plain avatars and a bare icon button in its docked bar.
   // The breadcrumb's job (move the page) is in the menu, and Schedule is in
   // the bottom bar.
   if (isMobile) {
     return (
       <div className="ms-auto flex items-center gap-2 material:gap-0">
-        <span className={clsx("surface-glass", style.navPeers)}>
+        <span className={clsx("surface-bar", style.navPeers)}>
           <ActiveUsersAvatars users={activeUsers} />
         </span>
         {/* Draws nothing: it hands "Add cover" to the page menu. */}
@@ -1530,7 +1530,7 @@ const INSERT_BLOCKS: ReadonlyArray<{
  * add at the end of the page. The keyboard toolbar takes their place while
  * typing.
  *
- * Glass: a capsule and a round button floating over a fade, so the text does
+ * Apple: a capsule and a round button floating over a fade, so the text does
  * not run into them; Insert opens a menu. Material: a bottom app bar docked
  * under the page, with Insert as its action button, which opens a bottom
  * sheet.
@@ -1573,7 +1573,7 @@ function PhoneEditorBar({
   const visible = !focused && keyboardInset === 0 && !isFindOpen;
 
   // Other bottom chrome (the word count in BottomToolDock, toasts) stacks
-  // above the bar. Glass: its 48px plus the 10px it floats above the screen
+  // above the bar. Apple: its 48px plus the 10px it floats above the screen
   // edge. Material: the docked bar's 80px. The safe area is added by readers.
   useEffect(() => {
     if (!visible) return;
@@ -1625,7 +1625,7 @@ function PhoneEditorBar({
     // A divider has nothing to type into; everything else is ready for text.
     if (type !== "line") {
       focusEditorOnClose.current = true;
-      // The glass menu lets go of focus at once. The Material sheet holds it
+      // The Apple menu lets go of focus at once. The Material sheet holds it
       // until it has closed, so there the caret is placed as it closes.
       if (!material) editor.focus();
     }
@@ -1636,7 +1636,7 @@ function PhoneEditorBar({
   // its slot once it has a date to report.
   const showSchedule = !readonly || isScheduled;
   const scheduleTitle = t("calendar.schedule", "Schedule");
-  const insertButtonClass = clsx("glass-button fab", style.phoneBarButton);
+  const insertButtonClass = clsx("bar-button fab", style.phoneBarButton);
   const insertLabel = t("page.insert", "Insert");
 
   return (
@@ -1645,12 +1645,12 @@ function PhoneEditorBar({
         <>
           <div aria-hidden="true" className={style.phoneBarFade} />
           <div className={style.phoneBar}>
-            {/* Glass: one capsule holding both. Material: two bare icon
+            {/* Apple: one capsule holding both. Material: two bare icon
                 buttons. */}
-            <span className={clsx("surface-glass", style.phoneBarTools)}>
+            <span className={clsx("surface-bar", style.phoneBarTools)}>
               <button
                 type="button"
-                className="glass-button"
+                className="bar-button"
                 onClick={() => onOpenFind?.()}
                 aria-label={t("page.find", "Find")}
               >
@@ -1661,7 +1661,7 @@ function PhoneEditorBar({
                 // icon in green.
                 <button
                   type="button"
-                  className="glass-button"
+                  className="bar-button"
                   onClick={() => setScheduleOpen(true)}
                   aria-label={
                     isScheduled
@@ -1707,7 +1707,7 @@ function PhoneEditorBar({
                     align="end"
                     sideOffset={12}
                     collisionPadding={16}
-                    className="surface-glass w-[232px] p-0"
+                    className="surface-bar w-[232px] p-0"
                     onCloseAutoFocus={focusEditorAfterInsert}
                   >
                     <DropdownMenuLabel className="sr-only">
@@ -1733,7 +1733,7 @@ function PhoneEditorBar({
       )}
 
       {/* Changes save as they are made, so Done only closes the sheet. The
-          sheet draws it as the pill in its header on glass, and as a text
+          sheet draws it as the pill in its header on Apple, and as a text
           button at its end, under the rows, on Material. */}
       {showSchedule && (
         <PhoneSheet

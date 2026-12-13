@@ -59,12 +59,12 @@ import "./OnboardingScreen.css";
 import { QRScannerView } from "./QRScannerView";
 
 /**
- * What this flow adds to the shared `Input` / `Textarea`. Desktop and glass
- * keep the hairline they were drawn with, and glass fills the field with the
+ * What this flow adds to the shared `Input` / `Textarea`. Desktop and Apple
+ * keep the hairline they were drawn with, and Apple fills the field with the
  * panel colour. Material is the shared outlined field, untouched.
  */
 const FIELD =
-  "border-hairline focus-visible:border-hairline glass:bg-panel";
+  "border-hairline focus-visible:border-hairline apple-phone:bg-panel";
 
 const STEPS = ["identity", "profile", "space"] as const;
 type Step = (typeof STEPS)[number];

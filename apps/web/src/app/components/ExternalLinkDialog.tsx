@@ -136,9 +136,9 @@ export function ExternalLinkProvider({
 }) {
   const { t } = useTranslation();
   const { toast } = useToast();
-  // The question is a bottom sheet on glass and a centred dialog everywhere
+  // The question is a bottom sheet on Apple and a centred dialog everywhere
   // else, Material included: there a yes/no is a dialog with text buttons.
-  const asSheet = usePhoneLook() === "glass";
+  const asSheet = usePhoneLook() === "apple";
   // The normalized url awaiting confirmation, kept separately from `open` so the
   // dialog keeps its text through the close animation.
   const [pending, setPending] = useState<string | null>(null);

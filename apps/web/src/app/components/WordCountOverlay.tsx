@@ -39,12 +39,12 @@ export function WordCountOverlay() {
 
   // Desktop: the quiet count at the bottom corner of the page, as plain grey
   // text on the page colour (so document text scrolling under it stays
-  // readable). Phone: a glass capsule, like the other floating controls; on
+  // readable). Phone: a capsule, like the other floating controls; on
   // Material a small opaque tonal chip above the bottom bar.
   const pillClass = cn(
     "chrome-text-sm cursor-pointer select-none tabular-nums text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring",
     isMobile
-      ? "glass-button w-auto px-4 material:h-8 material:rounded-[8px] material:bg-tonal material:px-3 material:font-medium material:text-on-tonal material:hover:text-on-tonal material:data-pressed:bg-[color-mix(in_oklab,var(--on-tonal)_12%,var(--tonal))]"
+      ? "bar-button w-auto px-4 material:h-8 material:rounded-[8px] material:bg-tonal material:px-3 material:font-medium material:text-on-tonal material:hover:text-on-tonal material:data-pressed:bg-[color-mix(in_oklab,var(--on-tonal)_12%,var(--tonal))]"
       : "flex h-[30px] items-center rounded-control bg-background px-2",
   );
   const motionProps = {

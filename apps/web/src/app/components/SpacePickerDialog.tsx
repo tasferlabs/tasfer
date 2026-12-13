@@ -45,7 +45,7 @@ export function SpacePickerDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {/* Glass: one curved card of rows. Material: plain rows of the
+        {/* Apple: one curved card of rows. Material: plain rows of the
             dialog, their icons in line with its title. Desktop: plain rows. */}
         <div
           className={

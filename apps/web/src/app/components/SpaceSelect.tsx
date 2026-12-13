@@ -100,7 +100,7 @@ export function SpaceSelect({
   if (variant === "list") {
     return (
       // A pick list: the row itself stays plain (a radio, not a pressed
-      // button, so it takes no fill). Glass and desktop mark the choice with
+      // button, so it takes no fill). Apple and desktop mark the choice with
       // a check at the end; Material with a radio button at the start.
       <div
         role="radiogroup"

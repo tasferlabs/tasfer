@@ -6,7 +6,7 @@ import useMobileLayout from "../app/hooks/useMobileLayout";
 import usePhoneLook from "../app/hooks/usePhoneLook";
 import { cn } from "../lib/utils";
 
-// Phone, glass: the capsule's height and the gap it floats above the keyboard
+// Phone, apple-phone: the capsule's height and the gap it floats above the keyboard
 // (or the home bar). Together they are what the bar takes from the bottom of
 // the page.
 const PHONE_BAR_HEIGHT = 46;
@@ -52,7 +52,7 @@ export function FindBar({
 }: FindBarProps) {
   const { t } = useTranslation();
   const { isMobile } = useMobileLayout();
-  // Material docks the bar; glass floats it as a capsule.
+  // Material docks the bar; Apple floats it as a capsule.
   const docked = usePhoneLook() === "material";
   const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -107,10 +107,10 @@ export function FindBar({
       className={cn(
         "z-[1001] flex items-center",
         isMobile
-          ? // Phone: one glass capsule floating above the keyboard. Material:
+          ? // Phone: one capsule floating above the keyboard. Material:
             // an opaque bar docked edge to edge, with a hairline on top, like
             // the keyboard's format bar.
-            "surface-glass fixed inset-x-3 h-[46px] rounded-full ps-4 pe-1 material:inset-x-0 material:box-content material:h-14 material:rounded-none material:bg-tile material:shadow-[inset_0_1px_0_var(--hairline)]"
+            "surface-bar fixed inset-x-3 h-[46px] rounded-full ps-4 pe-1 material:inset-x-0 material:box-content material:h-14 material:rounded-none material:bg-tile material:shadow-[inset_0_1px_0_var(--hairline)]"
           : "surface-popup absolute top-3 end-3 h-9 gap-1 rounded-control ps-2.5 pe-1.5",
       )}
       style={{

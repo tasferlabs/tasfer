@@ -351,7 +351,7 @@ export function AddLanguageDialog({
             <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 material:px-6">
               {body}
             </div>
-            {/* Glass stacks full-width pills. Material ends the sheet with
+            {/* Apple stacks full-width pills. Material ends the sheet with
                 text buttons, the one that carries the step last. */}
             <DrawerFooter
               data-buttons="text"

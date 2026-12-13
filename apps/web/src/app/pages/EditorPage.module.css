@@ -123,7 +123,7 @@ button.breadcrumbs:focus-visible {
   transform: scaleX(-1);
 }
 
-/* Phone top bar: the people on the page. Glass: in their own capsule.
+/* Phone top bar: the people on the page. Apple: in their own capsule.
    Material: plain overlapping avatars (see the phone block below). Empty
    (nobody else here) it is not drawn at all. */
 .navPeers {
@@ -140,7 +140,7 @@ button.breadcrumbs:focus-visible {
 }
 
 /* Phone bottom bar (keyboard closed): Find and Schedule at the start, Insert
-   at the end. Glass: floating over a fade. Material: a docked bar (see the
+   at the end. Apple: floating over a fade. Material: a docked bar (see the
    phone block below). */
 .phoneBarFade {
   position: absolute;
@@ -176,8 +176,8 @@ button.breadcrumbs:focus-visible {
   border-radius: 24px;
 }
 
-/* Glass: one capsule holding Find and Schedule. Each is a round glass button
-   by class; inside the capsule it gives up its glass and takes the capsule's
+/* Apple: one capsule holding Find and Schedule. Each is a round bar button
+   by class; inside the capsule it gives up its own fill and takes the capsule's
    button shape. */
 .phoneBarTools {
   display: flex;
@@ -197,8 +197,6 @@ button.breadcrumbs:focus-visible {
   border-radius: 24px;
   background: transparent;
   box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
   color: var(--foreground);
   outline: none;
 }

@@ -278,7 +278,7 @@ export function EventPreview({
   const isRtl = i18next.dir() === "rtl";
   const { isMobile } = useMobileLayout();
   // Only to swap one control: the new-page sheet's Cancel is a round X button
-  // on glass and a text button on Material.
+  // on Apple and a text button on Material.
   const material = usePhoneLook() === "material";
   // const isFinePointer = useResponsive("(pointer: fine)");
   const queryClient = useQueryClient();
@@ -1434,27 +1434,29 @@ export function EventPreview({
   // ── Phone sheets ──
   //
   // Both phone sheets are built from the same parts, one tree for both looks.
-  // Glass: a round button, a centred title and an optional green pill on top,
+  // Apple: a round button, a centred title and an optional green pill on top,
   // then curved cards of rows. Material: the title at the start, text buttons,
   // then plain 56px rows with a leading icon, the groups parted by a rule.
   // The stylesheet does the redrawing; the markup only carries what Material
-  // adds (the row icons), hidden on glass.
+  // adds (the row icons), hidden on Apple.
 
-  // Glass only: the empty slot that keeps the title centred.
-  const sheetSide = <span className="w-11 shrink-0 material:hidden" aria-hidden />;
+  // Apple only: the empty slot that keeps the title centred.
+  const sheetSide = (
+    <span className="w-11 shrink-0 material:hidden" aria-hidden />
+  );
 
-  // A row's leading icon. Material rows start with one; glass rows do not.
+  // A row's leading icon. Material rows start with one; Apple rows do not.
   const rowIcon = "hidden material:block";
 
   // Page / Task, as the two-part switch that leads the sheet. A page with
   // sub-pages cannot become a task, so that half is off for it.
   const cannotBecomeTask = !isDraft && !isTask && !!previewPage?.hasChildren;
-  // The shared segmented control. Glass keeps the 2px between the halves and
+  // The shared segmented control. Apple keeps the 2px between the halves and
   // their full height; Material sets the switch 24px in from the sheet's
   // edges. The 36px switch still takes a 44px tap: the shared press layer
   // grows the tap area of any control smaller than that.
   const typeTab =
-    "disabled:text-muted-foreground disabled:opacity-60 glass:h-full glass:px-3";
+    "disabled:text-muted-foreground disabled:opacity-60 apple-phone:h-full apple-phone:px-3";
   const typeSwitch = (
     <Tabs
       value={isTask ? "task" : "page"}
@@ -1468,7 +1470,7 @@ export function EventPreview({
     >
       <TabsList
         aria-label={t("calendar.eventType", "Page type")}
-        className="w-auto glass:gap-0.5 material:mx-6 material:my-2"
+        className="w-auto apple-phone:gap-0.5 material:mx-6 material:my-2"
       >
         <TabsTrigger value="page" className={typeTab}>
           {t("calendar.event", "Page")}
@@ -1585,7 +1587,7 @@ export function EventPreview({
       </DropdownMenu>
     ) : null;
 
-  // New event. Glass: close, "New page", and Save as the sheet's one green
+  // New event. Apple: close, "New page", and Save as the sheet's one green
   // pill. Material: "New page" at the start, then Cancel and Save as text
   // buttons at the end. Both are the shared Button: `data-buttons="text"`
   // makes them text buttons on Material, where Cancel also moves after the
@@ -1603,10 +1605,10 @@ export function EventPreview({
         {material ? t("common.cancel", "Cancel") : <X />}
       </Button>
       <h2 className={style.sheetTitle}>{t("page.newPage", "New page")}</h2>
-      {/* Glass: the header pill is a little tighter than a standalone one. */}
+      {/* Apple: the header pill is a little tighter than a standalone one. */}
       <Button
         type="button"
-        className="glass:px-4 material:order-2"
+        className="apple-phone:px-4 material:order-2"
         onClick={handleDraftSaveClick}
       >
         {t("common.save", "Save")}

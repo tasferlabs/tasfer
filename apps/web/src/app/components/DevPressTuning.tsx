@@ -2,7 +2,7 @@
  * DevPressTuning — the DevToolbar "Press" tab.
  *
  * Live sliders for how controls answer a finger: how far a button dims, how
- * long the fade back takes, how much a glass button grows, how long the held
+ * long the fade back takes, how much a bar button grows, how long the held
  * look waits inside a scrolling list. Each slider writes one `--press-*`
  * variable on `<html>`, which styles.css and `components/ui/press.ts` read in
  * place of their built-in numbers, so a change is felt on the very next tap.
@@ -67,23 +67,23 @@ const KNOBS: Knob[] = [
     label: (t) => t("devInspector.press.iosFade", "iOS: fade back"),
   },
   {
-    name: "--press-glass-scale",
+    name: "--press-bar-scale",
     unit: "",
     initial: 1.1,
     min: 1,
     max: 1.4,
     step: 0.01,
-    label: (t) => t("devInspector.press.glassScale", "iOS: glass button grow"),
+    label: (t) => t("devInspector.press.barScale", "iOS: bar button grow"),
   },
   {
-    name: "--press-glass-spring",
+    name: "--press-bar-spring",
     unit: "ms",
     initial: 400,
     min: 0,
     max: 1000,
     step: 10,
     label: (t) =>
-      t("devInspector.press.glassSpring", "iOS: glass button spring back"),
+      t("devInspector.press.barSpring", "iOS: bar button spring back"),
   },
   {
     name: "--press-ios-delay",
@@ -212,8 +212,8 @@ export function DevPressTuning() {
         </Button>
         <button
           type="button"
-          className="glass-button"
-          aria-label={t("devInspector.press.sampleGlass", "Glass")}
+          className="bar-button"
+          aria-label={t("devInspector.press.sampleBar", "Bar button")}
         >
           <Plus />
         </button>

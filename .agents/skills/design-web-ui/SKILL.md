@@ -59,7 +59,7 @@ Curved grey panels floating on the page colour. The app's own chrome is quiet an
 **Phone sizes**
 
 - Nothing you tap is smaller than 44px.
-- Top and bottom controls are round or pill-shaped glass buttons that float over the content. The content fades out under them.
+- Top and bottom controls are round or pill-shaped buttons that float over the content. They are solid, with a hairline and a soft shadow: no blur and no see-through fill. The content fades out under them.
 - Every list sits inside one curved card. Rows are at least 52px tall, with a hairline between rows that starts after the icon.
 - Bottom sheets float 8px in from the screen edges and have a grabber on top.
 - The main button in a sheet is a 50px pill, full width.
@@ -68,8 +68,8 @@ Curved grey panels floating on the page colour. The app's own chrome is quiet an
 
 The phone layout is drawn two ways, picked once at startup from the device (`<html data-look>`, `src/lib/platformLook.ts`):
 
-- **Glass**, on Apple devices: the phone rules above.
-- **Material**, everywhere else: real Material 3, not the glass screens with another fill.
+- **Apple**, on Apple devices: the phone rules above. We do not imitate Liquid Glass, because CSS cannot match it and it would ignore older iOS versions and people's transparency settings.
+- **Material**, everywhere else: real Material 3, not the Apple screens with another fill.
 
 Material in short:
 
@@ -79,9 +79,9 @@ Material in short:
 - Menus are plain lists that drop from their trigger: 48px rows, leading icons, no dimmed screen.
 - Bottom sheets dock to the bottom edge with 28px top corners. A task with a choice or a preview is a full-screen dialog with its action as a text button in the bar.
 - Single choice is radio buttons, on/off is the Material switch, segmented buttons share one outline, text fields are outlined.
-- Nothing is see-through or blurred, on any layout.
+- Nothing is see-through or blurred, on any layout. The same holds for the Apple look's controls.
 
-Build one component tree for both looks. The shared classes and building blocks redraw themselves; use the `glass:` and `material:` variants for the rest, and `usePhoneLook()` only where a control moves or is swapped. The canvas draws 23 screens in each look.
+Build one component tree for both looks. The shared classes and building blocks redraw themselves; use the `apple-phone:` and `material:` variants for the rest, and `usePhoneLook()` only where a control moves or is swapped. The canvas draws 23 screens in each look.
 
 ## Which building block to use
 

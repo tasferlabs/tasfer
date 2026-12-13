@@ -40,7 +40,7 @@ export type TouchPressKind = "ios" | "android";
 /** What counts as a tappable control. */
 const PRESSABLE =
   'button, [role="button"], [data-slot="button"], a[href], summary, ' +
-  ".list-row, .glass-button, [data-pressable]";
+  ".list-row, .bar-button, [data-pressable]";
 
 /** Other things a finger can aim at: a tap zone must not grow over them. */
 const AIMABLE = `${PRESSABLE}, input, select, textarea, label, [role="link"]`;

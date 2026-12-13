@@ -121,12 +121,12 @@ export function AvatarPreviewDialog({
                     aria-label={t("common.close", "Close")}
                     className={clsx(
                       "outline-none focus-visible:ring-3 focus-visible:ring-ring",
-                      // Glass: the round glass button every floating top
+                      // Apple: the round bar button every floating top
                       // control uses. Material: a bare icon button, white
                       // since it sits on the scrim. Desktop: a quiet
                       // white-on-scrim circle.
                       isMobile
-                        ? "glass-button text-foreground material:text-white"
+                        ? "bar-button text-foreground material:text-white"
                         : "grid size-9 place-items-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white",
                     )}
                   >

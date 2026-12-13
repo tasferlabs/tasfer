@@ -578,7 +578,7 @@ export function BottomSheet({
               >
                 {/* Grabber — drags without any slop threshold, unlike the sheet
                   body. Its captured events bubble to the root handlers above.
-                  36×5 on glass; Material's is 32×4 with 22px above and below. */}
+                  36×5 on Apple; Material's is 32×4 with 22px above and below. */}
                 <div
                   className="shrink-0 cursor-grab touch-none pt-2 pb-1.5 active:cursor-grabbing material:py-[22px]"
                   onPointerDown={onGrabDown}

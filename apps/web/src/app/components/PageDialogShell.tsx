@@ -39,7 +39,7 @@ export interface SheetHeaderProps {
   action?: ReactNode;
   /**
    * Material only: this header is the top bar of a full-screen dialog (see
-   * `DrawerContent`'s `fullScreen`), not the top of a bottom sheet. Glass
+   * `DrawerContent`'s `fullScreen`), not the top of a bottom sheet. Apple
    * draws the same header either way.
    */
   fullScreen?: boolean;
@@ -57,7 +57,7 @@ export interface SheetHeaderProps {
 /**
  * The top of a phone sheet, one tree for both looks.
  *
- * - Glass: a round close (or back) button, the title in the middle, and the
+ * - Apple: a round close (or back) button, the title in the middle, and the
  *   main action as a pill at the end.
  * - Material, a bottom sheet: the title at the start, 22/28 regular. There is
  *   no close button, since a swipe down or a tap outside closes the sheet; a
@@ -82,7 +82,7 @@ export function SheetHeader({
 }: SheetHeaderProps) {
   const { t } = useTranslation();
   const back = leading === "back";
-  // Glass keeps the title centred with an empty box where a button is missing.
+  // Apple keeps the title centred with an empty box where a button is missing.
   const side = <span className="w-11 shrink-0 material:hidden" aria-hidden />;
 
   return (
@@ -134,7 +134,7 @@ export function SheetHeader({
       >
         {title}
       </Title>
-      {/* Glass: the header pill is a little tighter than a standalone button.
+      {/* Apple: the header pill is a little tighter than a standalone button.
           Material: `data-buttons` makes it a text button (see Button). */}
       {action ? (
         <div data-buttons="text" className="contents *:px-4 material:*:px-3">
@@ -171,7 +171,7 @@ interface PhoneSheetProps {
    * Material only: show this as a full-screen dialog (an X, the title and the
    * action in a top bar) instead of a bottom sheet. Defaults to `tall`. Set
    * it for a task with a choice or a preview whose sheet is not `tall` on
-   * glass. It does nothing on glass.
+   * Apple. It does nothing on Apple.
    */
   fullScreen?: boolean;
   /** Forwarded to the drawer's content, e.g. `onOpenAutoFocus`. */
@@ -189,7 +189,7 @@ interface PhoneSheetProps {
 /**
  * The phone's bottom sheet for anything about a page.
  *
- * - Glass: a round close button, a centred title, an optional main-action
+ * - Apple: a round close button, a centred title, an optional main-action
  *   pill, then the body.
  * - Material: the title at the start and no close button; the action is a
  *   text button at the end of the sheet, under the body. A `tall` (or
@@ -297,7 +297,7 @@ export function PhoneSheet({
 /**
  * The buttons that end a phone sheet: cancel, then the action.
  *
- * - Glass: a row of equal 50px pills.
+ * - Apple: a row of equal 50px pills.
  * - Material: text buttons at the end of the row, whatever variant and size
  *   the buttons were given (`data-buttons`, see Button).
  */

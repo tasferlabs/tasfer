@@ -290,7 +290,7 @@ export function InviteMembersDialog({
   const noteText = "chrome-text-xs text-muted-foreground mobile:px-4";
   const stack = "flex min-w-0 flex-col gap-3.5 mobile:gap-[18px] material:gap-4";
   const group = "flex min-w-0 flex-col gap-1.5 mobile:gap-2 material:gap-1";
-  // A boxed row: a well on desktop, a list card on glass. On Material the
+  // A boxed row: a well on desktop, a list card on Apple. On Material the
   // sheet itself is the surface, so the card paints nothing and its rows are
   // plain rows of the sheet.
   const box = isMobile

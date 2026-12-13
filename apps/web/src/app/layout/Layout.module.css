@@ -261,11 +261,11 @@
 
 /* Touch: the bar's controls are sized for a cursor, which a thumb misses.
    Grow them to the ~44px target both mobile platforms ask for. Left out on a
-   landscape phone, where the bar itself is only 44px tall. Glass buttons are
+   landscape phone, where the bar itself is only 44px tall. Bar buttons are
    left alone: they are already 44px, and growing only their height would
    turn the round ones into ovals. */
 @media (pointer: coarse) and (min-height: 601px) {
-  .appHeader button:not(:global(.glass-button)) {
+  .appHeader button:not(:global(.bar-button)) {
     min-block-size: 2.75rem;
   }
 
@@ -952,7 +952,7 @@
   z-index: 0;
 }
 
-/* The drawer's top bar: round glass buttons floating over the list. */
+/* The drawer's top bar: round bar buttons floating over the list. */
 .appSidebarHeaderMobile {
   position: absolute;
   z-index: 6;
@@ -1299,14 +1299,14 @@
 
 /* ── Phone drawer, Material look ──────────────────────────────────────────
    Phones that are not Apple's (`<html data-look="material">`, see
-   src/lib/platformLook.ts). The markup is the glass drawer's; what differs is
+   src/lib/platformLook.ts). The markup is the Apple drawer's; what differs is
    drawn here. The bar docks to the top edge and is opaque, the spaces screen
-   has a search bar where glass has two round buttons and a big title, lists
+   has a search bar where Apple has two round buttons and a big title, lists
    are tonal tiles under small labels, and the new-page button is a FAB in the
    bottom end corner. Nothing fades and nothing is see-through.
 
    The few pieces only Material renders (the search bar, the head of a
-   labelled list) are plain classes: they are never on a glass screen. */
+   labelled list) are plain classes: they are never on an Apple screen. */
 .mobileSearchBar {
   flex: 1 1 auto;
   min-width: 0;

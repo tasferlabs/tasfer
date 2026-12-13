@@ -40,9 +40,9 @@ export const DialogContext = createContext<DialogContextProps | undefined>(undef
 
 export function ConfirmationDialogProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
-  // The question is a bottom sheet on glass and a centred dialog everywhere
+  // The question is a bottom sheet on Apple and a centred dialog everywhere
   // else, Material included: there a yes/no is a dialog with text buttons.
-  const asSheet = usePhoneLook() === "glass";
+  const asSheet = usePhoneLook() === "apple";
   const [isDialogOpen, setDialogOpen] = useState(false);
   const [dialogTitle, setDialogTitle] = useState("");
   const [dialogDescription, setDialogDescription] = useState("");
@@ -102,7 +102,7 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
     <DialogContext.Provider value={{ getConfirmation }}>
       {children}
       {asSheet ? (
-        // Glass: the same question as a bottom sheet, with the two answers as
+        // Apple: the same question as a bottom sheet, with the two answers as
         // a row of pills. Cancel comes first, so it takes the keyboard unless
         // the caller asked for the confirm button.
         <PhoneSheet

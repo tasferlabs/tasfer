@@ -75,7 +75,7 @@ const onInitialized = () => {
 i18next.on("languageChanged", onLanguageChanged);
 i18next.on("initialized", onInitialized);
 
-// Glass on Apple devices, Material everywhere else: `<html data-look>`.
+// Apple on Apple devices, Material everywhere else: `<html data-look>`.
 installPlatformLook(document);
 
 // Buttons and rows answer a finger the way the phone's own controls do.

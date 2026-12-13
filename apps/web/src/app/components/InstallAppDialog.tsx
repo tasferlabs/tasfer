@@ -505,7 +505,7 @@ export function InstallAppDialog({
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerContent>
-          {/* Sheet top. Glass: close and the centred title. Material: the
+          {/* Sheet top. Apple: close and the centred title. Material: the
               title at the start; a swipe down closes the sheet. */}
           <SheetHeader
             title={t("install.title", "Protect your notes")}

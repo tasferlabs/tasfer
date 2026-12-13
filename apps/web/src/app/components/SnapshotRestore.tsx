@@ -425,11 +425,11 @@ export function SnapshotRestore({
         // A full-screen dialog is closed with its X, not dragged away.
         handleOnly={material}
       >
-        {/* Glass: a sheet as tall as its content; a long list scrolls inside
+        {/* Apple: a sheet as tall as its content; a long list scrolls inside
             it. Material: a full-screen dialog. */}
         <DrawerContent fit={!material} fullScreen className="flex flex-col">
           {/* Close on the leading side, the title, and the sheet's one main
-              action on the trailing side: a pill on glass, a text button in
+              action on the trailing side: a pill on Apple, a text button in
               the bar on Material. */}
           <PhoneSheetHeader
             title={t("snapshot.versionHistory", "Version history")}

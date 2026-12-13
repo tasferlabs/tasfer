@@ -124,7 +124,7 @@ export function NewPageSpaceSheet({
       }
       action={
         space && (
-          // Glass: a round check button, named for screen readers only.
+          // Apple: a round check button, named for screen readers only.
           // Material: a sheet's action is a text button, so it keeps its words.
           <Button
             size={material ? "default" : "icon"}

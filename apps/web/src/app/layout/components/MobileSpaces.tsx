@@ -136,7 +136,7 @@ export function MobileHome({
 
       <section className={style.mobileSection}>
         {/* Material names the list and keeps "add space" beside the name;
-            glass has the screen's big title and a round button in the bar. */}
+            Apple has the screen's big title and a round button in the bar. */}
         {material && (
           <div className={style.mobileSectionHead}>
             <h2 className={style.mobileSectionTitle}>
@@ -144,7 +144,7 @@ export function MobileHome({
             </h2>
             <button
               type="button"
-              className="glass-button"
+              className="bar-button"
               aria-label={t("space.addSpace", "Add space")}
               onClick={onAddSpace}
             >
@@ -321,7 +321,7 @@ function MobileSpaceRow({
     </button>
   );
 
-  // The same rows under the lifted row (glass) and in the sheet (Material).
+  // The same rows under the lifted row (Apple) and in the sheet (Material).
   const touchItems = touchMenu && (
     <>
       {liftItem(

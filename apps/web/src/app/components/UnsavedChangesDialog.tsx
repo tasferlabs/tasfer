@@ -30,9 +30,9 @@ export function UnsavedChangesDialogProvider({
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
-  // The question is a bottom sheet on glass and a centred dialog everywhere
+  // The question is a bottom sheet on Apple and a centred dialog everywhere
   // else, Material included: there a yes/no is a dialog with text buttons.
-  const asSheet = usePhoneLook() === "glass";
+  const asSheet = usePhoneLook() === "apple";
   const [isOpen, setIsOpen] = useState(false);
   const resolveRef = useRef<((value: boolean) => void) | null>(null);
 
@@ -97,7 +97,7 @@ export function UnsavedChangesDialogProvider({
     <UnsavedChangesDialogContext.Provider value={{ showUnsavedChangesDialog }}>
       {children}
       {asSheet ? (
-        // Glass: the same question as a bottom sheet. Waiting is the safe
+        // Apple: the same question as a bottom sheet. Waiting is the safe
         // answer, so it is the green one; swiping the sheet away also waits.
         <PhoneSheet
           open={isOpen}

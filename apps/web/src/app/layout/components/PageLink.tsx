@@ -1403,7 +1403,7 @@ function PageLinkMenu({
 /**
  * Material's options for a held row: a sheet docked to the bottom edge. It
  * opens on a header naming what was held, with the actions listed under it,
- * each led by its icon. Glass lifts the row instead (see `LiftedMenu`); both
+ * each led by its icon. Apple lifts the row instead (see `LiftedMenu`); both
  * are given the same rows.
  */
 export function OptionsSheet({
@@ -1549,7 +1549,7 @@ export function LiftedMenu({
       >
         {preview}
       </div>
-      <div className={clsx("surface-glass", style.liftMenu)}>{children}</div>
+      <div className={clsx("surface-bar", style.liftMenu)}>{children}</div>
     </DialogPrimitive.Content>
   );
 }

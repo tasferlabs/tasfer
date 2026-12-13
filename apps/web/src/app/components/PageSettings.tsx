@@ -235,14 +235,14 @@ function PageSettingsImpl({
   //   window.location.reload();
   // };
 
-  // Phone: a round 44px glass button, like every control that floats at the
+  // Phone: a round 44px bar button, like every control that floats at the
   // top of a phone screen; on Material a bare icon button with the three
   // vertical dots. Desktop: a quiet 28px icon button.
   const triggerButton = isMobile ? (
     <Button
       variant="unstyled"
       size="unstyled"
-      className="glass-button text-foreground"
+      className="bar-button text-foreground"
     >
       {material ? <MoreVertical /> : <MoreHorizontal />}
       <span className="sr-only">{t("page.settings", "Page settings")}</span>
@@ -443,7 +443,7 @@ function PageSettingsImpl({
               aria-expanded={fontOpen}
               onClick={() => setFontOpen((v) => !v)}
             >
-              {/* Not just hidden on glass: the iOS system menu reads this
+              {/* Not just hidden on apple-phone: the iOS system menu reads this
                   row's icon off the DOM, and the row has none there. */}
               {material && <Type aria-hidden />}
               <span className="flex-1">
@@ -548,7 +548,7 @@ function PageSettingsImpl({
 
         {isMobile ? (
           // Phone: the row is the switch; a check says it is on, at the end
-          // on glass and at the start on Material.
+          // on Apple and at the start on Material.
           <button
             type="button"
             role="menuitemcheckbox"
@@ -616,7 +616,7 @@ function PageSettingsImpl({
     </motion.div>
   );
 
-  // Desktop and phone share one pull-down menu. On phone it is the glass
+  // Desktop and phone share one pull-down menu. On phone it is the Apple
   // menu that hangs from the top bar's button; on Material the shared menu
   // redraws it as a plain opaque list with its own room above and below.
   return (
@@ -627,7 +627,7 @@ function PageSettingsImpl({
         collisionPadding={isMobile && !material ? 16 : 8}
         className={
           isMobile
-            ? "surface-glass w-[262px] p-0 material:w-[264px]"
+            ? "surface-bar w-[262px] p-0 material:w-[264px]"
             : "w-[264px] p-0"
         }
       >

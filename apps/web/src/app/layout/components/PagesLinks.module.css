@@ -699,7 +699,7 @@
 }
 
 /* The layer only has to stay until its row and menu are gone. It does not
-   fade itself: that would switch off the menu's glass blur at once. */
+   fade itself: the row and the menu do. */
 .liftLayer[data-state="closed"] {
   animation: liftStay var(--lift-out-ms, 180ms) linear;
 }
@@ -1094,7 +1094,7 @@
     border-radius: 4px;
   }
 
-  /* Glass blurs the screen behind a held row. Material shows a row's options
+  /* Apple blurs the screen behind a held row. Material shows a row's options
      in a bottom sheet instead (see OptionsSheet), and blurs nothing. */
   :global([data-look="material"]) .liftScrim {
     -webkit-backdrop-filter: none;
@@ -1162,7 +1162,7 @@
 /* ── Material: a held row's options, in a bottom sheet ────────────────────
    OptionsSheet. A header naming what was held (its dot or icon, its title, a
    quiet second line), then 56px rows led by their icons. The rows are the
-   ones glass hangs under its lifted row, so the icon each ends on there
+   ones Apple hangs under its lifted row, so the icon each ends on there
    moves to the start here. Only Material renders the sheet, so these need no
    look of their own. */
 .sheetHead {
@@ -1243,7 +1243,7 @@
   color: var(--destructive);
 }
 
-/* A thin rule with room around it, where glass has a grey band. */
+/* A thin rule with room around it, where Apple has a grey band. */
 .sheetItems .liftBand {
   height: 1px;
   margin: 8px 0;

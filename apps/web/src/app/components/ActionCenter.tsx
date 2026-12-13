@@ -189,7 +189,7 @@ export function ActionCenter({
   const { setTheme, effectiveTheme } = useTheme();
   const queryClient = useQueryClient();
   const { isMobile, isShort } = useMobileLayout();
-  // Material docks the field to the top as the app bar; glass floats it at
+  // Material docks the field to the top as the app bar; Apple floats it at
   // the bottom. The rest of the difference is CSS.
   const material = usePhoneLook() === "material";
   const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
@@ -735,13 +735,13 @@ export function ActionCenter({
               shouldFilter={false}
               className="relative flex flex-col flex-1 min-h-0"
             >
-              {/* Glass: the search field floats at the bottom, riding above
+              {/* Apple: the search field floats at the bottom, riding above
                   the keyboard, with the results scrolling under it. Material:
                   the same field is the top app bar, in the flow above the
                   results, with the back arrow before it. It stays first in the
                   markup so it is first in the focus order. */}
               <div className="absolute inset-x-2.5 bottom-2 z-10 flex items-center gap-2 material:static material:h-16 material:shrink-0 material:gap-0 material:border-b material:border-hairline material:bg-background material:px-1">
-                <label className="surface-glass flex h-[46px] min-w-0 flex-1 items-center gap-2 rounded-full ps-4 pe-1 text-muted-foreground material:h-12 material:gap-0 material:rounded-none material:bg-transparent material:ps-1 material:pe-0 material:shadow-none">
+                <label className="surface-bar flex h-[46px] min-w-0 flex-1 items-center gap-2 rounded-full ps-4 pe-1 text-muted-foreground material:h-12 material:gap-0 material:rounded-none material:bg-transparent material:ps-1 material:pe-0 material:shadow-none">
                   <Search
                     className="size-5 shrink-0 material:hidden"
                     aria-hidden="true"
@@ -769,7 +769,7 @@ export function ActionCenter({
                           inputRef.current?.focus();
                         }}
                         aria-label={t("common.clear", "Clear")}
-                        className="glass-button"
+                        className="bar-button"
                       >
                         <X aria-hidden="true" />
                       </button>
@@ -795,7 +795,7 @@ export function ActionCenter({
                       ? t("common.back", "Back")
                       : t("common.close", "Close")
                   }
-                  className="glass-button size-[46px] rounded-full material:order-first material:size-12"
+                  className="bar-button size-[46px] rounded-full material:order-first material:size-12"
                 >
                   {material ? (
                     <ArrowLeft aria-hidden="true" className="rtl:-scale-x-100" />

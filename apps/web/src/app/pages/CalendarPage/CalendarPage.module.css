@@ -117,8 +117,8 @@
   outline-offset: 1px;
 }
 
-/* Phone: "Today" and the view menu, each its own glass capsule. The glass
-   comes from the shared `glass-button` class. */
+/* Phone: "Today" and the view menu, each its own capsule. The fill
+   comes from the shared `bar-button` class. */
 .todayButtonMobile,
 .viewMenuTrigger {
   display: none;
@@ -148,8 +148,8 @@
   display: none;
 }
 
-/* Phone: the month, as a glass capsule that opens the month grid. The glass
-   itself comes from the shared `glass-button` class. */
+/* Phone: the month, as a capsule that opens the month grid. The fill
+   itself comes from the shared `bar-button` class. */
 .miniCalTrigger {
   display: none;
   align-items: center;
@@ -2162,7 +2162,7 @@ button.previewRowText:disabled {
   .weekHeader {
     height: auto;
     /* 12px more on top than the row needs, the same gap the day view leaves
-       under the bar, so the glass buttons' shadows clear the day names. */
+       under the bar, so the bar buttons' shadows clear the day names. */
     padding-block: 16px 6px;
     box-shadow: 0 1px 0 var(--hairline);
   }
@@ -2320,7 +2320,7 @@ button.previewRowText:disabled {
   .container {
     position: relative;
     /* Keeps the calendar's own layers (the sticky day row, the fades) below
-       the top bar, so the day row cannot cut the glass buttons' shadows. */
+       the top bar, so the day row cannot cut the bar buttons' shadows. */
     z-index: 0;
   }
 
@@ -2514,7 +2514,7 @@ button.previewRowText:disabled {
     inset-inline: 52px 0;
   }
 
-  /* The round glass button, bottom end, 48px as on the other phone screens. */
+  /* The round bar button, bottom end, 48px as on the other phone screens. */
   .newEventButton {
     position: absolute;
     z-index: 6;
@@ -2529,11 +2529,11 @@ button.previewRowText:disabled {
 }
 
 /* ── Material look (phones that are not Apple's) ──────────────────────────
-   The same markup as the glass phone above, drawn Material's way: the bar's
+   The same markup as the Apple phone above, drawn Material's way: the bar's
    controls are bare, the week sits flat on the page, the new-page button is a
    FAB, and the event sheet is a title, a segmented button and plain rows.
    Everything here is inside the phone query, so the desktop layout and the
-   glass look never see it. */
+   Apple look never see it. */
 
 @media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
   /* ── Top app bar ── */
@@ -2719,7 +2719,7 @@ button.previewRowText:disabled {
   }
 
   /* Week view: the row of days is already flat with a rule under it. It
-     loses the room the glass buttons' shadows needed, and takes Material's
+     loses the room the bar buttons' shadows needed, and takes Material's
      type; today is green type, as in the day view's week. */
   :global([data-look="material"]) .weekHeader {
     padding-block: 8px 6px;

@@ -58,7 +58,7 @@ export function TopActionBar({
         (() => {
           const button = (
             <Button
-              // Phone: a round glass button, like every control that floats at
+              // Phone: a round bar button, like every control that floats at
               // the top of a phone screen; on Material the same class is a
               // bare 48px icon button. Desktop: a quiet 28px icon button.
               variant={isMobile ? "unstyled" : "ghost"}
@@ -66,13 +66,13 @@ export function TopActionBar({
               className={clsx(
                 "relative",
                 isMobile
-                  ? "glass-button text-foreground"
+                  ? "bar-button text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
               onClick={() => setOpen(true)}
             >
               {isMobile ? (
-                // Back is a chevron on glass and an arrow on Material.
+                // Back is a chevron on Apple and an arrow on Material.
                 <>
                   <ChevronLeft className="rtl:-scale-x-100 material:hidden" />
                   <ArrowLeft className="hidden rtl:-scale-x-100 material:block" />

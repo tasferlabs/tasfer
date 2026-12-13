@@ -239,7 +239,7 @@ export function MovePageDialog({
         </Button>
       }
       // Material: a full-screen dialog, with Move as the text button in its
-      // bar. Glass keeps the bottom sheet.
+      // bar. Apple keeps the bottom sheet.
       fullScreen
     >
       <DialogField label={t("space.space", "Space")}>

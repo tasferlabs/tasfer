@@ -3,20 +3,24 @@ import { isIOS } from "@tasfer/editor/internal";
 /**
  * Which family of chrome a device gets.
  *
- * - `glass`: Apple devices (iPhone, iPad, Mac). On the phone layout, round
- *   see-through buttons float over the content.
+ * - `apple`: Apple devices (iPhone, iPad, Mac). On the phone layout, round
+ *   buttons float over the content. They are solid, not see-through, so they
+ *   look the same on every iOS version and under every accessibility
+ *   setting.
  * - `material`: everything else (Android, Windows, Linux, and browsers on
  *   them). On the phone layout, bars dock to the screen edges, search is a
  *   bar at the top, the main action is a floating action button and lists
- *   are tonal tiles. Nothing is see-through, on any layout.
+ *   are tonal tiles.
+ *
+ * No control is see-through or blurred, on either look.
  *
  * The look only changes how things are drawn and, in a few places, where a
  * control sits. What a screen does, its text and its state are the same on
  * every look.
  */
-export type PlatformLook = "glass" | "material";
+export type PlatformLook = "apple" | "material";
 
-const LOOKS: readonly PlatformLook[] = ["glass", "material"];
+const LOOKS: readonly PlatformLook[] = ["apple", "material"];
 
 /** Dev-only override, so a look can be checked on any machine. */
 const OVERRIDE_KEY = "tasfer:look";
@@ -33,7 +37,7 @@ function isMac(view: Window): boolean {
 /**
  * The look this device should get, decided from the user agent.
  *
- * In a dev build a `?look=material` or `?look=glass` query, or the same value
+ * In a dev build a `?look=material` or `?look=apple` query, or the same value
  * stored under `tasfer:look`, wins, so either look can be checked on any
  * machine. `?look=auto` clears it.
  */
@@ -49,12 +53,12 @@ export function detectPlatformLook(view: Window = window): PlatformLook {
       // Storage can be blocked; fall through to the device's own look.
     }
   }
-  return isIOS() || isMac(view) ? "glass" : "material";
+  return isIOS() || isMac(view) ? "apple" : "material";
 }
 
 /**
  * Marks the page with its look, once, at startup: `<html data-look="…">`.
- * The shared styles and the `glass:` / `material:` variants in `styles.css`
+ * The shared styles and the `apple-phone:` / `material:` variants in `styles.css`
  * read that attribute.
  */
 export function installPlatformLook(doc: Document = document): PlatformLook {

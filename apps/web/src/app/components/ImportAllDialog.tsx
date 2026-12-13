@@ -313,7 +313,7 @@ export function ImportAllDialog({
           result && close
         )
       }
-      // Cancel or Close alone: one wide pill on glass, a text button at the
+      // Cancel or Close alone: one wide pill on Apple, a text button at the
       // end on Material.
       sheetFooter={
         phase === "select"

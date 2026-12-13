@@ -65,7 +65,7 @@ import { SheetHeader } from "./PageDialogShell";
 /**
  * Material draws the small grey label over a list as a section label: 14/20
  * medium in a 48px row. Added to a label's own classes; it does nothing on
- * glass or desktop.
+ * Apple or desktop.
  */
 const MATERIAL_LABEL =
   "material:flex material:h-12 material:items-center material:pt-2 material:pb-0 material:text-[14px] material:leading-5 material:font-medium";
@@ -173,7 +173,7 @@ export function EditGroupDialog({
         handleOnly={full}
       >
         <DrawerContent fit={!full} fullScreen>
-          {/* Glass: a sheet with the tabs as a segmented control in its body.
+          {/* Apple: a sheet with the tabs as a segmented control in its body.
               Material: a full-screen dialog whose bar and tabs stay put while
               the lists under them scroll. */}
           <Tabs
@@ -224,7 +224,7 @@ export function EditGroupDialog({
                     onClick={handleArchive}
                   >
                     {/* Material tiles start with an icon. */}
-                    <Archive className="glass:hidden" />
+                    <Archive className="apple-phone:hidden" />
                     <span className="min-w-0 flex-1 truncate">
                       {t("space.archiveSpace", "Archive space")}
                     </span>
@@ -701,7 +701,7 @@ function MemberRow({
   // whole summary, and the menu alongside — an expandable row is itself a
   // button, and a button cannot nest in one.
   //
-  // Desktop: a row with 8px corners that fills on hover. Glass: a row of the
+  // Desktop: a row with 8px corners that fills on hover. Apple: a row of the
   // list card, at least 52px tall, with a hairline above every row but the
   // first. Material: a 72px tonal tile, 2px from the next, no hairline.
   // This person's own row has nothing to pause here: their devices are theirs,

@@ -20,7 +20,7 @@ const buttonVariants = cva(
   //
   // Inside a container marked `data-buttons="text"` (a dialog footer, a sheet
   // header, `SheetButtons`) every filled or tonal button is drawn as a
-  // Material text button. The mark does nothing on glass or desktop.
+  // Material text button. The mark does nothing on Apple or desktop.
   "button-square-ripple chrome-text relative isolate overflow-hidden cursor-pointer disabled:cursor-not-allowed group/button inline-flex shrink-0 items-center justify-center rounded-(--radius-button) border border-transparent bg-clip-border font-medium mobile:font-semibold material:font-medium whitespace-nowrap transition-all outline-none select-none touch-manipulation focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
@@ -44,7 +44,7 @@ const buttonVariants = cva(
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40 material:in-data-[buttons=text]:bg-transparent!",
         link: "text-(--button-ink,var(--primary)) underline-offset-4 hover:underline",
         // `text-inherit` would otherwise take the tonal icon colour off a
-        // Material FAB (`glass-button fab`, styles.css) built on this variant.
+        // Material FAB (`bar-button fab`, styles.css) built on this variant.
         unstyled: "text-inherit material:[&.fab]:text-on-tonal",
       },
       size: {

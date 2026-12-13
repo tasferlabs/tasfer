@@ -305,7 +305,7 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
   const createError = createForm.formState.errors.name?.message;
 
   // Phone: the sheet opens straight on the create fields, with the ways to
-  // join listed under them. Glass: the name and the switch share one card and
+  // join listed under them. Apple: the name and the switch share one card and
   // "Create" lives in the sheet's top bar. Material: an outlined name field,
   // the switch on a plain row, then "Create" as a full-width button.
   const pickViewMobile = (
@@ -538,7 +538,7 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
             onSubmit={joinForm.handleSubmit(handleJoin)}
             className="flex flex-col gap-3.5 mobile:gap-[18px] material:gap-4"
           >
-            <p className="chrome-text-sm text-muted-foreground glass:px-4">
+            <p className="chrome-text-sm text-muted-foreground apple-phone:px-4">
               {t(
                 "space.joinSpaceNote",
                 "By joining, you'll share all pages in this space with its members. Only join spaces from people you trust.",
@@ -550,7 +550,7 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
               name="code"
               render={({ field }) => (
                 <FormItem className="gap-1.5">
-                  <FormLabel className="glass:px-4">
+                  <FormLabel className="apple-phone:px-4">
                     {t("space.inviteCode", "Invite code")}
                   </FormLabel>
                   <Textarea
@@ -560,7 +560,7 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
                     autoFocus
                     className="chrome-text-sm break-all font-mono"
                   />
-                  <FormMessage className="glass:px-4" />
+                  <FormMessage className="apple-phone:px-4" />
                 </FormItem>
               )}
             />
@@ -704,7 +704,7 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange} dirty={hasUnsavedInput}>
         <DrawerContent fit>
-          {/* Glass: a round button, the title, and "Create" as a pill.
+          {/* Apple: a round button, the title, and "Create" as a pill.
               Material: the title, with an arrow before it inside a step. */}
           <SheetHeader
             title={title}

@@ -1081,7 +1081,7 @@ export function SidebarContent({
   );
 
   // Whichever row carries the account menu shows the same items. A Material
-  // menu starts every row with its icon; the glass and desktop ones are text
+  // menu starts every row with its icon; the Apple and desktop ones are text
   // only (and in the iOS app the system would pick the icons up).
   const accountMenuItems = (
     <>
@@ -1183,7 +1183,7 @@ export function SidebarContent({
         <Button
           variant="unstyled"
           size="unstyled"
-          className="glass-button"
+          className="bar-button"
           aria-label={t("sidebar.accountMenu", "Account menu")}
         >
           {avatarMark}
@@ -1221,7 +1221,7 @@ export function SidebarContent({
         type="button"
         variant="unstyled"
         size="unstyled"
-        className="glass-button"
+        className="bar-button"
         aria-label={t("space.addSpace", "Add space")}
         onClick={() => onAddSpace()}
       >
@@ -1229,13 +1229,13 @@ export function SidebarContent({
       </Button>
     </>
   );
-  // Back from a pushed screen: an arrow on Material, a chevron on glass.
+  // Back from a pushed screen: an arrow on Material, a chevron on Apple.
   const mobileBackButton = (
     <Button
       type="button"
       variant="unstyled"
       size="unstyled"
-      className="glass-button"
+      className="bar-button"
       aria-label={t("common.back", "Back")}
       onClick={goBack}
     >
@@ -1284,7 +1284,7 @@ export function SidebarContent({
           type="button"
           variant="unstyled"
           size="unstyled"
-          className={clsx("glass-button", style.mobileSearch)}
+          className={clsx("bar-button", style.mobileSearch)}
           onClick={openSearch}
         >
           <Search aria-hidden />
@@ -1296,7 +1296,7 @@ export function SidebarContent({
           type="button"
           variant="unstyled"
           size="unstyled"
-          className={clsx("glass-button fab", style.mobileNewPage)}
+          className={clsx("bar-button fab", style.mobileNewPage)}
           aria-label={t("page.newPage", "New page")}
           aria-haspopup="dialog"
           disabled={isCreating}
@@ -1384,7 +1384,7 @@ export function SidebarContent({
               }
             >
               {isMobile ? (
-                /* The phone drawer's top bar. Glass: round buttons floating
+                /* The phone drawer's top bar. Apple: round buttons floating
                over the list; the avatar opens a menu holding Settings and
                Timeline, Add space stays one tap away, and search is the
                capsule at the bottom of the drawer. Material: a bar docked to
@@ -1399,7 +1399,7 @@ export function SidebarContent({
                   {showSettings ? (
                     <>
                       {mobileBackButton}
-                      {/* Material names the screen in its bar; glass opens the
+                      {/* Material names the screen in its bar; Apple opens the
                           list on a big title instead (below). */}
                       {material && (
                         <h1 className={style.mobileBarTitle}>
@@ -1431,7 +1431,7 @@ export function SidebarContent({
                           type="button"
                           variant="unstyled"
                           size="unstyled"
-                          className="glass-button"
+                          className="bar-button"
                           aria-label={t("sidebar.search", "Search")}
                           onClick={openSearch}
                         >
@@ -1444,7 +1444,7 @@ export function SidebarContent({
                             type="button"
                             variant="unstyled"
                             size="unstyled"
-                            className="glass-button"
+                            className="bar-button"
                             aria-label={t("space.settings", "Space settings")}
                           >
                             {material ? (
@@ -1656,7 +1656,7 @@ export function SidebarContent({
                     stay at the bottom of the screen. */}
                   {isMobile && !showSettings && banners}
                 </ScrollArea>
-                {/* The phone drawer's bottom bar: search as a glass capsule
+                {/* The phone drawer's bottom bar: search as a capsule
                   floating over the end of the list. */}
                 {isMobile && !showSettings && mobileBottomBar}
                 {/* On a phone the row itself lifts and DropSettle lands it;

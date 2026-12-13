@@ -7,7 +7,7 @@
  *
  * Desktop: the same steps inside the app's dialog panel, buttons bottom right.
  *
- * The phone rules here are the glass look (Apple devices). The Material look
+ * The phone rules here are the Apple look (Apple devices). The Material look
  * (every other phone) redraws them at the end of this file.
  *
  * Colours, sizes and corners come from the shared tokens in styles.css, so the
@@ -226,8 +226,8 @@
 }
 
 /* ── inputs ────────────────────────────────────────────────────────────── */
-/* The fields are the shared `Input` and `Textarea`. Desktop and glass keep a
-   hairline around them, and glass fills them with the panel colour; those are
+/* The fields are the shared `Input` and `Textarea`. Desktop and Apple keep a
+   hairline around them, and Apple fills them with the panel colour; those are
    utility classes on the fields themselves (see `FIELD` in the component). */
 
 /* ── start: the choices at the bottom ──────────────────────────────────── */
@@ -318,9 +318,9 @@
 .ob-wrap .ob-btn-quiet {
   font-weight: 500;
 }
-/* Glass: the quiet ones are grey and share the row. Material leaves them to
+/* Apple: the quiet ones are grey and share the row. Material leaves them to
    the shared Button, which draws a text-sized ghost button as a text button. */
-[data-look="glass"] .ob-wrap .ob-btn-quiet {
+[data-look="apple"] .ob-wrap .ob-btn-quiet {
   flex: 1;
   min-width: 0;
   color: var(--muted-foreground);
@@ -394,7 +394,7 @@
 
 /* ── link: method switch ───────────────────────────────────────────────── */
 /* The switch is the shared `Tabs`. Material draws it exactly as the shared
-   block does (segmented buttons). Desktop and glass keep the sizes this flow
+   block does (segmented buttons). Desktop and Apple keep the sizes this flow
    was drawn with, set here on top of the block. */
 .ob-dialog .ob-seg {
   display: flex;
@@ -434,9 +434,9 @@
   outline: 3px solid var(--ring);
   outline-offset: -1px;
 }
-/* A full tap target on the glass phone, in the drawn segment style: every
+/* A full tap target on the Apple phone, in the drawn segment style: every
    label in the text colour, the pressed one told apart by its fill. */
-[data-look="glass"] .ob-wrap .ob-seg {
+[data-look="apple"] .ob-wrap .ob-seg {
   display: flex;
   gap: 2px;
   height: auto;
@@ -444,7 +444,7 @@
   border-radius: 24px;
   background: var(--pressed);
 }
-[data-look="glass"] .ob-wrap .ob-seg button {
+[data-look="apple"] .ob-wrap .ob-seg button {
   min-width: 0;
   gap: 6px;
   height: 44px;
@@ -459,10 +459,10 @@
   box-shadow: none;
   transition: background var(--ob-dur-fast);
 }
-[data-look="glass"] .ob-wrap .ob-seg button[data-state="active"] {
+[data-look="apple"] .ob-wrap .ob-seg button[data-state="active"] {
   background: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
-[data-look="glass"] .ob-wrap .ob-seg button:focus-visible {
+[data-look="apple"] .ob-wrap .ob-seg button:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: -1px;
 }
@@ -629,7 +629,7 @@
    buttons, fields are outlined, and the camera sheet docks to the bottom
    edge. Sizes that only follow a token (field height, corners, small type)
    change by themselves and are not repeated here. Phone layout only: the
-   desktop dialog and the glass look never match these rules. */
+   desktop dialog and the Apple look never match these rules. */
 @media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
   /* The drawing leaves 36px under the last button, gesture bar included. */
   [data-look="material"] .ob-wrap {

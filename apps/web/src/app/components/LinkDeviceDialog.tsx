@@ -435,7 +435,7 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
   const mainSize = isMobile ? "lg" : "default";
 
   /**
-   * The buttons that end a step. Glass: full-width pills side by side, with
+   * The buttons that end a step. Apple: full-width pills side by side, with
    * the round button in the top bar as the way back. Material: the step's
    * main action is one full-width button (`"main"`); copy, done and the like
    * are text buttons at the end (`"text"`). Desktop: bottom right, Back first.
@@ -491,7 +491,7 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
 
   const chooseStep = (
     <>
-      {/* Glass: one curved card of rows. Material: plain rows of the sheet.
+      {/* Apple: one curved card of rows. Material: plain rows of the sheet.
           Desktop: plain rows. */}
       <div className={isMobile ? "list-card" : "flex flex-col gap-0.5"}>
         {chooseOptions.map(({ icon: Icon, label, onClick }) => (
@@ -653,7 +653,7 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
           />
         )}
         {errorMsg && (
-          <p className="chrome-text-xs text-destructive glass:px-4">
+          <p className="chrome-text-xs text-destructive apple-phone:px-4">
             {errorMsg}
           </p>
         )}
@@ -753,12 +753,12 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
           {waiting ? (
             <Title className="sr-only">{title}</Title>
           ) : (
-            // Glass: a round button (back inside a step, close otherwise) and
+            // Apple: a round button (back inside a step, close otherwise) and
             // the title, which may wrap. Material: the title at the start,
             // with an arrow before it inside a step.
             <SheetHeader
               title={title}
-              titleClassName="whitespace-normal text-balance glass:leading-tight"
+              titleClassName="whitespace-normal text-balance apple-phone:leading-tight"
               leading={canGoBack ? "back" : "close"}
               onLeading={
                 canGoBack ? goBack : () => void handleOpenChange(false)

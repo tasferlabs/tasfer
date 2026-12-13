@@ -33,7 +33,7 @@ import { useSpaceOnlineCount } from "./spaceSummary";
 
 /**
  * A menu row's leading icon. Material menus start every row with one; the
- * glass and desktop menus are text only, so there it is not drawn.
+ * Apple and desktop menus are text only, so there it is not drawn.
  */
 const materialMenuIcon = "hidden material:block";
 

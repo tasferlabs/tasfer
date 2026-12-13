@@ -154,7 +154,7 @@ interface MobileKeyboardToolbarProps {
 
 type MenuItem = Extract<MobileToolbarItem, { kind: "menu" }>;
 
-// Material: a glass capsule becomes a plain 48px group of the docked bar, with
+// Material: a capsule becomes a plain 48px group of the docked bar, with
 // no fill, shape or shadow of its own.
 const CAPSULE_FLAT =
   "material:h-12 material:rounded-none material:bg-transparent material:shadow-none";
@@ -185,7 +185,7 @@ export function MobileKeyboardToolbar({
   // out of `offsetHeight`. The toolbar rides the keyboard, so consumers stack:
   // base + keyboard inset + this. Cleared on unmount, so it is 0 whenever the
   // toolbar is gone. Mirrors the existing `--devtool-height` /
-  // `--safe-area-inset-*` host-chrome vars. Measured, not assumed: the glass
+  // `--safe-area-inset-*` host-chrome vars. Measured, not assumed: the Apple
   // bar (capsule plus the gap around it) is taller than the docked Material
   // one, and consumers follow whichever is drawn.
   const containerRef = useRef<HTMLDivElement>(null);
@@ -288,7 +288,7 @@ export function MobileKeyboardToolbar({
     <div
       ref={containerRef}
       data-editor-overlay
-      // Glass: the bar floats, two glass capsules with a gap around them, not a
+      // Apple: the bar floats, two capsules with a gap around them, not a
       // strip glued to the keyboard. The padding is part of the measured
       // height, so the canvas and the bottom dock still clear the whole bar.
       // Material: no gap, the bar docks edge to edge on top of the keyboard.
@@ -359,12 +359,12 @@ export function MobileKeyboardToolbar({
       )}
 
       {/* Material: this row is the bar itself, one flat 48px strip with a rule
-          on its top edge. The two glass capsules inside it lose their fill,
+          on its top edge. The two capsules inside it lose their fill,
           shape and shadow and become plain groups of the same strip. */}
       <div className="flex flex-row items-center gap-2 material:gap-0 material:bg-tile material:px-0.5 material:shadow-[inset_0_1px_0_var(--hairline)]">
         <div
           className={cn(
-            "surface-glass flex min-w-0 flex-1 flex-row items-stretch overflow-hidden rounded-full",
+            "surface-bar flex min-w-0 flex-1 flex-row items-stretch overflow-hidden rounded-full",
             CAPSULE_FLAT,
             // Shorter row on a landscape phone, where the bar competes with the
             // keyboard for what little document is left. Buttons are `h-full`.
@@ -374,7 +374,7 @@ export function MobileKeyboardToolbar({
           {/* One scroll run: the left cluster and the contextual middle scroll
               together, as on the native iOS bar, so a narrow phone scrolls to
               whatever does not fit instead of squeezing the middle to nothing.
-              Glass spreads the tools across the capsule; Material packs them
+              Apple spreads the tools across the capsule; Material packs them
               at the start, with the overflow button right after them. */}
           <ScrollRow className="flex min-w-0 flex-1 flex-row items-center justify-between px-1 material:flex-initial material:justify-start material:px-0 [&>*]:shrink-0">
             {layout.left.map(renderItem)}
@@ -409,11 +409,11 @@ export function MobileKeyboardToolbar({
           )}
         </div>
 
-        {/* The pinned right end (dismiss): its own round glass button, or on
+        {/* The pinned right end (dismiss): its own round bar button, or on
             Material the last button of the same bar. */}
         <div
           className={cn(
-            "surface-glass flex shrink-0 flex-row items-stretch overflow-hidden rounded-full",
+            "surface-bar flex shrink-0 flex-row items-stretch overflow-hidden rounded-full",
             CAPSULE_FLAT,
             "material:[&>button]:min-w-11",
             isShort
@@ -519,7 +519,7 @@ function ScrollRow({
 
 /**
  * The transient panel above the bar, at the side of the control that opened
- * it: a glass menu growing out of the bar, or on Material a plain menu that
+ * it: a floating menu growing out of the bar, or on Material a plain menu that
  * opens upwards from it. It floats over the document instead of adding to the
  * bar's height, so opening it does not resize the canvas.
  */
@@ -536,7 +536,7 @@ function PanelRow({
     <div
       role="menu"
       className={cn(
-        "surface-glass absolute bottom-full z-10 mb-0.5 flex w-[220px] max-w-[calc(100%-20px)] flex-col overflow-y-auto overscroll-contain rounded-menu touch-pan-y no-scrollbar",
+        "surface-bar absolute bottom-full z-10 mb-0.5 flex w-[220px] max-w-[calc(100%-20px)] flex-col overflow-y-auto overscroll-contain rounded-menu touch-pan-y no-scrollbar",
         // Material: the menu surface (the shared class already makes it
         // opaque), lifted one step more, 4px above the bar, 8px of padding
         // above and below the rows.
@@ -621,7 +621,7 @@ function PanelCell({
         </span>
       )}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {/* Glass ticks the chosen row at the end, in green. */}
+      {/* Apple ticks the chosen row at the end, in green. */}
       {highlighted && (
         <Check aria-hidden="true" className="text-primary material:hidden" />
       )}

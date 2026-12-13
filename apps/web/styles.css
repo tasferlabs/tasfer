@@ -20,14 +20,15 @@
 }
 
 /* The phone layout has two looks, picked once at startup from the device
-   (`<html data-look>`, see src/lib/platformLook.ts): glass on Apple devices,
-   Material everywhere else. `glass:` and `material:` match only on the phone
+   (`<html data-look>`, see src/lib/platformLook.ts): `apple` on Apple devices,
+   `material` everywhere else. Neither has see-through or blurred controls.
+   `apple-phone:` and `material:` match only on the phone
    layout, so a building block that also draws on desktop can use them freely.
    `apple:` matches an Apple device on any layout, for the few desktop spots
    that blur what is behind them. */
-@custom-variant glass {
+@custom-variant apple-phone {
   @media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
-    &:is([data-look="glass"] *) {
+    &:is([data-look="apple"] *) {
       @slot;
     }
   }
@@ -39,7 +40,7 @@
     }
   }
 }
-@custom-variant apple (&:is([data-look="glass"] *));
+@custom-variant apple (&:is([data-look="apple"] *));
 
 /* Redesign shape steps and the chrome font. Panels are more curved than the
    controls inside them. `static` so the variables exist even where only
@@ -119,7 +120,7 @@
   --color-selected: var(--selected);
   --color-pressed: var(--pressed);
   --color-hairline: var(--hairline);
-  --color-glass: var(--glass);
+  --color-bar: var(--bar);
   --color-scrim: var(--scrim);
   --color-scrim-strong: var(--scrim-strong);
   --color-scrim-soft: var(--scrim-soft);
@@ -135,7 +136,7 @@
   --shadow-edge: inset 0 0 0 1px var(--hairline);
   --shadow-popup: inset 0 0 0 1px var(--hairline), 0 10px 30px var(--float-shade-soft);
   --shadow-float: inset 0 0 0 1px var(--hairline), 0 24px 60px var(--float-shade);
-  --shadow-glass: inset 0 0 0 1px var(--hairline), inset 0 1px 0 var(--glass-shine), 0 6px 20px var(--glass-shade);
+  --shadow-bar: inset 0 0 0 1px var(--hairline), 0 6px 20px var(--bar-shade);
   /* Material elevation: a menu, a sheet, a FAB. */
   --shadow-raised-1: 0 1px 2px oklch(0 0 0 / 30%), 0 1px 3px 1px oklch(0 0 0 / 15%);
   --shadow-raised-2: 0 1px 2px oklch(0 0 0 / 30%), 0 2px 6px 2px oklch(0 0 0 / 15%);
@@ -228,11 +229,11 @@
   /* Behind a picture shown on its own, where the page is not blurred: dark
      enough that the page's text does not read through the caption. */
   --scrim-strong: oklch(0 0 0 / 88%);
-  /* The canvas draws the drop under a dialog or sheet, and under a glass
+  /* The canvas draws the drop under a dialog or sheet, and under a bar
      button, the same in light and dark. */
   --float-shade: oklch(0 0 0 / 45%);
   --float-shade-soft: oklch(0 0 0 / 14%);
-  --glass-shade: oklch(0 0 0 / 18%);
+  --bar-shade: oklch(0 0 0 / 18%);
   /* How much text colour a light panel carries: 4.5% desktop, 5% phone. */
   --panel-mix: 4.5%;
   /* Icon line weight for 24-grid icons left at lucide's default:
@@ -337,13 +338,10 @@
   --pressed: color-mix(in oklab, var(--foreground) 8%, transparent);
   /* The 1px edge of a panel and the rule between rows. */
   --hairline: color-mix(in oklab, var(--foreground) 9%, transparent);
-  /* Floating phone buttons: see-through, blurred by `surface-glass`. */
-  --glass: color-mix(
-    in oklab,
-    var(--foreground) 7%,
-    color-mix(in oklab, var(--background) 78%, transparent)
-  );
-  --glass-shine: color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* Floating phone buttons and menus: a solid grey, one step off the page.
+     The name is from the first design; nothing is see-through or blurred,
+     so it looks the same on every iOS version and accessibility setting. */
+  --bar: color-mix(in oklab, var(--foreground) 7%, var(--background));
 
   /* Material's tonal steps: the page colour stepped towards the text colour,
      and the brand colour washed into the page colour. Defined for every look
@@ -366,11 +364,7 @@
 .dark {
   /* On the dark page a 5% mix is too faint to read as a panel. */
   --panel: var(--card);
-  --glass: color-mix(
-    in oklab,
-    var(--foreground) 11%,
-    color-mix(in oklab, var(--background) 72%, transparent)
-  );
+  --bar: color-mix(in oklab, var(--foreground) 11%, var(--background));
   --float-shade-soft: oklch(0 0 0 / 30%);
   --tile: color-mix(in oklab, var(--foreground) 8.5%, var(--background));
   --surface-high: color-mix(in oklab, var(--foreground) 13%, var(--background));
@@ -517,9 +511,7 @@
     /* Sheets and drawers are a tonal step, with no hairline to speak of. */
     --panel: var(--tile);
     --hairline: color-mix(in oklab, var(--foreground) 12%, transparent);
-    /* Nothing is see-through. */
-    --glass: var(--surface-high);
-    --glass-shine: transparent;
+    --bar: var(--surface-high);
     --scrim: oklch(0 0 0 / 45%);
   }
 }
@@ -616,20 +608,18 @@
       inset 0 0 0 1px var(--hairline),
       0 10px 30px var(--float-shade-soft);
   }
-  /* Phone controls that float over content. */
-  .surface-glass {
-    background-color: var(--glass);
-    -webkit-backdrop-filter: blur(22px) saturate(1.6);
-    backdrop-filter: blur(22px) saturate(1.6);
+  /* Phone controls that float over content: solid, with a hairline and a
+     soft drop. */
+  .surface-bar {
+    background-color: var(--bar);
     box-shadow:
       inset 0 0 0 1px var(--hairline),
-      inset 0 1px 0 var(--glass-shine),
-      0 6px 20px var(--glass-shade);
+      0 6px 20px var(--bar-shade);
   }
 
-  /* A round 44px glass button for the phone's top and bottom bars. Add
+  /* A round 44px floating button for the phone's top and bottom bars. Add
      `w-auto px-4` for a capsule with text. */
-  .glass-button {
+  .bar-button {
     display: inline-grid;
     place-items: center;
     flex: none;
@@ -638,22 +628,19 @@
     min-width: 44px;
     height: 44px;
     border-radius: 22px;
-    background-color: var(--glass);
-    -webkit-backdrop-filter: blur(22px) saturate(1.6);
-    backdrop-filter: blur(22px) saturate(1.6);
+    background-color: var(--bar);
     box-shadow:
       inset 0 0 0 1px var(--hairline),
-      inset 0 1px 0 var(--glass-shine),
-      0 6px 20px var(--glass-shade);
+      0 6px 20px var(--bar-shade);
   }
   /* `data-pressed` is the finger's held state (see press.ts); plain
      `:active` is left for the mouse. */
-  .glass-button:active:not([data-touch]),
-  .glass-button[data-pressed] {
+  .bar-button:active:not([data-touch]),
+  .bar-button[data-pressed] {
     --press-plain: 0;
-    background-color: color-mix(in oklab, var(--foreground) 8%, var(--glass));
+    background-color: color-mix(in oklab, var(--foreground) 8%, var(--bar));
   }
-  .glass-button > svg {
+  .bar-button > svg {
     width: 22px;
     height: 22px;
   }
@@ -787,7 +774,7 @@
   }
 
   /* The phone's main action, bottom end corner: new page, new event, insert.
-     Write `glass-button fab`. On glass it stays the round glass button; on
+     Write `bar-button fab`. On Apple it stays the round bar button; on
      Material it is the floating action button. */
   .fab {
     position: relative;
@@ -799,21 +786,19 @@
   @media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
     /* Bars dock to the screen edge and are opaque, so a button in a bar is a
        bare icon in a 48px target. */
-    [data-look="material"] .glass-button {
+    [data-look="material"] .bar-button {
       width: 48px;
       min-width: 48px;
       height: 48px;
       border-radius: 24px;
       background-color: transparent;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
       box-shadow: none;
     }
-    [data-look="material"] .glass-button:active:not([data-touch]),
-    [data-look="material"] .glass-button[data-pressed] {
+    [data-look="material"] .bar-button:active:not([data-touch]),
+    [data-look="material"] .bar-button[data-pressed] {
       background-color: var(--pressed);
     }
-    [data-look="material"] .glass-button > svg {
+    [data-look="material"] .bar-button > svg {
       width: 24px;
       height: 24px;
     }
@@ -830,11 +815,9 @@
     [data-look="material"] .fab[data-pressed] {
       background-color: color-mix(in oklab, var(--on-tonal) 12%, var(--tonal));
     }
-    /* What was glass is a raised tonal surface. */
-    [data-look="material"] .surface-glass {
+    /* The floating surface is a raised tonal one. */
+    [data-look="material"] .surface-bar {
       background-color: var(--surface-high);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
       box-shadow: var(--shadow-raised-1);
     }
     /* Menus and popovers: one step up, lifted by a shadow, no hairline. */
@@ -903,18 +886,18 @@
   }
 }
 
-/* A glass button that is also a shared `Button` keeps its 22px icon. The
+/* A bar button that is also a shared `Button` keeps its 22px icon. The
    Button sets 16px from the utilities layer, which beats anything in the
    components layer, so this one rule sits outside the layers. `:where` keeps
    it as weak as a bare `svg` rule, so an icon with its own `size-*` class, or
    a screen's own stylesheet (the calendar's small chevron, the drawer's
    search capsule), still picks its size. */
-:where(.glass-button) > svg:where(:not([class*="size-"])) {
+:where(.bar-button) > svg:where(:not([class*="size-"])) {
   width: 22px;
   height: 22px;
 }
 @media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
-  [data-look="material"] :where(.glass-button) > svg:where(:not([class*="size-"])) {
+  [data-look="material"] :where(.bar-button) > svg:where(:not([class*="size-"])) {
     width: 24px;
     height: 24px;
   }
@@ -925,7 +908,7 @@
    icons still at the default are touched, so an icon given its own
    `strokeWidth` keeps it. On phone every icon is drawn at the one weight. */
 .list-row > svg.lucide[stroke-width="2"],
-.glass-button > svg.lucide[stroke-width="2"],
+.bar-button > svg.lucide[stroke-width="2"],
 [role="menuitem"] > svg.lucide[stroke-width="2"],
 [data-variant][data-size^="icon"] > svg.lucide[stroke-width="2"] {
   stroke-width: var(--icon-stroke);
@@ -1065,7 +1048,7 @@
    button's fill) writes it as
      .thing:active:not([data-touch]), .thing[data-pressed] { … }
    and sets `--press-plain: 0` there, which switches the general dim and
-   tint below off for it. List rows and glass buttons do this in their own
+   tint below off for it. List rows and bar buttons do this in their own
    rules; the switch moves its knob instead.
 
    The numbers come from `--press-*` variables with the defaults written
@@ -1096,7 +1079,7 @@
 }
 [data-touch="ios"][data-pressed]:not(
     .list-row,
-    .glass-button,
+    .bar-button,
     [data-slot="switch"]
   ) {
   opacity: calc(1 - (1 - var(--press-dim)) * var(--press-plain));
@@ -1110,7 +1093,7 @@
 @media (prefers-reduced-motion: no-preference) {
   [data-touch="ios"][data-press-released]:not(
       .list-row,
-      .glass-button,
+      .bar-button,
       [data-slot="switch"]
     ) {
     animation: press-release var(--press-ios-fade, 300ms) ease-out;
@@ -1127,7 +1110,7 @@
 }
 [data-touch="android"][data-pressed]:not(
     .list-row,
-    .glass-button,
+    .bar-button,
     [data-slot="switch"]
   ) {
   --press-tint: calc(var(--press-android-tint, 10%) * var(--press-plain));
@@ -1148,18 +1131,18 @@
   }
 }
 
-/* iOS, round glass buttons: on top of their fill they grow a little under
-   the finger and spring back when it lifts, as the system's glass buttons
+/* iOS, round bar buttons: on top of their fill they grow a little under
+   the finger and spring back when it lifts, as the system's bar buttons
    do. A bar's own round buttons can join by repeating these two rules with
    the same variables (see EditorPage.module.css). */
 @media (prefers-reduced-motion: no-preference) {
-  .glass-button[data-touch="ios"] {
+  .bar-button[data-touch="ios"] {
     transition:
-      scale var(--press-glass-spring, 400ms) cubic-bezier(0.34, 1.56, 0.64, 1),
+      scale var(--press-bar-spring, 400ms) cubic-bezier(0.34, 1.56, 0.64, 1),
       background-color 150ms;
   }
-  .glass-button[data-touch="ios"][data-pressed] {
-    scale: var(--press-glass-scale, 1.1);
+  .bar-button[data-touch="ios"][data-pressed] {
+    scale: var(--press-bar-scale, 1.1);
     transition: scale 150ms ease-out;
   }
 }

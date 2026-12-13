@@ -369,7 +369,7 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
             {download}
           </>
         }
-        // Glass: Back and Download as two pills under the preview.
+        // Apple: Back and Download as two pills under the preview.
         // Material: a full-screen dialog over the export sheet. Its X goes
         // back to that sheet, and Download is the text button in its bar.
         onClose={

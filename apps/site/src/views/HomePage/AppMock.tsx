@@ -393,7 +393,7 @@ export function DesktopMock({
 }
 
 /**
- * The phone app on its screen: floating glass buttons over the same note.
+ * The phone app on its screen: floating round buttons over the same note.
  * Render it inside `.phone`; it draws the bezel and the screen itself.
  */
 export function PhoneMock({

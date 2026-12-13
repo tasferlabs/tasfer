@@ -1023,14 +1023,10 @@ body {
   background: var(--background);
 }
 
-/* ── The phone app, drawn: round glass buttons floating over the note ── */
+/* ── The phone app, drawn: round solid buttons floating over the note ── */
 .lp .ip {
   --ip-hair: color-mix(in oklab, var(--foreground) 9%, transparent);
-  --ip-glass: color-mix(
-    in oklab,
-    var(--foreground) 11%,
-    color-mix(in oklab, var(--background) 72%, transparent)
-  );
+  --ip-bar: color-mix(in oklab, var(--foreground) 11%, var(--background));
   position: absolute;
   inset: 0;
   background: var(--background);
@@ -1132,12 +1128,9 @@ body {
   gap: calc(10 * var(--u));
 }
 .lp .ip-gl {
-  background: var(--ip-glass);
-  -webkit-backdrop-filter: blur(calc(22 * var(--u))) saturate(1.6);
-  backdrop-filter: blur(calc(22 * var(--u))) saturate(1.6);
+  background: var(--ip-bar);
   box-shadow:
     inset 0 0 0 1px var(--ip-hair),
-    inset 0 1px 0 color-mix(in oklab, var(--foreground) 10%, transparent),
     0 calc(6 * var(--u)) calc(20 * var(--u)) oklch(0 0 0 / 0.18);
 }
 .lp .ip-gb {
