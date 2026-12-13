@@ -1902,11 +1902,14 @@ function EditorEmptyState() {
   const { sidebarOpen, openSidebar } = useSidebar();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { firstSpaceId, lastSpaceId } = useSpaces();
+  const { spaces, firstSpaceId, lastSpaceId } = useSpaces();
   // Where the person was, not wherever happens to be listed first.
   const spaceId = lastSpaceId ?? firstSpaceId;
   const { data: pages } = useGetPages(spaceId, null);
   const hasPages = !!pages && pages.length > 0;
+  // With several spaces a new page has no obvious home, so creating is left
+  // to each space's own add button in the sidebar.
+  const canCreate = spaces.length === 1;
   const { mutate: createPage, isPending: isCreating } = useCreatePage({
     onSuccess: (newPage, variables) => {
       queryClient.invalidateQueries({
@@ -1921,36 +1924,49 @@ function EditorEmptyState() {
     if (!spaceId) return;
     createPage({ title: "", parentId: null, spaceId });
   }
+  // With the sidebar already showing, the pages are right there.
+  const showGoToPages = (hasPages || !canCreate) && !sidebarOpen;
   return (
     <div className={style.appErrorState}>
       <EmptyStateIllustration />
       <div className={style.appError}>
-        {hasPages
+        {hasPages || !canCreate
           ? t("page.noPageOpen", "No page open")
           : t("page.noPagesFound", "No pages found")}
       </div>
       <p className={style.appErrorDescription}>
-        {hasPages
+        {!canCreate
           ? t(
-              "page.noPageOpenBody",
-              "Choose one of your pages, or create a new one.",
+              "page.noPageOpenBodySpaces",
+              "Choose a page from the sidebar, or add one to a space there.",
             )
-          : t(
-              "page.noWorriesCreate",
-              "No worries. You can create your first page right away",
-            )}
+          : hasPages
+            ? t(
+                "page.noPageOpenBody",
+                "Choose one of your pages, or create a new one.",
+              )
+            : t(
+                "page.noWorriesCreate",
+                "No worries. You can create your first page right away",
+              )}
       </p>
-      <div className={style.buttonContainer}>
-        <Button onClick={() => handleAdd()} disabled={isCreating}>
-          {t("page.createNewPage", "Create new page")}
-        </Button>
-        {/* With the sidebar already showing, the pages are right there. */}
-        {hasPages && !sidebarOpen && (
-          <Button variant="outline" onClick={openSidebar}>
-            {t("error.goToMyPages", "Go to my pages")}
-          </Button>
-        )}
-      </div>
+      {(canCreate || showGoToPages) && (
+        <div className={style.buttonContainer}>
+          {canCreate && (
+            <Button onClick={() => handleAdd()} disabled={isCreating}>
+              {t("page.createNewPage", "Create new page")}
+            </Button>
+          )}
+          {showGoToPages && (
+            <Button
+              variant={canCreate ? "outline" : undefined}
+              onClick={openSidebar}
+            >
+              {t("error.goToMyPages", "Go to my pages")}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1960,11 +1976,13 @@ function EditorNotFoundState() {
   const { sidebarOpen, openSidebar } = useSidebar();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { firstSpaceId, lastSpaceId } = useSpaces();
+  const { spaces, firstSpaceId, lastSpaceId } = useSpaces();
   // Where the person was, not wherever happens to be listed first.
   const spaceId = lastSpaceId ?? firstSpaceId;
   const { data: pages } = useGetPages(spaceId, null);
-  const hasPages = !!pages && pages.length > 0;
+  // With several spaces a new page has no obvious home, so the sidebar is
+  // the way out even when the last space is empty.
+  const hasPages = (!!pages && pages.length > 0) || spaces.length > 1;
   const { mutate: createPage, isPending: isCreating } = useCreatePage({
     onSuccess: (newPage, variables) => {
       queryClient.invalidateQueries({

@@ -727,6 +727,7 @@
   "page.newPageTitle": "New Page",
   "page.noPageOpen": "No page open",
   "page.noPageOpenBody": "Choose one of your pages, or create a new one.",
+  "page.noPageOpenBodySpaces": "Choose a page from the sidebar, or add one to a space there.",
   "page.noPagesFound": "No pages found",
   "page.noPagesHere": "No pages here",
   "page.noPagesYet": "No pages here yet!",
