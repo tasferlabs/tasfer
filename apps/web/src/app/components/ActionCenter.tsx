@@ -3,17 +3,26 @@ import { ShortcutKeys } from "./ShortcutKeys";
 import { Command } from "cmdk";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Archive,
   ArrowLeft,
   Calendar,
+  Folder,
+  FoldHorizontal,
+  History,
+  LetterText,
   Moon,
   Pencil,
   Plus,
   RefreshCw,
   Search,
   Settings,
+  Share,
   SpellCheck,
   SquarePen,
   Sun,
+  TextSearch,
+  Type,
+  UnfoldHorizontal,
   X,
 } from "lucide-react";
 import { TimelineIcon } from "./TimelineIcon";
@@ -31,6 +40,7 @@ import { useTranslation } from "react-i18next";
 import { useCreatePage, useSearchPages, type ISearchPage } from "../api/pages.api";
 import { TitlePreview } from "../TitlePreview";
 import { useActionCenter } from "../contexts/ActionCenterContext";
+import { usePageSettings } from "../contexts/PageSettingsContext";
 import { useSpaces } from "../contexts/SpaceContext";
 import { useNewPageSpaceId } from "../hooks/useNewPageSpaceId";
 import { useVersion } from "../contexts/VersionContext";
@@ -100,6 +110,9 @@ interface ActionItem {
   keywords: string[];
   icon: ReactNode;
   run: () => void;
+  /** Set on an action that works on the open page; it is listed under
+      "This Page" instead of with the app-wide actions. */
+  onPage?: boolean;
 }
 
 /** A page or action with its computed relevance score for the current query. */
@@ -180,7 +193,15 @@ export function ActionCenter({
   /** Where Settings is not a page (a phone), how to show it instead. */
   onOpenSettings?: () => void;
 }) {
-  const { open, setOpen } = useActionCenter();
+  const { open, setOpen, pageCommands } = useActionCenter();
+  const {
+    fontStyle,
+    setFontStyle,
+    editorWidth,
+    setEditorWidth,
+    showWordCount,
+    setShowWordCount,
+  } = usePageSettings();
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -472,6 +493,171 @@ export function ActionCenter({
       });
     }
 
+    // The open page's own actions: the same ones its menu has, so they run
+    // the menu's dialogs and follow its rules. A view-only page hands over
+    // fewer of them.
+    if (pageCommands) {
+      const { find, move, exportPage, rename, versionHistory, archive } =
+        pageCommands;
+      const pageKw = ["page", t("common.pageKw", "page")];
+      if (find) {
+        items.push({
+          id: "this-page:find",
+          onPage: true,
+          label: t("palette.findInPage", "Find in Page"),
+          keywords: [
+            ...pageKw,
+            "find",
+            t("palette.findKw", "find"),
+            "search",
+            t("palette.searchKw", "search"),
+          ],
+          icon: <TextSearch size={16} />,
+          run: find,
+        });
+      }
+      if (move) {
+        items.push({
+          id: "this-page:move",
+          onPage: true,
+          label: t("palette.movePage", "Move Page"),
+          keywords: [...pageKw, "move", t("palette.moveKw", "move")],
+          icon: <Folder size={16} />,
+          run: move,
+        });
+      }
+      items.push({
+        id: "this-page:export",
+        onPage: true,
+        label: t("palette.exportPage", "Export Page"),
+        keywords: [
+          ...pageKw,
+          "export",
+          t("palette.exportKw", "export"),
+          "download",
+          t("palette.downloadKw", "download"),
+          "pdf",
+          "markdown",
+        ],
+        icon: <Share size={16} />,
+        run: exportPage,
+      });
+      if (rename) {
+        items.push({
+          id: "this-page:rename",
+          onPage: true,
+          label: t("palette.renamePage", "Rename Page"),
+          keywords: [
+            ...pageKw,
+            "rename",
+            t("palette.renameKw", "rename"),
+            "title",
+            t("palette.titleKw", "title"),
+          ],
+          icon: <Pencil size={16} />,
+          run: rename,
+        });
+      }
+      items.push({
+        id: "this-page:version-history",
+        onPage: true,
+        label: t("palette.versionHistory", "Version History"),
+        keywords: [
+          ...pageKw,
+          "version",
+          t("update.versionKw", "version"),
+          "history",
+          t("timeline.historyKw", "history"),
+          "restore",
+          t("palette.restoreKw", "restore"),
+        ],
+        icon: <History size={16} />,
+        run: versionHistory,
+      });
+      // A phone's page already fills the screen, so it has no width to pick.
+      if (!isMobile) {
+        const wide = editorWidth === "wide";
+        items.push({
+          id: "this-page:toggle-width",
+          onPage: true,
+          label: wide
+            ? t("palette.switchToNarrowWidth", "Switch to Narrow Width")
+            : t("palette.switchToFullWidth", "Switch to Full Width"),
+          keywords: [
+            ...pageKw,
+            "width",
+            t("palette.widthKw", "width"),
+            "wide",
+            t("palette.wideKw", "wide"),
+            "full",
+            "narrow",
+            t("palette.narrowKw", "narrow"),
+          ],
+          icon: wide ? (
+            <FoldHorizontal size={16} />
+          ) : (
+            <UnfoldHorizontal size={16} />
+          ),
+          run: () => setEditorWidth(wide ? "narrow" : "wide"),
+        });
+      }
+      const serif = fontStyle === "serif";
+      items.push({
+        id: "this-page:toggle-font",
+        onPage: true,
+        label: serif
+          ? t("palette.switchToDefaultFont", "Switch to Default Font")
+          : t("palette.switchToSerifFont", "Switch to Serif Font"),
+        keywords: [
+          ...pageKw,
+          "font",
+          t("palette.fontKw", "font"),
+          "serif",
+          t("palette.serifKw", "serif"),
+          "sans",
+        ],
+        icon: <Type size={16} />,
+        run: () => setFontStyle(serif ? "default" : "serif"),
+      });
+      items.push({
+        id: "this-page:toggle-word-count",
+        onPage: true,
+        label: showWordCount
+          ? t("palette.hideWordCount", "Hide Word Count")
+          : t("palette.showWordCount", "Show Word Count"),
+        keywords: [
+          ...pageKw,
+          "words",
+          t("palette.wordsKw", "words"),
+          "count",
+          t("palette.countKw", "count"),
+          "show",
+          t("palette.showKw", "show"),
+          "hide",
+          t("palette.hideKw", "hide"),
+        ],
+        icon: <LetterText size={16} />,
+        run: () => setShowWordCount(!showWordCount),
+      });
+      if (archive) {
+        items.push({
+          id: "this-page:archive",
+          onPage: true,
+          label: t("page.archivePage", "Archive Page"),
+          keywords: [
+            ...pageKw,
+            "archive",
+            t("common.archiveKw", "archive"),
+            "delete",
+            "trash",
+            t("common.trashKw", "trash"),
+          ],
+          icon: <Archive size={16} />,
+          run: archive,
+        });
+      }
+    }
+
     return items;
   }, [
     t,
@@ -486,13 +672,21 @@ export function ActionCenter({
     spellEnabled,
     isMobile,
     material,
+    pageCommands,
+    editorWidth,
+    setEditorWidth,
+    fontStyle,
+    setFontStyle,
+    showWordCount,
+    setShowWordCount,
   ]);
 
   // Rank pages and actions for the current query. With a query, every item is
   // scored by text match plus a frecency boost and merged into one ordered
-  // list. With no query we split into "recent" pages and actions, each ordered
-  // by frecency so the palette opens on what the user reaches for most.
-  const { unified, recentPages, recentActions } = useMemo(() => {
+  // list. With no query we split into "recent" pages, the open page's actions
+  // and the app-wide actions, each ordered by frecency so the palette opens on
+  // what the user reaches for most.
+  const { unified, recentPages, pageActions, recentActions } = useMemo(() => {
     const q = search.trim();
     const hasQuery = q.length > 0;
     const now = Date.now();
@@ -521,7 +715,12 @@ export function ActionCenter({
         ...scoredPages.map((p) => ({ kind: "page" as const, ...p })),
         ...scoredActions.map((a) => ({ kind: "action" as const, ...a })),
       ].sort((a, b) => b.score - a.score);
-      return { unified: merged, recentPages: [], recentActions: [] };
+      return {
+        unified: merged,
+        recentPages: [],
+        pageActions: [],
+        recentActions: [],
+      };
     }
 
     // Empty query: pages arrive in recency order from the engine; a stable sort
@@ -531,7 +730,8 @@ export function ActionCenter({
     return {
       unified: [],
       recentPages: scoredPages.slice(0, RECENT_LIMIT),
-      recentActions: scoredActions,
+      pageActions: scoredActions.filter((a) => a.action.onPage),
+      recentActions: scoredActions.filter((a) => !a.action.onPage),
     };
   }, [search, pages, actions, frecency]);
 
@@ -679,6 +879,14 @@ export function ActionCenter({
             className={groupCls}
           >
             {recentPages.map((p) => renderPageItem(p.page, cls))}
+          </Command.Group>
+        )}
+        {pageActions.length > 0 && (
+          <Command.Group
+            heading={t("palette.thisPage", "This Page")}
+            className={groupCls}
+          >
+            {pageActions.map((a) => renderActionItem(a.action, cls))}
           </Command.Group>
         )}
         <Command.Group

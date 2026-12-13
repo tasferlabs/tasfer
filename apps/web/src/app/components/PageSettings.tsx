@@ -23,7 +23,7 @@ import {
   Type,
 } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
-import { lazy, Suspense, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { getPage, useDeletePage, useGetPage } from "../api/pages.api";
@@ -37,6 +37,7 @@ import useMobileLayout from "../hooks/useMobileLayout";
 import usePhoneLook from "../hooks/usePhoneLook";
 import { useConfirmation } from "./ConfirmationDialog";
 import { useArchivedToast } from "../hooks/useArchivedToast";
+import { useActionCenter } from "../contexts/ActionCenterContext";
 // import { ShareDialog } from "./ShareDialog";
 
 /** Matches the sidebar's resize curve so panel motion stays consistent. */
@@ -216,6 +217,39 @@ function PageSettingsImpl({
 
     if (confirmed) deletePage({ id });
   };
+
+  // The command palette runs the same actions as this menu. Archive is read
+  // through a ref so the palette always gets the current page's, without the
+  // commands being handed over again on every render.
+  const { registerPageCommands } = useActionCenter();
+  const archiveRef = useRef(handleDelete);
+  useEffect(() => {
+    archiveRef.current = handleDelete;
+  });
+  useEffect(
+    () =>
+      registerPageCommands({
+        find: onOpenFind ?? undefined,
+        exportPage: () => setShowExportDialog(true),
+        versionHistory: () => setShowVersionHistory(true),
+        ...(isViewOnly
+          ? {}
+          : {
+              move: () => setShowMoveDialog(true),
+              rename: () => setShowRenameDialog(true),
+              archive: () => void archiveRef.current(),
+            }),
+      }),
+    [
+      registerPageCommands,
+      onOpenFind,
+      isViewOnly,
+      setShowExportDialog,
+      setShowVersionHistory,
+      setShowMoveDialog,
+      setShowRenameDialog,
+    ],
+  );
 
   // // Dev-only: force this page into the corrupted-recovery state by appending a
   // // block_delete for every visible block. The deletes are minted with counters
