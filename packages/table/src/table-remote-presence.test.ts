@@ -187,7 +187,7 @@ function peerCarets(state: EditorState): Painted[] {
   } as unknown as InteractionSession;
   renderCursorLayer(ctx, session, state, viewport, styles);
   return calls.filter(
-    (call) => call.style === REMOTE && call.name === "fillRect",
+    (call) => call.style === REMOTE && call.name === "roundRect",
   );
 }
 
