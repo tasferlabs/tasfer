@@ -134,6 +134,7 @@ import useSidebar from "../hooks/useSidebar";
 import { useNavigationPrompt } from "../hooks/useNavigationPrompt";
 import useMobileLayout from "../hooks/useMobileLayout";
 import usePhoneLook from "../hooks/usePhoneLook";
+import { useSafeAreaInsets } from "../hooks/useSafeAreaInsets";
 import useKeyboardInset from "../hooks/useKeyboardInset";
 import type { PageFrontier } from "@/platform/types";
 import style from "./EditorPage.module.css";
@@ -168,6 +169,13 @@ const PHONE_LIFTED_CANVAS_PADDING = {
   ...PHONE_CANVAS_PADDING,
   paddingTop: PHONE_CANVAS_PADDING.paddingTop + PHONE_CANVAS_LIFT,
 } as const;
+// Apple: where the floating bottom bar's top edge sits above the screen's
+// bottom edge. Mirrors `.phoneBar` in EditorPage.module.css (48px tall, 6px
+// into the home-indicator area, never closer than 10px to the edge).
+const PHONE_BAR_HEIGHT = 48;
+function floatingPhoneBarTop(safeAreaBottom: number): number {
+  return Math.max(10, safeAreaBottom - 6) + PHONE_BAR_HEIGHT;
+}
 // Material: the bottom bar is docked under the page instead of floating over
 // it, so the last lines only have to clear the word-count chip above the bar.
 const MATERIAL_CANVAS_PADDING_BOTTOM = 64;
@@ -263,6 +271,17 @@ export default function EditorPage() {
   const dockedBottomBar = usePhoneLook() === "material";
   const [hasCover, setHasCover] = useState(false);
   const canvasLift = isMobile && !hasCover ? PHONE_CANVAS_LIFT : 0;
+  // The badge for a collaborator further down the page sits at the canvas
+  // bottom. While the phone bar is up that is not the home-indicator line:
+  // Apple floats the bar over the page, so the badge goes just above it;
+  // Material docks it under the page, so the canvas already ends clear.
+  const safeArea = useSafeAreaInsets();
+  const [phoneBarVisible, setPhoneBarVisible] = useState(false);
+  const peerIndicatorInsetBottom = !phoneBarVisible
+    ? undefined
+    : dockedBottomBar
+      ? 0
+      : floatingPhoneBarTop(safeArea.bottom);
   const canvasPadding = !isMobile
     ? SCHEDULE_TAG_PADDING
     : canvasLift > 0
@@ -779,7 +798,11 @@ export default function EditorPage() {
   // Phone: Find, Schedule and Insert, shown while the keyboard is closed.
   const phoneBar =
     isMobile && !archivedPage ? (
-      <PhoneEditorBar pageId={id} readonly={readonly} />
+      <PhoneEditorBar
+        pageId={id}
+        readonly={readonly}
+        onVisibleChange={setPhoneBarVisible}
+      />
     ) : null;
 
   // Pass snapshot blocks to the editor
@@ -851,6 +874,10 @@ export default function EditorPage() {
           onEditorReady={setActiveEditor}
           readonly={readonly}
           padding={canvasPadding}
+          // A collaborator is only ever "further up" once the page has
+          // scrolled, and by then the lifted strip is hidden.
+          peerIndicatorInsetTop={canvasLift}
+          peerIndicatorInsetBottom={peerIndicatorInsetBottom}
           onScroll={(scrollY) => {
             tagRowScrollYRef.current = scrollY;
             applyTagRowTransform();
@@ -1538,9 +1565,12 @@ const INSERT_BLOCKS: ReadonlyArray<{
 function PhoneEditorBar({
   pageId,
   readonly,
+  onVisibleChange,
 }: {
   pageId: string;
   readonly: boolean;
+  /** Told when the bar shows or steps aside, and `false` when it goes away. */
+  onVisibleChange?: (visible: boolean) => void;
 }) {
   const { t } = useTranslation();
   const { editor } = useActiveEditor();
@@ -1586,6 +1616,11 @@ function PhoneEditorBar({
       root.style.removeProperty("--editor-bottom-bar-height");
     };
   }, [visible, material]);
+
+  useEffect(() => {
+    onVisibleChange?.(visible);
+    return () => onVisibleChange?.(false);
+  }, [visible, onVisibleChange]);
 
   // Set when a pick should leave the caret in the new block: the menu would
   // otherwise hand focus back to the + button as it closes.

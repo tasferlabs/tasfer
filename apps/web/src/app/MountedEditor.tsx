@@ -1453,6 +1453,20 @@ interface MountedEditorProps {
    * column. Fired on mount and whenever the padding changes.
    */
   onHorizontalPaddingChange?: (paddingPx: number) => void;
+  /**
+   * How much of the canvas top (px) the host hides once the page scrolls, e.g.
+   * a strip tucked under the top bar. The badge for a collaborator further up
+   * the page is drawn below it, so its arrow is not cut off.
+   */
+  peerIndicatorInsetTop?: number;
+  /**
+   * How far above the screen's bottom edge (px) the badge for a collaborator
+   * further down the page should stop, while the canvas reaches that edge.
+   * Set it when host chrome sits there: the height a floating bar covers, or
+   * 0 when a docked bar already ends the canvas above the home indicator.
+   * Left out, the badge clears the home indicator.
+   */
+  peerIndicatorInsetBottom?: number;
 }
 
 // Find-in-document highlight colors (host-owned now that the engine paints
@@ -1681,6 +1695,8 @@ function PageEditor({
   placeholderOverrides,
   onScroll,
   onHorizontalPaddingChange,
+  peerIndicatorInsetTop = 0,
+  peerIndicatorInsetBottom,
 }: PageEditorProps) {
   const { setOnOpenFind, setIsFindOpen, fontStyle, editorWidth, density } =
     usePageSettings();
@@ -2463,20 +2479,33 @@ function PageEditor({
   // indicator visibly down the viewport (most obvious on mobile). The bottom and
   // leading edges get their insets because the canvas does reach the screen
   // bottom (home indicator) and leading edge.
+  //
+  // What does go into the top inset is `peerIndicatorInsetTop`: canvas the host
+  // itself hides at the top (the phone page tucks a strip under the top bar).
+  //
+  // The bottom inset only applies while the canvas reaches the screen bottom.
+  // With the keyboard up, or the find bar docked, the canvas already stops
+  // above them (see the wrapper's height below), so the home-indicator gap
+  // would only float the badge that much too high.
   const safeArea = useSafeAreaInsets();
+  const canvasReachesScreenBottom =
+    keyboardHeight === 0 && !keyboardOpen && findBarKeyboardInset === null;
+  const indicatorInsetBottom = canvasReachesScreenBottom
+    ? (peerIndicatorInsetBottom ?? safeArea.bottom)
+    : 0;
   useEffect(() => {
     editor?.setTheme({
       styles: {
         remoteCursor: {
           outOfViewIndicator: {
-            insetTop: 0,
-            insetBottom: safeArea.bottom,
+            insetTop: peerIndicatorInsetTop,
+            insetBottom: indicatorInsetBottom,
             insetInlineStart: safeArea.left,
           },
         },
       },
     });
-  }, [editor, safeArea.bottom, safeArea.left]);
+  }, [editor, indicatorInsetBottom, safeArea.left, peerIndicatorInsetTop]);
 
   // Push the selected editor width (wide/narrow page setting) into the live
   // editor as canvas padding. The canvas is headless (no CSS max-width), so a
