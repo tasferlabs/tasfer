@@ -75,8 +75,134 @@ class TasferViewController: CAPBridgeViewController {
         let isOpen = inset > 0
         let js =
             "window.postMessage({ type: 'keyboard-height-changed', "
-            + "height: \(Int(inset.rounded())), isOpen: \(isOpen) }, '*')"
+            + "height: \(Int(inset.rounded())), isOpen: \(isOpen)"
+            + keyboardMotionFields(from: note) + " }, '*')"
         webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    /// Zero-size, invisible view used only to ask UIKit what animation it runs
+    /// for the keyboard's duration and curve (see `keyboardMotionFields`).
+    private lazy var keyboardCurveProbe: UIView = {
+        let probe = UIView(frame: .zero)
+        probe.isUserInteractionEnabled = false
+        probe.isAccessibilityElement = false
+        return probe
+    }()
+
+    /// Extra message fields describing how the keyboard is about to move, so the
+    /// web can move its keyboard-riding overlays in step with it instead of
+    /// jumping to the end height:
+    ///
+    ///   - `duration`: milliseconds.
+    ///   - `samples`: the curve as evenly spaced progress values (0 → 1), or
+    ///     `bezier`: its four cubic-bezier control points.
+    ///   - `at`: wall-clock ms when this was posted, so the web can skip the
+    ///     few ms the message spent in transit.
+    ///
+    /// The keyboard's curve is a private value (7) with no documented shape, so
+    /// nothing is hardcoded: the probe view is animated with the notification's
+    /// own duration and curve — the documented way to animate alongside the
+    /// keyboard — and the timing UIKit attached to it is read back. Returns ""
+    /// (no fields, the web jumps as before) when the keyboard is not animating.
+    private func keyboardMotionFields(from note: Notification) -> String {
+        guard let info = note.userInfo,
+            let duration =
+                (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?
+                .doubleValue,
+            duration > 0
+        else { return "" }
+        let rawCurve =
+            (info[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.uintValue
+            ?? UInt(UIView.AnimationCurve.easeInOut.rawValue)
+
+        let probe = keyboardCurveProbe
+        if probe.superview == nil { view.addSubview(probe) }
+        probe.layer.removeAllAnimations()
+        UIView.performWithoutAnimation { probe.center = .zero }
+        UIView.animate(
+            withDuration: duration, delay: 0,
+            options: UIView.AnimationOptions(rawValue: rawCurve << 16),
+            animations: { probe.center = CGPoint(x: 0, y: 100) })
+        let animation = probe.layer.animationKeys()?
+            .compactMap { probe.layer.animation(forKey: $0) }.first
+
+        var total = duration
+        if let animation = animation, animation.duration > 0 {
+            total = animation.duration
+        }
+
+        var curve = ""
+        if let spring = animation as? CASpringAnimation {
+            let samples = Self.springSamples(spring, duration: total)
+                .map { String(format: "%.4f", $0) }
+            curve = ", samples: [\(samples.joined(separator: ","))]"
+        } else if let function = animation?.timingFunction {
+            curve = Self.bezierField(function)
+        } else if animation == nil,
+            let standard = UIView.AnimationCurve(rawValue: Int(rawCurve))
+        {
+            // No animation to read (e.g. the view is not in a window). The four
+            // public curves map onto Core Animation's documented functions.
+            let name: CAMediaTimingFunctionName
+            switch standard {
+            case .easeInOut: name = .easeInEaseOut
+            case .easeIn: name = .easeIn
+            case .easeOut: name = .easeOut
+            case .linear: name = .linear
+            @unknown default: name = .easeInEaseOut
+            }
+            curve = Self.bezierField(CAMediaTimingFunction(name: name))
+        }
+
+        let at = Int64((Date().timeIntervalSince1970 * 1000).rounded())
+        return ", duration: \(Int((total * 1000).rounded())), at: \(at)" + curve
+    }
+
+    private static func bezierField(_ function: CAMediaTimingFunction) -> String {
+        var p1: [Float] = [0, 0]
+        var p2: [Float] = [0, 0]
+        function.getControlPoint(at: 1, values: &p1)
+        function.getControlPoint(at: 2, values: &p2)
+        return String(
+            format: ", bezier: [%.4f,%.4f,%.4f,%.4f]", p1[0], p1[1], p2[0], p2[1])
+    }
+
+    /// Progress (0 at the start, 1 at rest) of a spring at evenly spaced times
+    /// across `duration`: the closed-form solution of the damped spring equation
+    /// for the animation's own mass, stiffness, damping and initial velocity.
+    private static func springSamples(
+        _ spring: CASpringAnimation, duration: Double, count: Int = 30
+    ) -> [Double] {
+        let mass = Double(spring.mass)
+        let stiffness = Double(spring.stiffness)
+        let damping = Double(spring.damping)
+        let velocity = Double(spring.initialVelocity)
+        guard mass > 0, stiffness > 0, duration > 0 else { return [0, 1] }
+
+        let omega = (stiffness / mass).squareRoot()
+        let zeta = damping / (2 * (stiffness * mass).squareRoot())
+        // Distance left to travel at time t, starting from 1.
+        let remaining: (Double) -> Double
+        if zeta < 1 {
+            let damped = omega * (1 - zeta * zeta).squareRoot()
+            let b = (zeta * omega - velocity) / damped
+            remaining = { t in
+                exp(-zeta * omega * t) * (cos(damped * t) + b * sin(damped * t))
+            }
+        } else if zeta == 1 {
+            remaining = { t in exp(-omega * t) * (1 + (omega - velocity) * t) }
+        } else {
+            let root = (zeta * zeta - 1).squareRoot()
+            let r1 = -omega * (zeta - root)
+            let r2 = -omega * (zeta + root)
+            let a = (-velocity - r2) / (r1 - r2)
+            remaining = { t in a * exp(r1 * t) + (1 - a) * exp(r2 * t) }
+        }
+
+        var samples = (0..<count).map { 1 - remaining(duration * Double($0) / Double(count)) }
+        samples[0] = 0
+        samples.append(1)
+        return samples
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -136,6 +262,32 @@ class TasferViewController: CAPBridgeViewController {
                 """
         } else {
             contextMenuJS = ""
+        }
+
+        // Real system menus, alerts and the date picker (NativeUIBridge). Each
+        // method is only exposed where it works, so the web app keeps its own
+        // UI when one is missing: menus need iOS 17.4.
+        let nativeMenuJS = NativeUIBridge.supportsMenus
+            ? "showMenu: function(req) { return callNativeUI('showMenu', req).then(function(r) { return r && r.id ? r.id : null; }); },"
+            : ""
+
+        // System bottom sheets filled by the page (NativeUIBridge, "Sheet").
+        // The page opens a blank window for the sheet after a round trip to
+        // native, which is no longer "inside a tap" for WebKit, so windows
+        // opened from script must be allowed.
+        let nativeSheetJS: String
+        if NativeUIBridge.supportsSheets {
+            configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+            nativeSheetJS = """
+                sheet: {
+                            arm: function(req) { return callNativeUI('armSheet', req).then(function(r) { return !!(r && r.ok); }); },
+                            present: function(req) { return callNativeUI('presentSheet', req).then(function(r) { return r && r.reason ? r.reason : 'failed'; }); },
+                            update: function(req) { return callNativeUI('updateSheet', req).then(function() {}); },
+                            dismiss: function(req) { return callNativeUI('dismissSheet', req).then(function() {}); }
+                        },
+                """
+        } else {
+            nativeSheetJS = ""
         }
 
         // Read the "Show Developer Tools" toggle from the app's Settings-bundle
@@ -210,8 +362,33 @@ class TasferViewController: CAPBridgeViewController {
                     });
                 }
 
+                // Callback registry for native menus, alerts and pickers.
+                // No timeout: the person may leave any of them open.
+                window.__nativeUICallbacks = new Map();
+                function callNativeUI(action, req) {
+                    return new Promise(function(resolve) {
+                        var callbackId = 'ui_' + (++callbackCounter) + '_' + Date.now();
+                        window.__nativeUICallbacks.set(callbackId, function(response) {
+                            window.__nativeUICallbacks.delete(callbackId);
+                            resolve(response);
+                        });
+                        window.webkit.messageHandlers.NativeUI.postMessage(
+                            Object.assign({}, req, { action: action, callbackId: callbackId }));
+                    });
+                }
+
                 window.TasferBridge = {
                     devToolsEnabled: \(devToolsEnabled),
+                    ui: {
+                        \(nativeMenuJS)
+                        \(nativeSheetJS)
+                        showAlert: function(req) {
+                            return callNativeUI('showAlert', req).then(function(r) { return r && r.id ? r.id : null; });
+                        },
+                        pickDateTime: function(req) {
+                            return callNativeUI('pickDateTime', req).then(function(r) { return r && r.value ? r.value : null; });
+                        }
+                    },
                     app: {
                         setLocale: function(tag) { return callNative({action: 'setLocale', locale: tag}); },
                         initialLocale: "\(initialLocaleTag)"
@@ -227,7 +404,17 @@ class TasferViewController: CAPBridgeViewController {
                         trigger: function(style) { return callNative({action: 'haptic', style: style}); }
                     },
                     editor: {
-                        setColorScheme: function(scheme) { return callNative({action: 'setColorScheme', colorScheme: scheme}); }\(contextMenuJS)
+                        setColorScheme: function(scheme) {
+                            // "Follow the system" must not pin the window to
+                            // today's look, or the page never hears the system
+                            // change. The app keeps its setting in localStorage.
+                            var setting = null;
+                            try { setting = window.localStorage.getItem('theme'); } catch (e) {}
+                            if (!setting || setting === 'system') {
+                                return callNative({action: 'theme-change', theme: 'system'});
+                            }
+                            return callNative({action: 'setColorScheme', colorScheme: scheme});
+                        }\(contextMenuJS)
                     },
                     navigation: {
                         openUrl: function(url) { return callNative({action: 'open-url', url: url}); },
@@ -279,6 +466,7 @@ class TasferViewController: CAPBridgeViewController {
         let imagePickerCoordinator = ImagePickerCoordinator()
         let keyboardToolbarBridge = KeyboardToolbarBridge()
         let lifecycleBridge = LifecycleBridge()
+        let nativeUIBridge = NativeUIBridge()
         clipboardBridge.imagePickerCoordinator = imagePickerCoordinator
 
         userContentController.add(clipboardBridge, name: "IOSBridge")
@@ -287,6 +475,7 @@ class TasferViewController: CAPBridgeViewController {
         userContentController.add(keyboardToolbarBridge, name: "KeyboardToolbarFocus")
         userContentController.add(keyboardToolbarBridge, name: "KeyboardCaretMoved")
         userContentController.add(lifecycleBridge, name: "Lifecycle")
+        userContentController.add(nativeUIBridge, name: "NativeUI")
 
         // Store references so they aren't deallocated
         self._clipboardBridge = clipboardBridge
@@ -294,6 +483,7 @@ class TasferViewController: CAPBridgeViewController {
         self._imagePickerCoordinator = imagePickerCoordinator
         self._keyboardToolbarBridge = keyboardToolbarBridge
         self._lifecycleBridge = lifecycleBridge
+        self._nativeUIBridge = nativeUIBridge
 
         // Native context menu (iOS 16+). Registered only where the JS bridge
         // method above is exposed, so iOS 15 never posts to a missing handler.
@@ -340,6 +530,8 @@ class TasferViewController: CAPBridgeViewController {
         storageBridge.presentingViewController = self
         keyboardToolbarBridge.webView = webView
         lifecycleBridge.webView = webView
+        nativeUIBridge.webView = webView
+        nativeUIBridge.presentingViewController = self
         if #available(iOS 16.0, *) {
             (self._contextMenuBridge as? ContextMenuBridge)?.webView = webView
         }
@@ -366,6 +558,7 @@ class TasferViewController: CAPBridgeViewController {
     private var _imagePickerCoordinator: ImagePickerCoordinator?
     private var _keyboardToolbarBridge: KeyboardToolbarBridge?
     private var _lifecycleBridge: LifecycleBridge?
+    private var _nativeUIBridge: NativeUIBridge?
     // Type-erased so the property declaration doesn't reference the
     // iOS 16-only ContextMenuBridge type on a class that also runs on iOS 15.
     private var _contextMenuBridge: AnyObject?

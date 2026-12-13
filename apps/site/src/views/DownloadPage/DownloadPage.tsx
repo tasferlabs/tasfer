@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useState, type SVGProps } from "react";
+import { useEffect, useState, type CSSProperties, type SVGProps } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { Link } from "@/components/Link";
 import BrandMark from "@/components/BrandMark";
-import { REPO_URL, SiteHeader } from "@/components/SiteHeader";
+import { CopyBtn } from "@/components/CopyBtn";
+import { SiteFooter } from "@/components/SiteFooter";
+import { REPO_URL } from "@/components/SiteHeader";
 import { useTranslation } from "react-i18next";
 import { APP_OPEN_URL } from "@/lib/appUrl";
+import { DesktopMock, PhoneMock } from "@/views/HomePage/AppMock";
+import { LiveNote } from "@/views/HomePage/LiveNote";
 import "./DownloadPage.css";
 
 const RELEASES_URL = `${REPO_URL}/releases`;
 const APP_STORE_URL = "https://apps.apple.com/app/tasfer/id6794223843";
+/** Where a visitor writes to ask for a build that is not published yet. */
+const CONTACT_EMAIL = "hi@tasfer.app";
 
 /**
  * Release assets are linked through GitHub's `latest` permalink, so the site
@@ -21,7 +28,8 @@ const APP_STORE_URL = "https://apps.apple.com/app/tasfer/id6794223843";
 const FILES = {
   macArm: "Tasfer-arm64.dmg",
   macIntel: "Tasfer-x64.dmg",
-  // Kept for when their cards come back — the page links to macOS only for now.
+  // Kept for when these builds are published — the page links to macOS only
+  // for now.
   windows: "Tasfer-x64.exe",
   linuxAppImage: "Tasfer-x86_64.AppImage",
   linuxDeb: "Tasfer-amd64.deb",
@@ -30,38 +38,41 @@ const FILES = {
 
 const assetUrl = (file: string) => `${RELEASES_URL}/latest/download/${file}`;
 
-/* ── Icons — Lucide-style 1.6px stroke, matching the landing page ── */
+/* ── Icons: the redesign's 2.2px stroke set ── */
+
+const stroke = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: "2.2",
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
 
 const Icons = {
+  /* `dir-arrow` (globals.css) mirrors it in right-to-left pages. */
   Arrow: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...p}
-    >
-      <path d="M5 12h14M13 5l7 7-7 7" />
+    <svg {...stroke} className="dir-arrow" {...p}>
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
     </svg>
   ),
   Download: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...p}
-    >
-      <path d="M12 3v12M7 11l5 5 5-5M4 20h16" />
+    <svg {...stroke} {...p}>
+      <path d="M12 4v14" />
+      <path d="M6 12l6 6 6-6" />
+    </svg>
+  ),
+  Close: (p: SVGProps<SVGSVGElement>) => (
+    <svg {...stroke} {...p}>
+      <path d="M6 6l12 12" />
+      <path d="M18 6L6 18" />
     </svg>
   ),
   GitHub: (p: SVGProps<SVGSVGElement>) => (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...p}>
-      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.55 0-.27-.01-1.18-.02-2.14-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.18 1.18.92-.26 1.91-.39 2.89-.39.98 0 1.97.13 2.89.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.8.55C20.22 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z" />
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...p}>
+      <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z" />
     </svg>
   ),
 };
@@ -71,9 +82,9 @@ const Icons = {
 type PlatformId = "mac" | "windows" | "linux" | "ios" | "android" | "web";
 
 /**
- * Deliberately shallow UA sniffing: it only decides which build gets the hero
- * button and the "your device" badge. Every build stays one click away in the
- * grid below, so an unrecognised browser loses nothing.
+ * Deliberately shallow UA sniffing: it only decides which build gets the top
+ * box. Every other build stays one click away in the tiles under it, so an
+ * unrecognised browser loses nothing.
  */
 function detectPlatform(): PlatformId | null {
   const ua = navigator.userAgent;
@@ -108,6 +119,10 @@ interface Asset {
   href?: string;
   /** No published build yet — rendered as a muted chip, not a link. */
   pending?: boolean;
+  /** No published build yet — a button that says who to write to for it. */
+  ask?: boolean;
+  /** The tile's filled button; the rest are outlined. */
+  primary?: boolean;
 }
 
 export default function DownloadPage() {
@@ -117,36 +132,58 @@ export default function DownloadPage() {
   useEffect(() => {
     setPlatform(detectPlatform());
   }, []);
+
+  /* The card the address points at (`/download#ios`, as the landing page's
+     platform links do) is ringed. Read from the address rather than CSS
+     `:target`, which does not follow an in-app navigation. */
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    const read = () => setPicked(window.location.hash.slice(1) || null);
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  /* The platform whose "ask for the build" dialog is open, by display name. */
+  const [asking, setAsking] = useState<string | null>(null);
+  // const askLabel = t("download.ask.cta", "Ask for the build");
+
   const platforms: {
     id: PlatformId;
+    /** The small coloured line above the name. */
+    kicker: string;
     name: string;
     desc: string;
     assets: Asset[];
   }[] = [
     {
       id: "mac",
+      kicker: t("download.mac.kicker", "Desktop"),
       name: "macOS",
-      desc: t("download.mac.desc", "Signed and notarized by Apple."),
+      desc: t(
+        "download.mac.desc",
+        "Signed and notarized by Apple. One build for Apple Silicon, one for Intel.",
+      ),
       assets: [
         {
           label: t("download.mac.arm", "Apple Silicon .dmg"),
           file: FILES.macArm,
+          primary: true,
         },
         { label: t("download.mac.intel", "Intel .dmg"), file: FILES.macIntel },
       ],
     },
-    /* Windows, Linux, and Android are off the page for now. Their strings and
-       filenames are still in place — uncomment the card to bring one back. */
+    /* Windows, Linux and Android are off the page for now. Their strings and
+       filenames are still in place — uncomment a card (and `askLabel` above,
+       for Windows and Android) to bring it back. */
     // {
     //   id: "windows",
+    //   kicker: t("download.mac.kicker", "Desktop"),
     //   name: "Windows",
     //   desc: t(
     //     "download.windows.desc",
     //     "No signed build yet. Until there is one, Tasfer runs in the browser on Windows.",
     //   ),
-    //   assets: [
-    //     { label: t("download.windows.exe", "Installer .exe"), pending: true },
-    //   ],
+    //   assets: [{ label: askLabel, ask: true }],
     // },
     // {
     //   id: "linux",
@@ -166,256 +203,341 @@ export default function DownloadPage() {
     // },
     {
       id: "ios",
+      kicker: t("download.ios.kicker", "Phone and tablet"),
       name: "iOS",
       desc: t(
         "download.ios.desc",
-        "On the App Store. The same documents as the desktop app, synced straight between your devices.",
+        "On the App Store. The same notes as the desktop app, synced straight between your devices.",
       ),
       assets: [{ label: "App Store", href: APP_STORE_URL }],
     },
     // {
     //   id: "android",
+    //   kicker: t("download.ios.kicker", "Phone and tablet"),
     //   name: "Android",
     //   desc: t(
     //     "download.android.desc",
     //     "Same app, same files, no account. Until the store build lands, Chrome installs it to your home screen.",
     //   ),
-    //   assets: [{ label: "Google Play", pending: true }],
+    //   assets: [{ label: askLabel, ask: true }],
     // },
     {
       id: "web",
+      kicker: t("download.web.kicker", "Browser"),
       name: t("download.web.name", "Web"),
       desc: t(
         "download.web.desc",
-        "Nothing to install. Runs local-first in your browser.",
+        "Nothing to install. Runs local-first in your browser, and it is the way in on Windows, Linux and Android until their builds are out.",
       ),
       assets: [
-        { label: t("download.web.cta", "open tasfer"), href: APP_OPEN_URL },
+        { label: t("download.web.cta", "Open Tasfer"), href: APP_OPEN_URL },
       ],
     },
   ];
 
-  /* The hero button follows the detected platform — macOS excepted, which shows
-     both builds (see the note above detectPlatform). Before detection — what the
-     prerendered HTML ships, and what a browser with JS off keeps — it points at
-     the grid, so the page is never a dead end. */
-  const HERO_ASSETS: Partial<
-    Record<PlatformId, { name: string; file: string }>
-  > = {
-    // Linux is off the page for now — uncomment to hand Linux visitors the
-    // AppImage again, alongside restoring its card below.
-    // linux: { name: "Linux", file: FILES.linuxAppImage },
-  };
-  const hero = (platform && HERO_ASSETS[platform]) || null;
+  /* The top box is for the visitor's own device: its build on macOS and iOS,
+     the browser build everywhere else. Before detection (what the prerendered
+     HTML ships, and what a browser with JS off keeps) it is the browser build
+     too, so the page is never a dead end. The other builds are the tiles
+     under it. */
+  const featuredId: PlatformId =
+    platform === "mac" || platform === "ios" ? platform : "web";
+  const featured = platforms.find((p) => p.id === featuredId)!;
+  const others = platforms.filter((p) => p.id !== featuredId);
+  const isMac = platform === "mac";
+  const isIos = platform === "ios";
 
-  const isMobile = platform === "ios" || platform === "android";
-  /* Everything but macOS is on the browser build for now, so it gets the web
-     call to action — "pick your platform" would send those visitors to a grid
-     that has nothing for them. */
-  const webFirst = platform !== null && platform !== "mac";
+  const title =
+    isMac || isIos
+      ? t("download.titleFor", "Tasfer for {{platform}}", {
+          platform: featured.name,
+        })
+      : platform
+        ? t("download.titleWeb", "Tasfer in your browser")
+        : t("download.titleAny", "Download Tasfer");
+
+  /* A system with no build of its own is told so, in place of the browser
+     build's general description. */
+  const desc =
+    platform === "windows" || platform === "linux"
+      ? t(
+          "download.desktopHint",
+          "The build for your system is not out yet. This one runs in your browser, nothing to install.",
+        )
+      : platform === "android"
+        ? t(
+            "download.mobileHint",
+            "The store builds are not out yet. This one runs in your browser and installs to your home screen.",
+          )
+        : featured.desc;
+
+  /* The one line in the note, as if just typed. */
+  const shotText = t(
+    "download.shot.line",
+    "Flights are booked. These notes go straight to your phone.",
+  );
+  const shotLine = (peerId: string) => (
+    <LiveNote className="ov" peerId={peerId} markdown={shotText}>
+      <p>{shotText}</p>
+    </LiveNote>
+  );
+
+  const me = t("home.lp.stage.peerLaptop", "Noor");
 
   return (
-    <div className="dl-page">
-      <SiteHeader activeSection="download" />
+    <div className="lp dl">
+      <main className="boxes" id="platforms">
+        <section className="box dl-top">
+          <div className="tile dl-me">
+            <Link
+              className="foot-brand dl-home"
+              to="/home"
+              aria-label={t("site.a11y.home", "Tasfer home")}
+            >
+              <BrandMark />
+              <b>{t("brand.wordmark", "Tasfer")}</b>
+            </Link>
 
-      <main>
-        <section className="dl-hero">
-          <div className="dl-hero-grid" aria-hidden="true" />
-          <div className="dl-column">
-            <h1 className="dl-title">
-              {t("download.titleA", "Your machine.")}
-              <br />
-              <em>{t("download.titleEm", "Your copy.")}</em>
-            </h1>
-
-            <p className="dl-lede">
-              {t(
-                "download.lede",
-                "No account. No telemetry. Download the binary, verify it if you like, and everything you write stays on the disk it was written to.",
+            <div className="dl-krow">
+              <span className="k">{t("download.kicker", "Download")}</span>
+              {(isMac || isIos) && (
+                <span className="dl-you">
+                  {t("download.yourDevice", "Your device")}
+                </span>
               )}
-            </p>
+            </div>
+            <h1>{title}</h1>
+            <p>{desc}</p>
 
-            <div className="dl-hero-actions">
-              {platform === "mac" ? (
-                <span className="dl-hero-pair">
-                  <a
-                    className="dl-btn dl-btn-accent"
-                    href={assetUrl(FILES.macArm)}
-                  >
+            <div className="viz">
+              {isMac ? (
+                <>
+                  <a className="btn btn-primary" href={assetUrl(FILES.macArm)}>
                     <Icons.Download />
                     {t("download.mac.arm", "Apple Silicon .dmg")}
                   </a>
-                  <a
-                    className="dl-btn dl-btn-ghost"
-                    href={assetUrl(FILES.macIntel)}
-                  >
+                  <a className="btn btn-ghost" href={assetUrl(FILES.macIntel)}>
                     <Icons.Download />
                     {t("download.mac.intel", "Intel .dmg")}
                   </a>
-                </span>
-              ) : hero ? (
-                <a className="dl-btn dl-btn-accent" href={assetUrl(hero.file)}>
-                  <Icons.Download />
-                  {t("download.forPlatform", "download for {{platform}}", {
-                    platform: hero.name,
-                  })}
-                </a>
-              ) : platform === "ios" ? (
-                <a className="dl-btn dl-btn-accent" href={APP_STORE_URL}>
-                  {t("download.ios.cta", "get it on the App Store")}
-                  <Icons.Arrow />
-                </a>
-              ) : webFirst ? (
-                <a className="dl-btn dl-btn-accent" href={APP_OPEN_URL}>
-                  {t("download.web.cta", "open tasfer")}
-                  <Icons.Arrow />
-                </a>
+                </>
+              ) : isIos ? (
+                <>
+                  <a className="btn btn-primary" href={APP_STORE_URL}>
+                    {t("download.ios.cta", "Get it on the App Store")}
+                    <Icons.Arrow />
+                  </a>
+                  <a className="btn btn-ghost" href={APP_OPEN_URL}>
+                    {t("download.ios.safari", "Open in Safari")}
+                  </a>
+                </>
               ) : (
-                <a className="dl-btn dl-btn-accent" href="#platforms">
-                  <Icons.Download />
-                  {t("download.pick", "pick your platform")}
+                <a className="btn btn-primary" href={APP_OPEN_URL}>
+                  {t("download.web.cta", "Open Tasfer")}
+                  <Icons.Arrow />
                 </a>
               )}
+            </div>
 
-              <p className="dl-hero-meta">
-                {hero ? (
-                  <>
-                    <span className="dl-hero-file">
-                      {t("download.latest", "latest release")} · {hero.file}
-                    </span>
-                    <span className="dl-hero-hint">
-                      {t(
-                        "download.detected",
-                        "detected from your browser — everything else is below.",
-                      )}
-                    </span>
-                  </>
-                ) : (
-                  <span className="dl-hero-hint">
-                    {platform === "mac"
-                      ? t(
-                          "download.macHint",
-                          "macOS detected. Both builds are native — the Apple menu, then About This Mac, names your chip.",
-                        )
-                      : platform === "ios"
-                        ? t(
-                            "download.iosHint",
-                            "the App Store build is out — or keep this one in Safari, nothing to install.",
-                          )
-                        : platform === "windows" || platform === "linux"
-                          ? t(
-                              "download.desktopHint",
-                              "the build for your system is not out yet — this one runs in your browser, nothing to install.",
-                            )
-                          : isMobile
-                            ? t(
-                                "download.mobileHint",
-                                "the store builds are not out yet — this one runs in your browser and installs to your home screen.",
-                              )
-                            : t(
-                                "download.allHint",
-                                "macOS, iOS, and the browser — every build is below.",
-                              )}
-                  </span>
+            {isMac && (
+              <p className="dl-hint">
+                {t(
+                  "download.macHint",
+                  "Both builds are native. The Apple menu, then About This Mac, names your chip.",
                 )}
               </p>
+            )}
+          </div>
+
+          {/* The visitor's device, cropped by the box: a phone on iOS, a
+              desktop window everywhere else (and before detection). `dark`:
+              the well holds the app in its dark theme, whatever the site's
+              theme is. */}
+          <div className="stage dark dl-well">
+            {isIos ? (
+              <div className="wins solo-phone">
+                <div className="phone">
+                  <PhoneMock
+                    label={t(
+                      "download.shot.phoneAlt",
+                      "Tasfer on an iPhone showing the note Lisbon, in May",
+                    )}
+                  >
+                    {shotLine("shot-phone")}
+                  </PhoneMock>
+                </div>
+              </div>
+            ) : (
+              <div className="wins solo-win">
+                <div className={"win win-a " + (isMac ? "os-mac" : "os-win")}>
+                  <DesktopMock
+                    os={isMac ? "mac" : "win"}
+                    me={me}
+                    label={t(
+                      "download.shot.desktopAlt",
+                      "Tasfer in a desktop window: a sidebar of pages and the note Lisbon, in May",
+                    )}
+                  >
+                    {shotLine("shot-desktop")}
+                  </DesktopMock>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {others.map((p) => (
+          <section key={p.id} className="box tile w">
+            <span className="k">{p.kicker}</span>
+            <h2>{p.name}</h2>
+            <p>{p.desc}</p>
+            <div className="viz">
+              {p.assets.map((a) =>
+                a.ask ? (
+                  <button
+                    key={a.label}
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setAsking(p.name)}
+                  >
+                    {a.label}
+                  </button>
+                ) : a.pending ? (
+                  /* Not published yet: a flat chip, not a link. */
+                  <span key={a.label} className="pill">
+                    {a.label}
+                    <small>{t("download.pending", "not yet published")}</small>
+                  </span>
+                ) : a.file ? (
+                  <a
+                    key={a.label}
+                    className={
+                      "btn " + (a.primary ? "btn-primary" : "btn-ghost")
+                    }
+                    href={assetUrl(a.file)}
+                  >
+                    <Icons.Download />
+                    {a.label}
+                  </a>
+                ) : (
+                  <a key={a.label} className="btn btn-ghost" href={a.href}>
+                    {a.label}
+                    <Icons.Arrow />
+                  </a>
+                ),
+              )}
+            </div>
+          </section>
+        ))}
+
+        <section
+          className="box tile w f"
+          style={{ "--h": 300 } as CSSProperties}
+        >
+          <span className="k">{t("download.verify.kicker", "Verify")}</span>
+          <h2>{t("download.verify.title", "Check it before you run it.")}</h2>
+          <p>
+            {t(
+              "download.note",
+              "macOS builds are notarized by Apple, and every release ships sha512 sums alongside the binaries.",
+            )}
+          </p>
+          <div className="viz">
+            {/* A shell command: left-to-right in every language, and focusable
+                so a keyboard can scroll it when it overflows on a phone. The
+                `$` prompt is drawn in CSS, so it is never copied. */}
+            <div className="dl-cmd" dir="ltr">
+              <code
+                tabIndex={0}
+                role="group"
+                aria-label={t("download.verify.cmdLabel", "Checksum command")}
+              >
+                shasum -a 512 <b>{FILES.macArm}</b>
+              </code>
+              <CopyBtn
+                className="dl-copy"
+                text={`shasum -a 512 ${FILES.macArm}`}
+              />
             </div>
           </div>
         </section>
 
-        <section className="dl-platforms" id="platforms">
-          <div className="dl-column">
-            <div className="dl-grid">
-              {platforms.map((p) => (
-                <article
-                  key={p.id}
-                  className={
-                    "dl-card" + (p.id === platform ? " is-detected" : "")
-                  }
-                >
-                  <div className="dl-card-head">
-                    <h2 className="dl-card-title">{p.name}</h2>
-                    {p.id === platform && (
-                      <span className="dl-card-badge">
-                        {t("download.yourDevice", "your device")}
-                      </span>
-                    )}
-                  </div>
-                  <p className="dl-card-desc">{p.desc}</p>
-                  <div className="dl-card-assets">
-                    {p.assets.map((a) =>
-                      a.pending ? (
-                        <span key={a.label} className="dl-asset is-pending">
-                          {a.label}
-                          <span className="dl-asset-note">
-                            {t("download.pending", "not yet published")}
-                          </span>
-                        </span>
-                      ) : a.file ? (
-                        <a
-                          key={a.label}
-                          className="dl-asset"
-                          href={assetUrl(a.file)}
-                        >
-                          <Icons.Download />
-                          {a.label}
-                        </a>
-                      ) : (
-                        <a key={a.label} className="dl-asset" href={a.href}>
-                          {a.label}
-                          <Icons.Arrow />
-                        </a>
-                      ),
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            <p className="dl-note">
-              {t(
-                "download.note",
-                "macOS builds are notarized by Apple, and every release ships sha512 sums alongside the binaries.",
-              )}{" "}
-              {t(
-                "download.updates",
-                "The desktop app checks GitHub for a newer release and asks before downloading one. Apart from spaces you choose to sync, that check is the only request it makes on its own.",
-              )}{" "}
-              <a href={RELEASES_URL} target="_blank" rel="noreferrer">
-                {t("download.releaseNotes", "release notes")}
-              </a>
-              {" · "}
-              <a href={REPO_URL} target="_blank" rel="noreferrer">
-                {t("download.buildFromSource", "build it from source")}
-              </a>
-            </p>
+        <section
+          className="box tile w f"
+          style={{ "--h": 200 } as CSSProperties}
+        >
+          <span className="k">{t("download.updates.kicker", "Updates")}</span>
+          <h2>{t("download.updates.title", "It asks before it updates.")}</h2>
+          <p>
+            {t(
+              "download.updates",
+              "The desktop app checks GitHub for a newer release and asks before downloading one. Apart from spaces you choose to sync, that check is the only request it makes on its own.",
+            )}
+          </p>
+          <div className="viz">
+            <a
+              className="btn btn-ghost"
+              href={RELEASES_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("download.releaseNotes", "Release notes")}
+            </a>
+            <a
+              className="btn btn-ghost"
+              href={REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Icons.GitHub />
+              {t("download.buildFromSource", "Build it from source")}
+            </a>
           </div>
         </section>
       </main>
 
-      <footer className="dl-footer">
-        <div className="dl-footer-inner">
-          <div className="dl-footer-brand">
-            <BrandMark style={{ width: 18, height: 18 }} />
-            <span className="dl-footer-word">tasfer</span>
-          </div>
-          <div className="dl-footer-links">
-            <Link to="/home">{t("privacy.backToHome", "back to home")}</Link>
-            <Link to="/docs">{t("home.lp.footer.docs", "docs")}</Link>
-            <a href={REPO_URL} target="_blank" rel="noreferrer">
-              {t("home.lp.footer.source", "source")}
-            </a>
-            <a
-              href={`${REPO_URL}/blob/main/LICENSE`}
-              target="_blank"
-              rel="noreferrer"
+      <SiteFooter />
+
+      {/* Who to write to for a build that is not published yet. Portalled to
+          <body>, so its styles are not under `.lp`. */}
+      <Dialog.Root
+        open={asking !== null}
+        onOpenChange={(open) => {
+          if (!open) setAsking(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="dl-ask-scrim" />
+          <Dialog.Content className="dl-ask">
+            <Dialog.Close
+              className="dl-ask-close"
+              aria-label={t("common.close", "Close")}
             >
-              {t("home.lp.footer.license", "license")}
-            </a>
-            <Link to="/privacy">{t("home.lp.footer.privacy", "privacy")}</Link>
-          </div>
-        </div>
-      </footer>
+              <Icons.Close />
+            </Dialog.Close>
+            <Dialog.Title className="dl-ask-title">
+              {t("download.titleFor", "Tasfer for {{platform}}", {
+                platform: asking ?? "",
+              })}
+            </Dialog.Title>
+            <Dialog.Description className="dl-ask-body">
+              {t(
+                "download.ask.body",
+                "This build is not published yet. To ask for it, write to us at:",
+              )}
+            </Dialog.Description>
+            {/* An address: left-to-right in every language. */}
+            <div className="dl-ask-mail" dir="ltr">
+              <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+              <CopyBtn
+                className="dl-ask-copy"
+                text={CONTACT_EMAIL}
+                label={t("download.ask.copy", "Copy email address")}
+              />
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

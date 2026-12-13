@@ -1,18 +1,10 @@
 import JSZip from "jszip";
-import { Button } from "@/components/ui/button";
 import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  DropZone,
+  OptionList,
+  OptionRow,
+  ResponsiveDialog,
+} from "./PageDialogShell";
 import { Upload, FileUp, FilePlus, Replace } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { usePageSettings } from "../contexts/PageSettingsContext";
@@ -30,37 +22,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCreatePage, updatePage } from "../api/pages.api";
 import { uploadImage } from "../api/images.api";
 import { useNewPageSpaceId } from "../hooks/useNewPageSpaceId";
-import {
-  getVisibleTextFromRuns,
-  isTextualBlock,
-} from "@tasfer/editor/internal";
 import { deriveTitles } from "@/lib/pageTitle";
+import { isPageEmpty } from "@/lib/isPageEmpty";
 import { type Block } from "@tasfer/editor";
 import { appDataSchema } from "@/appDataSchema";
 
 interface ImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
-
-function isPageEmpty(blocks: Block[]): boolean {
-  if (blocks.length === 0) return true;
-
-  // Check if all blocks have no visible content
-  for (const block of blocks) {
-    // Non-textual blocks (images, lines, math) count as content.
-    if (!isTextualBlock(block)) {
-      return false;
-    }
-    if ("charRuns" in block) {
-      const text = getVisibleTextFromRuns(block.charRuns);
-      if (text.trim() !== "") {
-        return false;
-      }
-    }
-  }
-
-  return true;
 }
 
 /** Guess MIME type from file extension */
@@ -334,190 +303,89 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     />
   );
 
-  // Confirmation step content
-  const confirmationContent = (
-    <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        {t(
-          "import.contentExistsWhat",
-          "This page already has content. What would you like to do?",
-        )}
-      </p>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <div className="grid gap-2">
-        <Button
-          variant="outline"
-          className="w-full justify-start gap-3 h-auto py-3"
-          onClick={handleCreateNew}
-          disabled={isCreating}
-        >
-          <FilePlus className="h-5 w-5 text-muted-foreground" />
-          <div className="flex flex-col items-start">
-            <span className="font-medium">
-              {t("page.createNewPage", "Create new page")}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {t("import.intoNewPage", "Import into a new page")}
-            </span>
-          </div>
-        </Button>
-        <Button
-          variant="outline"
-          className="w-full justify-start gap-3 h-auto py-3"
-          onClick={handleReplaceCurrent}
-        >
-          <Replace className="h-5 w-5 text-muted-foreground" />
-          <div className="flex flex-col items-start">
-            <span className="font-medium">
-              {t("import.replaceCurrent", "Replace current")}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {t("import.replaceContent", "Replace this page's content")}
-            </span>
-          </div>
-        </Button>
-      </div>
-    </div>
+  const errorLine = error && (
+    <p className="text-destructive mobile:px-3">{error}</p>
   );
-
-  // File selection content
-  const fileSelectionContent = (
-    <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        {t("import.fileTypes", "Import a markdown, text, or zip file.")}
-      </p>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <Button
-        variant="outline"
-        className="w-full justify-start gap-3 h-auto py-3"
-        onClick={handleButtonClick}
-      >
-        <FileUp className="h-5 w-5 text-muted-foreground" />
-        <div className="flex flex-col items-start">
-          <span className="font-medium">
-            {t("import.selectFile", "Select file")}
-          </span>
-          <span className="text-xs text-muted-foreground">.md, .txt, .zip</span>
-        </div>
-      </Button>
-    </div>
-  );
-
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={handleClose}>
-        <DrawerContent>
-          <div className="mx-auto w-full max-w-sm pb-6">
-            <DrawerHeader>
-              <DrawerTitle>
-                {showConfirmation
-                  ? t("import.options", "Import options")
-                  : t("import.document", "Import document")}
-              </DrawerTitle>
-            </DrawerHeader>
-            <div className="px-4">
-              {showConfirmation ? confirmationContent : fileSelectionContent}
-            </div>
-            {fileInput}
-          </div>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {showConfirmation
-              ? t("import.options", "Import options")
-              : t("import.document", "Import document")}
-          </DialogTitle>
-          <DialogDescription>
-            {showConfirmation
-              ? t(
-                  "import.contentExistsChoose",
-                  "This page already has content. Choose how to proceed.",
-                )
-              : t("import.fileTypes", "Import a markdown, text, or zip file.")}
-          </DialogDescription>
-        </DialogHeader>
-
-        {showConfirmation ? (
-          <div className="space-y-3">
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={handleCreateNew}
-                disabled={isCreating}
-                className="flex flex-col items-center justify-center p-4 rounded-lg border-2 border-border hover:border-primary hover:bg-accent transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <FilePlus className="h-8 w-8 mb-2 text-muted-foreground" />
-                <span className="font-medium">
-                  {t("page.newPage", "New page")}
-                </span>
-                <span className="text-xs text-muted-foreground text-center">
-                  {t("common.createNew", "Create new")}
-                </span>
-              </button>
-              <button
-                onClick={handleReplaceCurrent}
-                className="flex flex-col items-center justify-center p-4 rounded-lg border-2 border-border hover:border-primary hover:bg-accent transition-all cursor-pointer"
-              >
-                <Replace className="h-8 w-8 mb-2 text-muted-foreground" />
-                <span className="font-medium">
-                  {t("common.replace", "Replace")}
-                </span>
-                <span className="text-xs text-muted-foreground text-center">
-                  {t("page.currentPage", "Current page")}
-                </span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div
-              data-file-drop-scope="local"
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={handleClose}
+      title={
+        showConfirmation
+          ? t("import.options", "Import options")
+          : t("import.document", "Import document")
+      }
+      description={
+        showConfirmation
+          ? t(
+              "import.contentExistsWhat",
+              "This page already has content. What would you like to do?",
+            )
+          : t("import.fileTypes", "Import a markdown, text, or zip file.")
+      }
+    >
+      {showConfirmation ? (
+        <>
+          {errorLine}
+          <OptionList>
+            <OptionRow
+              icon={<FilePlus aria-hidden />}
+              title={t("page.createNewPage", "Create new page")}
+              hint={t("import.intoNewPage", "Import into a new page")}
+              onClick={handleCreateNew}
+              disabled={isCreating}
+            />
+            <OptionRow
+              icon={<Replace aria-hidden />}
+              title={t("import.replaceCurrent", "Replace current")}
+              hint={t("import.replaceContent", "Replace this page's content")}
+              onClick={handleReplaceCurrent}
+            />
+          </OptionList>
+        </>
+      ) : isMobile ? (
+        <>
+          {errorLine}
+          <OptionList>
+            <OptionRow
+              icon={<FileUp aria-hidden />}
+              title={t("import.selectFile", "Select file")}
+              hint=".md, .txt, .zip"
               onClick={handleButtonClick}
-              className={`
-                flex flex-col items-center justify-center p-8 rounded-lg border-2 border-dashed
-                transition-all cursor-pointer
-                ${
-                  isDragging
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-primary hover:bg-accent"
-                }
-              `}
-            >
-              <Upload
-                className={`h-10 w-10 mb-3 ${
-                  isDragging ? "text-primary" : "text-muted-foreground"
-                }`}
-              />
-              <span className="font-medium text-center">
-                {isDragging
-                  ? t("import.dropFile", "Drop file here")
-                  : t("import.dragAndDropFile", "Drag and drop a file here")}
-              </span>
-              <span className="text-sm text-muted-foreground mt-1">
-                {t("import.orClickToSelect", "or click to select")}
-              </span>
-              <span className="text-xs text-muted-foreground mt-2">
-                .md, .txt, .zip
-              </span>
-            </div>
-            {error && (
-              <p className="text-sm text-destructive text-center">{error}</p>
-            )}
-          </>
-        )}
+            />
+          </OptionList>
+        </>
+      ) : (
+        <>
+          <DropZone
+            dragging={isDragging}
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onClick={handleButtonClick}
+          >
+            <Upload
+              className="mb-2 size-7 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="font-medium">
+              {isDragging
+                ? t("import.dropFile", "Drop file here")
+                : t("import.dragAndDropFile", "Drag and drop a file here")}
+            </span>
+            <span className="text-muted-foreground">
+              {t("import.orClickToSelect", "or click to select")}
+            </span>
+            <span className="chrome-text-xs mt-1 text-muted-foreground">
+              .md, .txt, .zip
+            </span>
+          </DropZone>
+          {errorLine}
+        </>
+      )}
 
-        {fileInput}
-      </DialogContent>
-    </Dialog>
+      {fileInput}
+    </ResponsiveDialog>
   );
 }

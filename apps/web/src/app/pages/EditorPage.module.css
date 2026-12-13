@@ -1,49 +1,85 @@
+/* The page's empty, missing, failed and corrupted states: a quiet centred
+   column in the chrome font. */
 .appErrorState {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1rem;
-  padding: 1rem;
+  gap: 10px;
+  padding: 24px;
   height: 100%;
   width: 100%;
-  max-width: 600px;
+  max-width: 460px;
   margin: 0 auto;
   text-align: center;
 }
 
 .appErrorState svg {
-  max-width: 250px;
+  max-width: 220px;
+}
+
+.appErrorState > svg {
+  margin-bottom: 8px;
 }
 
 .appError {
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  text-wrap: balance;
 }
 
 .appErrorDescription {
-  font-size: 1rem;
-  opacity: 0.7;
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+  color: var(--muted-foreground);
+  text-wrap: pretty;
 }
 
 .buttonContainer {
   display: flex;
-  gap: 1rem;
-  margin-top: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
 }
 
+/* The breadcrumb in the top bar: parent, chevron, page. One quiet button. */
 .breadcrumbs {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 0.25rem;
-  padding: 0.125rem 0.5rem;
-  border-radius: 4px;
+  gap: 4px;
+  height: 28px;
+  padding-block: 0;
+  padding-inline: 4px 8px;
+  border-radius: var(--radius-control-sm);
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+  outline: none;
 }
 
-button.breadcrumbs:hover {
-  background-color: var(--muted);
+button.breadcrumbs {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.breadcrumbs:hover {
+    background-color: var(--hover);
+  }
+}
+
+/* The finger's held state is `data-pressed` (see press.ts); `:active` is the
+   mouse's. `--press-plain: 0` says this fill is the whole held look. */
+button.breadcrumbs:active:not([data-touch]),
+button.breadcrumbs[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+button.breadcrumbs:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -1px;
 }
 
 .breadcrumbLink {
@@ -54,8 +90,13 @@ button.breadcrumbs:hover {
   text-decoration: none;
   color: var(--foreground);
   display: inline-block;
-  font-size: 0.875rem;
   flex-shrink: 10;
+}
+
+/* The parent reads a step back from the page itself. */
+.breadcrumbParent {
+  font-weight: 400;
+  color: var(--muted-foreground);
 }
 
 .breadcrumbLink:last-child {
@@ -63,8 +104,18 @@ button.breadcrumbs:hover {
   min-width: 70px;
 }
 
+.breadcrumbDot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-block: 0;
+  margin-inline: 4px 7px;
+  border-radius: 50%;
+}
+
 .breadcrumbSeparator {
-  color: color-mix(in srgb, var(--foreground), transparent 50%);
+  color: var(--muted-foreground);
   flex-shrink: 0;
 }
 
@@ -72,3 +123,223 @@ button.breadcrumbs:hover {
   transform: scaleX(-1);
 }
 
+/* Phone top bar: the people on the page. Apple: in their own capsule.
+   Material: plain overlapping avatars (see the phone block below). Empty
+   (nobody else here) it is not drawn at all. */
+.navPeers {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 44px;
+  padding-inline: 8px;
+  border-radius: 22px;
+}
+
+.navPeers:empty {
+  display: none;
+}
+
+/* Phone bottom bar (keyboard closed): Find and Schedule at the start, Insert
+   at the end. Apple: floating over a fade. Material: a docked bar (see the
+   phone block below). */
+.phoneBarFade {
+  position: absolute;
+  z-index: 9;
+  inset-inline: 0;
+  bottom: 0;
+  height: 120px;
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--background) 70%);
+}
+
+.phoneBar {
+  position: absolute;
+  z-index: 10;
+  inset-inline: 16px;
+  bottom: max(
+    10px,
+    calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - 6px)
+  );
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.phoneBar > * {
+  pointer-events: auto;
+}
+
+.phoneBarButton {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+}
+
+/* Apple: one capsule holding Find and Schedule. Each is a round bar button
+   by class; inside the capsule it gives up its own fill and takes the capsule's
+   button shape. */
+.phoneBarTools {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 48px;
+  padding-inline: 4px;
+  border-radius: 24px;
+}
+
+.phoneBarTools > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 48px;
+  border-radius: 24px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--foreground);
+  outline: none;
+}
+
+.phoneBarTools > button:active:not([data-touch]),
+.phoneBarTools > button[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.phoneBarTools > button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+
+/* Find alone (a viewer on an unscheduled page) keeps the capsule round. */
+.phoneBarTools > button:only-child {
+  width: 40px;
+}
+
+/* A scheduled page shows its calendar icon in green. */
+.phoneBarTools > button[data-on] {
+  color: var(--primary);
+}
+
+.phoneBarTools svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* The rule above "Remove from Schedule": Material only. */
+.scheduleRule {
+  display: none;
+}
+
+/* The phone layout (same query as the `mobile:` variant): a 44px tap target. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .appErrorState {
+    gap: 12px;
+  }
+
+  .appError {
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  .buttonContainer {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .breadcrumbs {
+    height: 44px;
+    padding-inline: 8px 12px;
+    border-radius: 22px;
+  }
+
+  /* ── Material look ──────────────────────────────────────────────────── */
+
+  /* Empty, not-found and error states: the title in regular weight, over the
+     shared Button, which is the filled 48px pill here. */
+  :global([data-look="material"]) .appError {
+    font-weight: 400;
+  }
+
+  /* Top bar: the people here are plain overlapping avatars, no pill. */
+  :global([data-look="material"]) .navPeers {
+    height: 48px;
+    padding-inline: 10px;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* Bottom app bar: docked under the page, edge to edge, 80px above the
+     safe area. No fade: the page ends above it. */
+  :global([data-look="material"]) .phoneBarFade {
+    display: none;
+  }
+
+  :global([data-look="material"]) .phoneBar {
+    position: static;
+    flex: none;
+    gap: 0;
+    box-sizing: content-box;
+    height: 80px;
+    padding-block: 0
+      var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    padding-inline: 4px 16px;
+    background-color: var(--tile);
+    pointer-events: auto;
+  }
+
+  /* Find and Schedule: bare icon buttons, no capsule around them. */
+  :global([data-look="material"]) .phoneBarTools {
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  :global([data-look="material"]) .phoneBarTools > button {
+    width: 48px;
+    height: 48px;
+  }
+
+  :global([data-look="material"]) .phoneBarTools > button[data-on] {
+    color: var(--accent-text);
+  }
+
+  :global([data-look="material"]) .phoneBarTools svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Insert: the bar's action button. Docked in a bar it casts no shadow. */
+  :global([data-look="material"]) .phoneBarButton {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    box-shadow: none;
+  }
+
+  /* Schedule sheet: the value at the end of a row is small and grey, and a
+     full-width rule sits above the red row. */
+  :global([data-look="material"]) .scheduleRows :global(.list-row) > span:last-child {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  /* The shadows carry the rule out to the sheet's edges, whatever padding
+     the sheet gives its body, without making the body any wider. */
+  :global([data-look="material"]) .scheduleRule {
+    display: block;
+    flex: none;
+    height: 1px;
+    margin-block: 8px;
+    background-color: var(--hairline);
+    box-shadow:
+      -40px 0 0 var(--hairline),
+      40px 0 0 var(--hairline);
+  }
+}

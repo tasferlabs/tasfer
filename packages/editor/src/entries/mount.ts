@@ -141,10 +141,10 @@ export interface MountEditorOptions<
   editable?: boolean;
   /**
    * Makes the editor grow with its content instead of filling the container.
-   * The width still follows the container. There is no scrollbar. Use it for
-   * small fields, such as a title or a one-line editor in a drawer. The
-   * container must be free to grow, so do not give it a fixed height. Default
-   * `false`.
+   * The width still follows the container. There is no scrollbar, and the
+   * mouse wheel scrolls the page around the editor. Use it for small fields,
+   * such as a title or a one-line editor in a drawer. The container must be
+   * free to grow, so do not give it a fixed height. Default `false`.
    */
   autoHeight?: boolean;
   /** Accessible name for the editor's input surface, announced by screen
@@ -493,6 +493,12 @@ export function mountEditor<D extends SchemaDefinition = BaseSchemaDefinition>(
   hiddenInput.style.pointerEvents = "none";
   hiddenInput.style.caretColor = "transparent";
   hiddenInput.style.color = "transparent";
+  // The canvas container turns text selection off, and only a contenteditable
+  // ignores that. A read-only surface is not one, so without this the browser
+  // moves the mirrored selection off it and fires `copy` on another element,
+  // where the editor's handler never runs and Cmd/Ctrl+C copies nothing.
+  hiddenInput.style.userSelect = "text";
+  hiddenInput.style.webkitUserSelect = "text";
   // Preserve newlines/spaces in the selection mirror text (it's never visible).
   hiddenInput.style.whiteSpace = "pre";
   // Pin the font so the surface's line box — which is what the OS reads as the

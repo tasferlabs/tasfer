@@ -1,97 +1,128 @@
-.container {
-  max-width: 800px;
-}
-
-/* About header: app mark beside the product name and what it is. */
+/* About header: app mark beside the product name and what it is. On desktop
+   it starts on the column's edge like everything else in the tab. */
 .header {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding-top: 0.5rem;
-  padding-bottom: 1.25rem;
+  gap: 16px;
+}
+
+.headerText {
+  min-width: 0;
+}
+
+/* The desktop mark: the brand green on a panel tile, as the canvas draws it. */
+.appTile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background-color: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  color: var(--primary);
+}
+
+.appMark {
+  height: 34px;
 }
 
 .appIcon {
   width: 56px;
   height: 56px;
-  border-radius: 12px;
+  border-radius: 14px;
   flex-shrink: 0;
 }
 
 .appName {
-  font-size: 1.125rem;
+  margin-bottom: 3px;
+  font-size: 18px;
+  line-height: 1.35;
   font-weight: 600;
-  line-height: 1.2;
 }
 
-.tagline {
-  margin-top: 0.25rem;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.5;
-}
-
+.tagline,
 .about {
-  margin-bottom: 1.5rem;
+  margin: 0;
+  max-width: 64ch;
+  line-height: 1.45;
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.6;
 }
 
 .about a {
   text-decoration: underline;
 }
 
-.link {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 0;
-  border-bottom: 1px solid var(--border);
-  color: var(--foreground);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.link:first-child {
-  border-top: 1px solid var(--border);
-}
-
-.link:hover {
-  opacity: 0.75;
-}
-
-.linkLabel {
-  flex: 1;
-}
-
-.linkIcon {
-  color: var(--muted-foreground);
-  flex-shrink: 0;
-}
-
 /* Build and legal fine print, set apart from the rows above it. */
 .footer {
-  margin-top: 2rem;
   color: var(--muted-foreground);
-  font-size: 0.75rem;
-  line-height: 1.6;
+  font-size: var(--chrome-size-sm);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
 
 .footer > p + p {
-  margin-top: 0.25rem;
+  margin-top: 4px;
 }
 
 .footer a {
   text-decoration: underline;
 }
 
-/* Once the pane is within a hair of the page container's own width the gutters
-   are gone and its 1rem of padding is all that is left, so holding the tab at a
-   reading width would strand it against the start edge with the rest of the row
-   empty. See `.scrollHost` in SettingsPage.module.css. */
-@container settings (max-width: 1232px) {
-  .container {
+.about a:focus-visible,
+.footer a:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .header,
+  .about,
+  .footer {
+    padding-inline: 16px;
+  }
+
+  .header {
+    gap: 14px;
+    padding-top: 4px;
+  }
+
+  .appName {
+    margin-bottom: 0;
+    font-size: var(--chrome-size-title);
+    line-height: var(--chrome-leading-title);
+  }
+
+  .tagline,
+  .about {
     max-width: none;
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  .tagline {
+    margin-top: 2px;
+  }
+
+  .footer {
+    font-size: var(--chrome-size-xs);
+    line-height: var(--chrome-leading-xs);
+  }
+}
+
+/* Material look: the sheet's 24px inset, and the product name as a title
+   (22/28, regular). */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) :is(.header, .about, .footer) {
+    padding-inline: 24px;
+  }
+
+  :global([data-look="material"]) .header {
+    gap: 16px;
+  }
+
+  :global([data-look="material"]) .appName {
+    font-weight: 400;
   }
 }

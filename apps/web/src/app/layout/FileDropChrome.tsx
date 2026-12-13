@@ -38,21 +38,24 @@ function DropImportOverlay({ visible }: { visible: boolean }) {
   const { t } = useTranslation();
   if (!visible) return null;
   return (
+    // The page behind is blurred on Apple devices only. Material covers it
+    // with the page colour instead: nothing there is see-through.
     <div
-      className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-background/55 backdrop-blur-[1px] animate-in fade-in-0 duration-150"
+      className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-background/55 apple:backdrop-blur-[1px] animate-in fade-in-0 duration-150 material:bg-background"
       aria-hidden
     >
-      {/* Inset ring hugging the window edges — the whole workspace is the target. */}
-      <div className="absolute inset-2.5 rounded-[22px] border border-primary/45 ring-1 ring-inset ring-primary/10 bg-primary/[0.04]" />
+      {/* Inset ring hugging the window edges — the whole workspace is the target.
+          Material: a tonal card with 16px corners. */}
+      <div className="absolute inset-2 rounded-panel border border-dashed border-foreground/30 bg-hover mobile:rounded-card material:rounded-2xl material:border-edge material:bg-tile" />
       <div className="relative flex flex-col items-center gap-4 px-6 text-center">
-        <div className="grid size-14 place-items-center rounded-2xl bg-primary/10 ring-1 ring-primary/30">
-          <Inbox className="size-7 text-primary" />
+        <div className="surface-panel grid size-14 place-items-center rounded-panel material:rounded-2xl material:bg-surface-high material:shadow-none">
+          <Inbox className="size-7 text-muted-foreground" />
         </div>
         <div className="space-y-1">
-          <p className="text-xl font-semibold tracking-tight">
+          <p className="chrome-title material:font-normal">
             {t("import.dropToImport", "Drop to import")}
           </p>
-          <p className="text-sm text-muted-foreground">
+          <p className="chrome-text text-muted-foreground">
             {t(
               "import.dropToImportHint",
               "Markdown, text, or ZIP files and folders become pages",

@@ -1,12 +1,15 @@
-/* Site-wide beta notice. Sits in the flow above every page's own header and
-   scrolls away with the content; the overlay headers (landing, download,
-   privacy) ride down with it through --site-banner-h (globals.css). */
+/* Site-wide beta notice: the first box of the page mosaic (see the mosaic
+   section of styles/globals.css). It sits in the flow above every page and
+   scrolls away with the content; chrome pinned to the viewport rides down with
+   it through --site-banner-h (globals.css). The outer element carries the gap
+   around the box as padding, so its height is the whole offset. */
 
 .site-banner {
+  --site-banner-gap: 10px;
   position: relative;
   z-index: 80;
-  background: var(--card);
-  border-bottom: 1px solid var(--border);
+  padding: var(--site-banner-gap) var(--site-banner-gap) 0;
+  background: var(--background);
   font-family: var(--font-display);
 }
 
@@ -15,13 +18,13 @@
 }
 
 .site-banner-inner {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 10px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  padding: 6px 12px 6px 24px;
+  border-radius: 24px;
+  background: var(--box);
 }
 
 .site-banner-tag {
@@ -40,16 +43,15 @@
 }
 
 .site-banner-dismiss {
-  flex-shrink: 0;
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
-  padding: 2px 4px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font: 600 13px var(--font-display);
   color: var(--foreground);
   cursor: pointer;
-  border-radius: 4px;
 }
 .site-banner-dismiss:hover {
   color: var(--primary);
@@ -59,10 +61,10 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 640px) {
   .site-banner-inner {
-    padding: 8px 16px;
-    gap: 12px;
+    gap: 8px;
+    padding: 8px 6px 8px 18px;
   }
   .site-banner-text {
     font-size: 12px;

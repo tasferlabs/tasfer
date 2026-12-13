@@ -1,6 +1,7 @@
 import { useDroppable, useDndContext } from "@dnd-kit/core";
 import clsx from "clsx";
-import style from "../Layout.module.css";
+import type { CSSProperties } from "react";
+import style from "./PagesLinks.module.css";
 import PagesLinks, { type IParentsStack } from "./PagesLinks";
 
 export function PagesArea({
@@ -54,10 +55,13 @@ export function PagesArea({
   return (
     <div
       className={clsx(
-        style.appSidebarPages,
-        isOver && !disabled && style.appSidebarPagesDragging,
+        style.pagesList,
+        parentId === null && style.pagesListRoot,
+        isOver && !disabled && style.pagesListOver,
         className,
       )}
+      // How deep this list sits in the tree; its rows indent by it.
+      style={{ "--depth": parentsStack.length } as CSSProperties}
       ref={setNodeRef}
     >
       <PagesLinks

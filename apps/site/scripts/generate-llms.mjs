@@ -287,6 +287,21 @@ function convertJsx(node, ctx) {
         },
       ];
 
+    /* ── practice box: its goals, as a task list (the editor has no text) ── */
+    case "Practice":
+      return [
+        { type: "list", ordered: false, spread: false, children: children() },
+      ];
+    case "Goal":
+      return [
+        {
+          type: "listItem",
+          spread: false,
+          checked: false,
+          children: asFlow(children()),
+        },
+      ];
+
     case "LicenseCard":
       return [{ type: "blockquote", children: asFlow(children()) }];
 
@@ -377,6 +392,10 @@ function convertJsx(node, ctx) {
       const name = ctx.tabLabels.get(group)?.[index] ?? `Option ${index + 1}`;
       return [label(String(name)), ...asFlow(children())];
     }
+
+    /* ── pictures of the app: nothing a reader of the text needs ── */
+    case "DeviceShots":
+      return [];
 
     /* ── the generated API reference ── */
     case "ApiReference":

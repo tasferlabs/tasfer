@@ -186,15 +186,32 @@ class NoAccessoryWebView: WKWebView {
 final class KeyboardAccessoryView: UIView {
 
     private weak var webView: WKWebView?
-    private let barHeight: CGFloat = 48
+    /// The bar floats, as the redesign draws it: two glass capsules with a gap
+    /// around them, not a strip glued to the keyboard. Same numbers as the
+    /// in-webview bar (`MobileKeyboardToolbar`).
+    private let capsuleHeight: CGFloat = 46
+    private let topGap: CGFloat = 6
+    private let bottomGap: CGFloat = 10
+    private let sideGap: CGFloat = 10
+    private let capsuleGap: CGFloat = 8
+    /// `topGap` + `capsuleHeight` + `bottomGap`.
+    private let barHeight: CGFloat = 62
+
+    /// The long capsule: the scroll run, then the pinned overflow button.
+    private let mainCapsule = GlassCapsuleView()
+    /// The round capsule at the end: dismiss (and the matrix trigger in math).
+    private let endCapsule = GlassCapsuleView()
 
     private let scrollView = LayoutReportingScrollView()
     private let row = UIStackView()
-    /// Fades over the scroll run's edges, each shown while controls are hidden
-    /// past it, so a bar that looks full still reads as scrollable.
-    private let leftFade = EdgeFadeView(fadesTowardRight: false)
-    private let rightFade = EdgeFadeView(fadesTowardRight: true)
+    /// Fades the scroll run's edges out, each only while controls are hidden
+    /// past it, so a bar that looks full still reads as scrollable. A mask, not
+    /// a painted strip: the capsule is see-through, so there is no colour to
+    /// fade to.
+    private let fadeMask = CAGradientLayer()
+    private let fadeWidth: CGFloat = 40
     private let fixedRow = UIStackView()
+    private let endRow = UIStackView()
 
     /// Home-indicator inset currently reserved below the controls. Non-zero only
     /// while the bar is docked at the screen bottom by a hardware keyboard (see
@@ -205,9 +222,9 @@ final class KeyboardAccessoryView: UIView {
     /// `resolvedBottomInset` without rebuilding the layout.
     private var contentBottomConstraints: [NSLayoutConstraint] = []
 
-    private let normalTint = UIColor(named: "MutedForeground") ?? .secondaryLabel
+    private let normalTint = UIColor.label
     private let activeTint = UIColor(named: "Primary") ?? .label
-    private let borderColor = UIColor(named: "Border") ?? .separator
+    private let dividerColor = UIColor.label.withAlphaComponent(0.09)
 
     init(webView: WKWebView) {
         self.webView = webView
@@ -218,7 +235,7 @@ final class KeyboardAccessoryView: UIView {
         // the bar is locked to its initial `frame.height` and the intrinsic
         // size (and the docked home-indicator growth it carries) is ignored.
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        backgroundColor = UIColor(named: "Background") ?? .systemBackground
+        backgroundColor = .clear
         buildUI()
     }
 
@@ -261,7 +278,9 @@ final class KeyboardAccessoryView: UIView {
         let inset = resolveBottomInset()
         guard inset != resolvedBottomInset else { return }
         resolvedBottomInset = inset
-        for constraint in contentBottomConstraints { constraint.constant = -inset }
+        for constraint in contentBottomConstraints {
+            constraint.constant = -(bottomGap + inset)
+        }
         invalidateIntrinsicContentSize()
         // UIKit derives the accessory's height (`_UIKBAutolayoutHeightConstraint`)
         // from `intrinsicContentSize` only when it installs the accessory, and
@@ -309,49 +328,73 @@ final class KeyboardAccessoryView: UIView {
     // MARK: Build
 
     private func buildUI() {
-        let topBorder = UIView()
-        topBorder.backgroundColor = borderColor
-        topBorder.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(topBorder)
-
         configureRow(row)
         configureRow(fixedRow)
+        configureRow(endRow)
+        // Spread the controls across the capsule, as drawn. The row is at least
+        // as wide as the capsule, so a short run spaces out and a long one
+        // scrolls.
+        row.distribution = .equalSpacing
 
-        scrollView.alwaysBounceHorizontal = true
+        scrollView.alwaysBounceHorizontal = false
         scrollView.alwaysBounceVertical = false
-        scrollView.showsHorizontalScrollIndicator = true
+        scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(row)
-        addSubview(scrollView)
-        addSubview(leftFade)
-        addSubview(rightFade)
-        addSubview(fixedRow)
+
+        fadeMask.startPoint = CGPoint(x: 0, y: 0.5)
+        fadeMask.endPoint = CGPoint(x: 1, y: 0.5)
+        scrollView.layer.mask = fadeMask
+
+        addSubview(mainCapsule)
+        addSubview(endCapsule)
+        mainCapsule.contentView.addSubview(scrollView)
+        mainCapsule.contentView.addSubview(fixedRow)
+        endCapsule.contentView.addSubview(endRow)
         // A scroll view lays out on every scroll and every content change, so
         // this one hook keeps the fades current for both.
         scrollView.onLayout = { [weak self] in self?.updateEdgeFades() }
 
-        // Pin the content rows to the view's own bottom, offset up by the
-        // docked home-indicator inset. `safeAreaLayoutGuide.bottomAnchor` can't
-        // be used here: the accessory's own bottom safe area reads 0 while a
-        // hardware keyboard docks it at the screen bottom, so the inset is
-        // measured from the app window and applied through this constant (see
-        // `refreshBottomInset`). Horizontal edges keep the safe-area guide for
-        // the landscape notch.
-        let scrollBottom = scrollView.bottomAnchor.constraint(equalTo: bottomAnchor)
-        let fixedBottom = fixedRow.bottomAnchor.constraint(equalTo: bottomAnchor)
-        contentBottomConstraints = [scrollBottom, fixedBottom]
+        // Pin the capsules to the view's own bottom, offset up by the gap and
+        // the docked home-indicator inset. `safeAreaLayoutGuide.bottomAnchor`
+        // can't be used here: the accessory's own bottom safe area reads 0
+        // while a hardware keyboard docks it at the screen bottom, so the inset
+        // is measured from the app window and applied through this constant
+        // (see `refreshBottomInset`). Horizontal edges keep the safe-area guide
+        // for the landscape notch.
+        let mainBottom = mainCapsule.bottomAnchor.constraint(
+            equalTo: bottomAnchor, constant: -bottomGap)
+        let endBottom = endCapsule.bottomAnchor.constraint(
+            equalTo: bottomAnchor, constant: -bottomGap)
+        contentBottomConstraints = [mainBottom, endBottom]
+
+        let main = mainCapsule.contentView
+        let end = endCapsule.contentView
+        // The row fills the capsule when it can; it gives way when the controls
+        // need more room than that, and the run scrolls.
+        let rowFill = row.widthAnchor.constraint(
+            greaterThanOrEqualTo: scrollView.frameLayoutGuide.widthAnchor)
+        let rowHug = row.widthAnchor.constraint(
+            equalTo: scrollView.frameLayoutGuide.widthAnchor)
+        rowHug.priority = .defaultLow
 
         NSLayoutConstraint.activate([
-            topBorder.topAnchor.constraint(equalTo: topAnchor),
-            topBorder.leadingAnchor.constraint(equalTo: leadingAnchor),
-            topBorder.trailingAnchor.constraint(equalTo: trailingAnchor),
-            topBorder.heightAnchor.constraint(equalToConstant: 0.5),
+            mainBottom,
+            mainCapsule.heightAnchor.constraint(equalToConstant: capsuleHeight),
+            mainCapsule.leadingAnchor.constraint(
+                equalTo: safeAreaLayoutGuide.leadingAnchor, constant: sideGap),
+            mainCapsule.trailingAnchor.constraint(
+                equalTo: endCapsule.leadingAnchor, constant: -capsuleGap),
 
-            scrollView.topAnchor.constraint(equalTo: topAnchor),
-            scrollBottom,
-            scrollView.leadingAnchor.constraint(
-                equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 4),
+            endBottom,
+            endCapsule.heightAnchor.constraint(equalToConstant: capsuleHeight),
+            endCapsule.trailingAnchor.constraint(
+                equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -sideGap),
+
+            scrollView.topAnchor.constraint(equalTo: main.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: main.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: main.leadingAnchor, constant: 4),
             scrollView.trailingAnchor.constraint(equalTo: fixedRow.leadingAnchor),
 
             row.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
@@ -359,58 +402,99 @@ final class KeyboardAccessoryView: UIView {
             row.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor),
             row.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor),
             row.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor),
+            rowFill,
+            rowHug,
 
-            // Below the top border, so the fade never dims it.
-            leftFade.topAnchor.constraint(equalTo: topBorder.bottomAnchor),
-            leftFade.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
-            leftFade.leftAnchor.constraint(equalTo: scrollView.leftAnchor),
-            leftFade.widthAnchor.constraint(equalToConstant: EdgeFadeView.width),
+            fixedRow.topAnchor.constraint(equalTo: main.topAnchor),
+            fixedRow.bottomAnchor.constraint(equalTo: main.bottomAnchor),
+            fixedRow.trailingAnchor.constraint(equalTo: main.trailingAnchor, constant: -4),
 
-            // Below the top border, so the fade never dims it.
-            rightFade.topAnchor.constraint(equalTo: topBorder.bottomAnchor),
-            rightFade.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
-            rightFade.rightAnchor.constraint(equalTo: scrollView.rightAnchor),
-            rightFade.widthAnchor.constraint(equalToConstant: EdgeFadeView.width),
-
-            fixedRow.topAnchor.constraint(equalTo: topAnchor),
-            fixedBottom,
-            fixedRow.trailingAnchor.constraint(
-                equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -4),
+            endRow.topAnchor.constraint(equalTo: end.topAnchor),
+            endRow.bottomAnchor.constraint(equalTo: end.bottomAnchor),
+            // 3pt each side turns the 40pt dismiss button into a 46pt circle.
+            endRow.leadingAnchor.constraint(equalTo: end.leadingAnchor, constant: 3),
+            endRow.trailingAnchor.constraint(equalTo: end.trailingAnchor, constant: -3),
         ])
     }
 
-    /// Show each edge's fade only while controls are hidden past that edge.
+    /// Fade each edge of the scroll run only while controls are hidden past it.
     private func updateEdgeFades() {
+        let bounds = scrollView.bounds
+        guard bounds.width > 0 else { return }
         let offset = scrollView.contentOffset.x
-        let visible = scrollView.bounds.width
         let content = scrollView.contentSize.width
-        leftFade.isHidden = offset <= 1
-        rightFade.isHidden = offset + visible >= content - 1
+        let fadeLeft = offset > 1
+        let fadeRight = offset + bounds.width < content - 1
+        let stop = min(0.5, fadeWidth / bounds.width)
+        let solid = UIColor.black.cgColor
+        let clear = UIColor.clear.cgColor
+
+        // The mask lives in the scroll view's own coordinates, which move with
+        // the scroll offset, so re-seat it on every pass, without animating.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fadeMask.frame = bounds
+        fadeMask.colors = [fadeLeft ? clear : solid, solid, solid, fadeRight ? clear : solid]
+        fadeMask.locations = [0, NSNumber(value: Double(stop)), NSNumber(value: Double(1 - stop)), 1]
+        CATransaction.commit()
     }
 
     private func configureRow(_ stack: UIStackView) {
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = 2
+        stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    /// Bold and italic are drawn as the letters themselves, in the weight and
+    /// slant they apply, not as stroked icons.
+    private func letterGlyph(for icon: String) -> (String, UIFont)? {
+        switch icon {
+        case "bold":
+            return ("B", .systemFont(ofSize: 17, weight: .bold))
+        case "italic":
+            return ("I", UIFont(name: "Georgia-Italic", size: 18) ?? .italicSystemFont(ofSize: 18))
+        default:
+            return nil
+        }
     }
 
     private func makeButton(
         icon: String,
+        text: String? = nil,
         label: String,
         enabled: Bool,
         active: Bool,
         action: [String: Any]
     ) -> UIButton {
         let button = UIButton(type: .system)
-        button.setImage(UIImage(named: icon)?.withRenderingMode(.alwaysTemplate), for: .normal)
+        if let text = text {
+            // The current choice by name (the code block's language), styled
+            // like the block switcher's name beside it.
+            button.setTitle(text, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+            button.titleLabel?.lineBreakMode = .byTruncatingTail
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.8
+            button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        } else if let (letter, font) = letterGlyph(for: icon) {
+            button.setTitle(letter, for: .normal)
+            button.titleLabel?.font = font
+        } else {
+            button.setImage(UIImage(named: icon)?.withRenderingMode(.alwaysTemplate), for: .normal)
+        }
         button.accessibilityLabel = label
         button.isEnabled = enabled
         button.alpha = enabled ? 1.0 : 0.3
         button.tintColor = active ? activeTint : normalTint
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(equalToConstant: 40).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        if text != nil {
+            button.widthAnchor.constraint(lessThanOrEqualToConstant: 100).isActive = true
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        } else {
+            button.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        }
+        button.heightAnchor.constraint(equalToConstant: capsuleHeight).isActive = true
         button.addAction(UIAction { [weak self] _ in self?.dispatch(action) }, for: .touchUpInside)
         return button
     }
@@ -423,15 +507,35 @@ final class KeyboardAccessoryView: UIView {
         else { return nil }
 
         let button = UIButton(type: .system)
-        button.setImage(UIImage(named: icon)?.withRenderingMode(.alwaysTemplate), for: .normal)
+        // A list to choose one from (block type) shows the current choice by
+        // name, as drawn; a run of commands (the table's) and the overflow
+        // menu keep their icon.
+        let sticky = item["sticky"] as? Bool ?? false
+        let current = sticky
+            ? nil
+            : rawOptions.first { $0["id"] as? String == selected }?["label"] as? String
+        button.translatesAutoresizingMaskIntoConstraints = false
+        if let current = current, item["id"] as? String != "more" {
+            button.setTitle(current, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+            button.titleLabel?.lineBreakMode = .byTruncatingTail
+            // A long name ("Numbered List") shrinks a little, then truncates,
+            // so it never crowds the controls after it out of the capsule.
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.8
+            button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+            button.widthAnchor.constraint(lessThanOrEqualToConstant: 100).isActive = true
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        } else {
+            button.setImage(UIImage(named: icon)?.withRenderingMode(.alwaysTemplate), for: .normal)
+            button.imageView?.contentMode = .scaleAspectFit
+            button.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        }
         button.accessibilityLabel = label
         // Light up the trigger (e.g. the overflow "more" menu) when the model
         // flags it active because one of its hidden controls is on.
         button.tintColor = (item["active"] as? Bool ?? false) ? activeTint : normalTint
-        button.imageView?.contentMode = .scaleAspectFit
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(equalToConstant: 44).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        button.heightAnchor.constraint(equalToConstant: capsuleHeight).isActive = true
         button.showsMenuAsPrimaryAction = true
         // The accessory sits at the bottom of the screen, so this menu opens
         // upward. UIKit's default `.automatic` element order reverses the items
@@ -465,13 +569,13 @@ final class KeyboardAccessoryView: UIView {
         let container = UIView()
         container.translatesAutoresizingMaskIntoConstraints = false
         let line = UIView()
-        line.backgroundColor = borderColor
+        line.backgroundColor = dividerColor
         line.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(line)
         NSLayoutConstraint.activate([
             container.widthAnchor.constraint(equalToConstant: 9),
             line.widthAnchor.constraint(equalToConstant: 1),
-            line.heightAnchor.constraint(equalToConstant: 24),
+            line.heightAnchor.constraint(equalToConstant: 22),
             line.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             line.centerYAnchor.constraint(equalTo: container.centerYAnchor),
         ])
@@ -517,7 +621,7 @@ final class KeyboardAccessoryView: UIView {
         button.accessibilityLabel = name
         button.tintColor = normalTint
         button.imageView?.contentMode = .scaleAspectFit
-        button.contentEdgeInsets = UIEdgeInsets(top: 9, left: 10, bottom: 9, right: 10)
+        button.contentEdgeInsets = UIEdgeInsets(top: 12, left: 10, bottom: 12, right: 10)
         button.translatesAutoresizingMaskIntoConstraints = false
 
         // Uniform glyph height; width follows the asset's aspect ratio so a tall
@@ -525,7 +629,7 @@ final class KeyboardAccessoryView: UIView {
         let size = image?.size ?? CGSize(width: glyphHeight, height: glyphHeight)
         let aspect = size.height > 0 ? size.width / size.height : 1
         NSLayoutConstraint.activate([
-            button.heightAnchor.constraint(equalToConstant: 40),
+            button.heightAnchor.constraint(equalToConstant: capsuleHeight),
             button.widthAnchor.constraint(equalToConstant: max(44, glyphHeight * aspect + 20)),
         ])
 
@@ -539,8 +643,8 @@ final class KeyboardAccessoryView: UIView {
     private func makeMutedLabel(_ text: String) -> UIView {
         let label = UILabel()
         label.text = text
-        label.font = .systemFont(ofSize: 14)
-        label.textColor = normalTint
+        label.font = .systemFont(ofSize: 15)
+        label.textColor = UIColor(named: "MutedForeground") ?? .secondaryLabel
         label.translatesAutoresizingMaskIntoConstraints = false
         label.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let container = UIView()
@@ -550,7 +654,7 @@ final class KeyboardAccessoryView: UIView {
             label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
             label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
             label.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            container.heightAnchor.constraint(equalToConstant: 40),
+            container.heightAnchor.constraint(equalToConstant: capsuleHeight),
         ])
         return container
     }
@@ -563,6 +667,7 @@ final class KeyboardAccessoryView: UIView {
 
         removeArrangedSubviews(from: row)
         removeArrangedSubviews(from: fixedRow)
+        removeArrangedSubviews(from: endRow)
 
         // Present in math context only. The native bar can't draw the web bar's
         // live SVG chip row, so it renders pre-baked glyph assets instead.
@@ -575,7 +680,18 @@ final class KeyboardAccessoryView: UIView {
                 addRemainingItemsToFixedRow = true
             }
 
-            let destination = addRemainingItemsToFixedRow ? fixedRow : row
+            // Past the marker, the overflow menu stays at the end of the long
+            // capsule and the rest (dismiss) gets the round capsule. The
+            // separator between them is the gap between the capsules now.
+            if item["id"] as? String == "more-divider" { continue }
+            let destination: UIStackView
+            if !addRemainingItemsToFixedRow {
+                destination = row
+            } else if item["id"] as? String == "more" {
+                destination = fixedRow
+            } else {
+                destination = endRow
+            }
 
             // The math-command button's slot becomes the contextual chip row.
             if item["id"] as? String == "math-command", let mathRow = mathRow {
@@ -592,6 +708,7 @@ final class KeyboardAccessoryView: UIView {
                 destination.addArrangedSubview(
                     makeButton(
                         icon: icon,
+                        text: item["text"] as? String,
                         label: label,
                         enabled: item["enabled"] as? Bool ?? true,
                         active: item["active"] as? Bool ?? false,
@@ -644,34 +761,83 @@ final class LayoutReportingScrollView: UIScrollView {
     }
 }
 
-/// A strip that fades from the bar's background to clear, laid over a scroll
-/// run's edge to hint that more controls sit past it. Taps pass through.
-final class EdgeFadeView: UIView {
-    /// Wide enough to reach the icon: a button's glyph sits in the middle of
-    /// a 40pt slot, so a narrow fade would only dim the empty padding.
-    static let width: CGFloat = 96
+// MARK: - Glass capsule
 
-    private let fadesTowardRight: Bool
-    private let color = UIColor(named: "Background") ?? .systemBackground
+/// A floating glass capsule: blurred, faintly tinted, with a hairline edge, a
+/// shine along the top and a soft drop shadow. The web app's own floating
+/// controls (`surface-bar`) are solid, so the two no longer match. Put
+/// controls in `contentView`.
+final class GlassCapsuleView: UIView {
+    private let effectView = UIVisualEffectView(
+        effect: UIBlurEffect(style: .systemUltraThinMaterial))
+    private let tintView = UIView()
+    private let shine = CAGradientLayer()
 
-    override class var layerClass: AnyClass { CAGradientLayer.self }
-    private var gradient: CAGradientLayer { layer as! CAGradientLayer }
+    var contentView: UIView { effectView.contentView }
 
-    /// `fadesTowardRight` puts the solid side on the right (the right edge's
-    /// fade); otherwise the solid side is on the left.
-    init(fadesTowardRight: Bool) {
-        self.fadesTowardRight = fadesTowardRight
+    /// The page colour with a little of the text colour in it, see-through.
+    private static let tint = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.14, green: 0.14, blue: 0.15, alpha: 0.55)
+            : UIColor(red: 0.93, green: 0.93, blue: 0.93, alpha: 0.55)
+    }
+    private static let hairline = UIColor.label.withAlphaComponent(0.09)
+    private static let shineColor = UIColor.label.withAlphaComponent(0.10)
+
+    init() {
         super.init(frame: .zero)
-        isUserInteractionEnabled = false
-        isHidden = true
         translatesAutoresizingMaskIntoConstraints = false
-        gradient.startPoint = CGPoint(x: fadesTowardRight ? 0 : 1, y: 0.5)
-        gradient.endPoint = CGPoint(x: fadesTowardRight ? 1 : 0, y: 0.5)
+
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.18
+        layer.shadowRadius = 10
+        layer.shadowOffset = CGSize(width: 0, height: 6)
+
+        effectView.clipsToBounds = true
+        effectView.layer.cornerCurve = .continuous
+        effectView.layer.borderWidth = 1
+        effectView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(effectView)
+
+        tintView.backgroundColor = GlassCapsuleView.tint
+        tintView.isUserInteractionEnabled = false
+        tintView.translatesAutoresizingMaskIntoConstraints = false
+        effectView.contentView.addSubview(tintView)
+
+        // The shine: a 1pt line along the top that dies out towards the ends,
+        // where the capsule curves away.
+        shine.startPoint = CGPoint(x: 0, y: 0.5)
+        shine.endPoint = CGPoint(x: 1, y: 0.5)
+        shine.locations = [0, 0.1, 0.9, 1]
+        effectView.contentView.layer.addSublayer(shine)
+
+        NSLayoutConstraint.activate([
+            effectView.topAnchor.constraint(equalTo: topAnchor),
+            effectView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            effectView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            effectView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            tintView.topAnchor.constraint(equalTo: effectView.contentView.topAnchor),
+            tintView.bottomAnchor.constraint(equalTo: effectView.contentView.bottomAnchor),
+            tintView.leadingAnchor.constraint(equalTo: effectView.contentView.leadingAnchor),
+            tintView.trailingAnchor.constraint(equalTo: effectView.contentView.trailingAnchor),
+        ])
         applyColors()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        effectView.layer.cornerRadius = bounds.height / 2
+        // Only along the straight stretch between the rounded ends; a round
+        // button has none.
+        let radius = bounds.height / 2
+        shine.frame = CGRect(
+            x: radius, y: 1, width: max(0, bounds.width - 2 * radius), height: 1)
+        layer.shadowPath =
+            UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2).cgPath
+    }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
@@ -680,8 +846,13 @@ final class EdgeFadeView: UIView {
     }
 
     private func applyColors() {
-        let solid = color.resolvedColor(with: traitCollection)
-        gradient.colors = [solid.withAlphaComponent(0).cgColor, solid.cgColor]
+        effectView.layer.borderColor =
+            GlassCapsuleView.hairline.resolvedColor(with: traitCollection).cgColor
+        let line = GlassCapsuleView.shineColor.resolvedColor(with: traitCollection)
+        shine.colors = [
+            line.withAlphaComponent(0).cgColor, line.cgColor, line.cgColor,
+            line.withAlphaComponent(0).cgColor,
+        ]
     }
 }
 

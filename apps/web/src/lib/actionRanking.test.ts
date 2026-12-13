@@ -7,6 +7,21 @@ import {
 } from "./actionRanking";
 
 describe("scoreMatch", () => {
+  it("matches Arabic typed without hamza or vowel marks", () => {
+    // The everyday spelling drops the hamza; it must still find the word.
+    expect(scoreMatch("إعدادات", "اعدادات")).toBe(1);
+    expect(scoreMatch("إخفاء عدد الكلمات", "اخفاء")).toBeGreaterThan(0.9);
+    expect(scoreMatch("أرشفة", "ارشفة")).toBe(1);
+    expect(scoreMatch("الآن", "الان")).toBe(1);
+    // And the other way: a careful query finds a loosely written target.
+    expect(scoreMatch("اعدادات", "إعدادات")).toBe(1);
+    // Vowel marks and the stretching dash are ignored on both sides.
+    expect(scoreMatch("مُسَوَّدة", "مسودة")).toBe(1);
+    expect(scoreMatch("عنـــوان", "عنوان")).toBe(1);
+    // Different letters stay different.
+    expect(scoreMatch("إعدادات", "تقويم")).toBe(0);
+  });
+
   it("returns 0 for an empty query or a query that cannot plausibly match", () => {
     expect(scoreMatch("Groceries", "")).toBe(0);
     expect(scoreMatch("Groceries", "xyz")).toBe(0);

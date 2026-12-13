@@ -42,6 +42,10 @@ name: Release
 # review (RELEASE_CONFIRM=yes below). "beta" goes to TestFlight / Play open
 # testing. "closed" is Play closed testing.
 #
+# App Store screenshots: tick it only when fastlane/screenshots changed, and
+# only with iOS = release. They go up before the build, and a doubled slot
+# stops the iOS job before anything is submitted.
+#
 # Mobile web bundle: sends the web code to installed iOS and Android apps over
 # the air, with no store review. It never carries native code. The bundle has
 # appVersion as its version, and an app only takes one newer than the web code
@@ -86,6 +90,10 @@ on:
         type: choice
         options: [none, beta, release]
         default: none
+      ios_screenshots:
+        description: "App Store screenshots: upload the checked-in set (only when they changed; needs iOS = release)"
+        type: boolean
+        default: false
       npm_verbose:
         description: "npm: log what npm does, including the OIDC exchange"
         type: boolean
@@ -649,6 +657,17 @@ jobs:
             echo "::error::ASC_KEY_CONTENT does not decode to a valid App Store Connect .p8 private key"
             exit 1
           fi
+
+      # Before the build, because a version waiting for review cannot take new
+      # screenshots. The lane fails if a slot came out doubled, which stops this
+      # job before anything is built or sent for review.
+      - name: Upload App Store screenshots
+        if: inputs.ios_screenshots && inputs.ios == 'release'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
+        run: bundle exec fastlane ios screenshots
 
       - name: Build and upload
         env:

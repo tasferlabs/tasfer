@@ -18,13 +18,12 @@ import {
   Drawer,
   DrawerContent,
   DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
 } from "@/components/ui/drawer";
 import { detectDeviceType } from "@/platform";
 import { publicAssetUrl } from "@/lib/publicAssetUrl";
 import { APP_STORE_URL, GOOGLE_PLAY_URL } from "@/lib/storeLinks";
 import useMobileLayout from "../hooks/useMobileLayout";
+import { SheetHeader } from "./PageDialogShell";
 
 /**
  * Where each "install" button points. Desktop builds ship from GitHub
@@ -200,7 +199,7 @@ function WindowsLogo(props: React.SVGProps<SVGSVGElement>) {
 /** Uppercase browser label inside an instructions block ("Safari", …). */
 function StepLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+    <span className="chrome-text-xs font-medium text-muted-foreground">
       {children}
     </span>
   );
@@ -213,7 +212,7 @@ function StepLabel({ children }: { children: React.ReactNode }) {
  */
 function StepHelp({ children }: { children: React.ReactNode }) {
   return (
-    <span className="text-[13px] leading-[1.7] text-muted-foreground [&_svg]:mx-px [&_svg]:inline [&_svg]:size-[15px] [&_svg]:align-[-3px] [&_svg]:text-foreground">
+    <span className="chrome-text leading-[1.7] text-muted-foreground [&_svg]:mx-px [&_svg]:inline [&_svg]:size-[15px] [&_svg]:align-[-3px] [&_svg]:text-foreground">
       {children}
     </span>
   );
@@ -253,15 +252,15 @@ function DesktopInstallInstructions({
           (site-info) icon on the left and the install icon at the right end
           beside the bookmark star — mirroring the real toolbar so the
           highlighted icon is recognizable in the user's own browser. */}
-      <div className="flex items-center gap-2.5 rounded-full bg-muted py-[7px] pe-2.5 ps-3.5">
+      <div className="flex items-center gap-2.5 rounded-full bg-pressed py-[7px] pe-2.5 ps-3.5">
         <TuneIcon className="size-[15px] shrink-0 text-muted-foreground" />
         <span
-          className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground"
+          className="chrome-text min-w-0 flex-1 truncate text-start text-muted-foreground"
           dir="ltr"
         >
           {window.location.hostname}
         </span>
-        <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-background text-primary ring-2 ring-primary">
+        <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-background text-foreground ring-2 ring-foreground">
           <InstallDesktopIcon />
         </span>
         <Star className="size-[15px] shrink-0 text-muted-foreground" />
@@ -327,7 +326,7 @@ function DownloadButton({
   children: React.ReactNode;
 }) {
   return (
-    <Button variant="outline" asChild>
+    <Button variant="secondary" asChild>
       <a href={href} target="_blank" rel="noreferrer">
         {icon}
         {children}
@@ -346,7 +345,10 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-2.5">
-      <h3 className="text-sm font-semibold">{title}</h3>
+      {/* Material: a section label, 14/20 medium and grey. */}
+      <h3 className="chrome-text font-semibold material:text-[14px] material:leading-5 material:font-medium material:text-muted-foreground">
+        {title}
+      </h3>
       {children}
     </section>
   );
@@ -356,7 +358,7 @@ function DesktopAppDownloads() {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-3.5">
-      <p className="text-[13px] leading-[1.55] text-muted-foreground">
+      <p className="chrome-text text-muted-foreground">
         {t(
           "install.desktopIntro",
           "The desktop app keeps your notes in its own storage, fully out of the browser's reach.",
@@ -385,7 +387,7 @@ function MobileAppBadges() {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-3.5">
-      <p className="text-[13px] leading-[1.55] text-muted-foreground">
+      <p className="chrome-text text-muted-foreground">
         {t(
           "install.mobileIntro",
           "Native apps for your phone, with the same notes synced across your devices.",
@@ -396,7 +398,7 @@ function MobileAppBadges() {
           href={DOWNLOAD_LINKS.appStore}
           target="_blank"
           rel="noreferrer"
-          className="rounded-[8px] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           <img
             src={publicAssetUrl("badges/app-store.svg")}
@@ -408,7 +410,7 @@ function MobileAppBadges() {
           href={DOWNLOAD_LINKS.googlePlay}
           target="_blank"
           rel="noreferrer"
-          className="rounded-[8px] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           <img
             src={publicAssetUrl("badges/play-store.svg")}
@@ -460,14 +462,14 @@ function InstallOptions() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {webInstall}
       {SHOW_NATIVE_APP_DOWNLOADS && (
         <>
           {isMobileDevice ? mobileApps : desktopApp}
           <Accordion type="single" collapsible className="-my-2">
             <AccordionItem value="more" className="border-b-0">
-              <AccordionTrigger className="py-2 text-[13px] text-muted-foreground">
+              <AccordionTrigger className="chrome-text py-2 text-muted-foreground">
                 {t("install.moreOptions", "More ways to install")}
               </AccordionTrigger>
               <AccordionContent className="pt-1.5 pb-2">
@@ -503,21 +505,20 @@ export function InstallAppDialog({
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerContent>
-          <div className="mx-auto flex w-full max-w-sm flex-col pb-6">
-            <DrawerHeader>
-              <DrawerTitle>
-                {t("install.title", "Protect your notes")}
-              </DrawerTitle>
-              <DrawerDescription>
-                {t(
-                  "install.descriptionMobile",
-                  "In the browser, offline support is limited and your notes sit in storage the browser may clear. The app works fully offline and keeps notes in protected storage.",
-                )}
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="flex flex-col gap-5 px-4">
-              <InstallOptions />
-            </div>
+          {/* Sheet top. Apple: close and the centred title. Material: the
+              title at the start; a swipe down closes the sheet. */}
+          <SheetHeader
+            title={t("install.title", "Protect your notes")}
+            onLeading={() => onOpenChange(false)}
+          />
+          <div className="flex flex-col gap-[18px] px-7 pt-1.5 pb-[30px] material:gap-4 material:px-6 material:pb-6">
+            <DrawerDescription>
+              {t(
+                "install.descriptionMobile",
+                "In the browser, offline support is limited and your notes sit in storage the browser may clear. The app works fully offline and keeps notes in protected storage.",
+              )}
+            </DrawerDescription>
+            <InstallOptions />
           </div>
         </DrawerContent>
       </Drawer>

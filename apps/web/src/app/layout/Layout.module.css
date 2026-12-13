@@ -1,3 +1,7 @@
+/* Shorthand used in the comments below:
+   "phone layout" is the query useMobileLayout() tests,
+   (max-width: 768px), (pointer: coarse) and (max-height: 600px). */
+
 .appContainer {
   display: flex;
   flex-direction: row;
@@ -6,20 +10,19 @@
   overscroll-behavior-x: none;
   height: calc(100dvh - var(--devtool-height, 0px));
   transition: height 0.05s ease-out;
-  /* One baseline for everything that sits at the top of the docked layout.
-     Both columns start from this, so the sidebar's first row and the document
-     header clear the notch by the same amount instead of each picking its own
-     number. Android exposes the inset as a custom property, iOS as env(). */
-  --chrome-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
-  /* Height of the top chrome band, below the inset: the document header, and
-     the sidebar row facing it. The tallest thing in either is a 40px account
-     row (32px avatar + its 4px padding), so 48px is that plus 4px of air.
-     Lower this to start the document higher; both columns follow together. */
-  --chrome-band: 48px;
-  /* Vertically centers a 32px control — a nav row, the overlay close button —
-     in the band, so a sidebar row and the document header share a centre line
-     instead of merely landing near each other. */
-  --chrome-top-row: calc(var(--chrome-top) + (var(--chrome-band) - 32px) / 2);
+  /* How far the sidebar panel floats in from the window's edges. The page's
+     top bar starts the same distance down, so the two share a centre line. */
+  --window-inset: 8px;
+  /* One baseline for everything that sits at the top of the docked layout:
+     the notch (Android exposes it as a custom property, iOS as env()) plus
+     the window inset. */
+  --chrome-top: calc(
+    var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) +
+      var(--window-inset)
+  );
+  /* Height of the top chrome band, below --chrome-top: the page's top bar and
+     the sidebar row facing it. */
+  --chrome-band: 52px;
   /* In landscape the notch sits on a side edge, so the docked layout — sidebar
      and content alike — has to clear it. Physical left/right, not inline
      start/end: the insets describe the device, not the writing direction. */
@@ -27,19 +30,48 @@
   padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
 }
 
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .appContainer {
+    --window-inset: 0px;
+  }
+}
+
+/* Landscape phone: 52px of chrome over a ~150px-tall document is too much. */
+@media (max-height: 600px) and (pointer: coarse) {
+  .appContainer {
+    --chrome-band: 44px;
+  }
+}
+
+/* macOS app: the band is centred on the window buttons, whose position comes
+   from --mac-chrome-bar-height (a bar that tall, starting at the window's top
+   edge, is centred on them). Ours starts one inset lower, so it is two insets
+   shorter. */
+:global(body.electron-mac) .appContainer {
+  --chrome-band: calc(var(--mac-chrome-bar-height) - 2 * var(--window-inset));
+}
+
 /* Windows/Linux Electron: subtract menu bar height (36px) */
 :global(body.electron:not(.electron-mac)) .appContainer {
   height: calc(100dvh - 36px - var(--devtool-height, 0px));
 }
 
+/* ── Docked sidebar ───────────────────────────────────────────────────────
+   One curved panel floating inside the window. This box is the gutter around
+   it; .appSidebarContent is the panel. */
 .appSidebar {
   flex: 0 0 auto;
-  min-width: 300px;
-  max-width: 500px;
+  min-width: 256px;
+  max-width: 516px;
   display: flex;
   flex-direction: row;
-  color: var(--muted-foreground);
-  overflow: hidden;
+  padding-block: var(--chrome-top)
+    max(
+      var(--window-inset),
+      var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+    );
+  padding-inline-start: var(--window-inset);
+  color: var(--foreground);
 }
 
 .appFrame {
@@ -48,28 +80,29 @@
   flex-direction: column;
   height: 100%;
   max-height: calc(100dvh - var(--devtool-height, 0px));
-  border-start-start-radius: 0px;
-  border-start-end-radius: 10px;
-  border-end-end-radius: 10px;
-  border-end-start-radius: 0px;
   z-index: 1;
   min-width: 0;
+  /* The page keeps the same gap from the window's edge as the sidebar panel,
+     so the top bar's last button and the document column sit where the
+     canvas draws them. With the sidebar closed the gap is on both sides. */
+  padding-inline-end: var(--window-inset);
 }
 
-.dark .appFrame {
-  box-shadow: none;
+.appFrame[data-sidebar-closed] {
+  padding-inline-start: var(--window-inset);
 }
 
 .appSidebar .appSidebarContent {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
   flex: 1 1 0;
-  width: calc(100% - 6px);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+  border-radius: var(--radius-panel);
+  background-color: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--hairline);
   /* for touch dragging to work */
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -79,53 +112,120 @@
   user-select: none;
 }
 
+/* No resize handle (touch): the panel keeps its own gap from the page. */
+.appSidebar .appSidebarContent:last-child {
+  margin-inline-end: var(--window-inset);
+}
+
+/* A page's own panel (the calendar's event preview) takes the sidebar's place.
+   Same grey as the sidebar, also on phone where the drawer is the page colour. */
 .sidebarPanelSlot {
   flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  background-color: var(--panel);
 }
 
-/* Electron macOS: clear traffic lights in panel mode */
-:global(body.electron) .sidebarPanelSlot {
-  padding-top: var(--mac-chrome-bar-height);
+/* macOS app: clear the window buttons in panel mode */
+:global(body.electron-mac) .sidebarPanelSlot {
+  padding-top: var(--chrome-band);
 }
 
 :global(body.electron:not(.electron-mac)) .sidebarPanelSlot {
   padding-top: 8px;
 }
 
+/* The resize handle is the gap between the panel and the page. Nothing shows
+   until the pointer is on it. */
 .appSidebar .appSidebarResizer {
-  flex: 0 0 6px;
-  justify-self: flex-end;
-  align-items: center;
+  position: relative;
+  flex: 0 0 var(--window-inset);
   cursor: col-resize;
-  border-inline-start: 2px solid var(--background);
-  border-inline-end: 2px solid var(--background);
-  background-color: var(--border);
 }
 
-.appSidebar .appSidebarResizer:hover {
-  background: color-mix(in srgb, var(--primary), transparent 80%);
-  border: none;
-}
-:global(.dark) .appSidebar .appSidebarResizer:hover {
-  background: var(--primary);
-  border: none;
+.appSidebar .appSidebarResizer::after {
+  content: "";
+  position: absolute;
+  inset-block: var(--radius-panel);
+  inset-inline-start: calc(50% - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background-color: transparent;
+  transition: background-color 0.15s ease;
 }
 
+.appSidebar .appSidebarResizer:hover::after,
+.appSidebar .appSidebarResizer:active::after {
+  background-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+}
+
+/* ── Browser tab ──────────────────────────────────────────────────────────
+   The tab is already the window, so nothing floats inside a second frame: the
+   sidebar runs edge to edge down the side behind one hairline, and the bars
+   are shorter (no window buttons to line up with). The desktop apps keep the
+   floating panel. The query is the docked layout, i.e. not the phone layout. */
+@media (min-width: 769px) and (min-height: 601px),
+  (min-width: 769px) and (pointer: fine) {
+  :global(body:not(.electron):not(.native)) .appContainer {
+    --window-inset: 0px;
+    --chrome-band: 48px;
+  }
+
+  :global(body:not(.electron):not(.native)) .appSidebar {
+    position: relative;
+    min-width: 232px;
+  }
+
+  :global(body:not(.electron):not(.native)) .appSidebar .appSidebarContent {
+    border-radius: 0;
+    box-shadow: none;
+    border-inline-end: 1px solid var(--hairline);
+  }
+
+  /* With no gap left to sit in, the resize handle straddles the hairline. */
+  :global(body:not(.electron):not(.native)) .appSidebar .appSidebarResizer {
+    position: absolute;
+    z-index: 2;
+    inset-block: 0;
+    inset-inline-end: -4px;
+    width: 8px;
+  }
+
+  :global(body:not(.electron):not(.native))
+    .appSidebar
+    .appSidebarResizer::after {
+    inset-block: 0;
+  }
+
+  :global(body:not(.electron):not(.native)) .appSidebarHeader {
+    padding-inline: 10px;
+  }
+
+  :global(body:not(.electron):not(.native)) .appNavigationLinks {
+    padding-top: 4px;
+  }
+
+  :global(body:not(.electron):not(.native)) .appHeader {
+    padding-inline: 16px 12px;
+  }
+}
+
+/* ── The page's top bar ───────────────────────────────────────────────── */
 .appHeader {
   flex: 0 0 auto;
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 0.5rem;
+  gap: 10px;
   padding-block: 0;
-  padding-inline: 0.5rem 0.25rem;
+  padding-inline: 12px 6px;
   padding-top: var(--chrome-top);
   height: calc(var(--chrome-band) + var(--chrome-top));
-  /* background-color: var(--editor-background); */
-  color: var(--muted-foreground);
+  /* Titles in the bar are drawn in the text colour; quiet parts (the parent
+     in a breadcrumb, icon buttons) set their own grey. */
+  color: var(--foreground);
+  position: relative;
   z-index: 1;
   width: 100%;
   user-select: none;
@@ -134,20 +234,38 @@
     opacity 0.16s ease-out;
 }
 
-/* Landscape phone: even 48px of chrome over a ~150px-tall document is too much.
-   Shrinking the band rather than the header alone keeps the sidebar row that
-   faces it on the same centre line. */
-@media (max-height: 600px) and (pointer: coarse) {
-  .appContainer {
-    --chrome-band: 44px;
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .appHeader {
+    gap: 8px;
+    padding-inline: 16px;
+  }
+
+  /* The tail of the canvas's top fade: what scrolls up towards the bar thins
+     out just under it. Not drawn on the archived bar, which is a filled band
+     with its own edge. It sits behind the bar's buttons: drawn over them it
+     would lighten their shadows in a hard line along the bar's bottom edge. */
+  .appHeader:not(.appHeaderArchived, .appHeaderCollapsed)::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 100%;
+    inset-inline: 0;
+    height: 18px;
+    background: linear-gradient(
+      color-mix(in oklab, var(--background) 28%, transparent),
+      transparent
+    );
+    pointer-events: none;
   }
 }
 
 /* Touch: the bar's controls are sized for a cursor, which a thumb misses.
    Grow them to the ~44px target both mobile platforms ask for. Left out on a
-   landscape phone, where the bar itself is only 44px tall. */
+   landscape phone, where the bar itself is only 44px tall. Bar buttons are
+   left alone: they are already 44px, and growing only their height would
+   turn the round ones into ovals. */
 @media (pointer: coarse) and (min-height: 601px) {
-  .appHeader button {
+  .appHeader button:not(:global(.bar-button)) {
     min-block-size: 2.75rem;
   }
 
@@ -163,11 +281,11 @@
 }
 
 /* The open page is archived, and ArchivedPageBanner has taken the bar's slot in
-   place of the breadcrumb. The wash and rule turn the whole row into the
-   banner's surface, closing it against the canvas below. */
+   place of the breadcrumb. A quiet grey fill and a hairline turn the whole row
+   into the banner's surface, closing it against the canvas below. */
 .appHeaderArchived {
-  background-color: color-mix(in oklab, var(--warning) 8%, var(--background));
-  border-bottom: 1px solid var(--border);
+  background-color: var(--panel);
+  box-shadow: inset 0 -1px 0 var(--hairline);
 }
 
 /* Typing on a landscape phone — the bar gives its row back to the document
@@ -180,27 +298,20 @@
   pointer-events: none;
 }
 
-/* Electron macOS: action bar sits inside the title bar region */
+/* Electron: the bar is the window's title bar */
 :global(body.electron) .appHeader {
   -webkit-app-region: drag;
-  height: var(--mac-chrome-bar-height);
-  padding-top: 0;
 }
 
-/* Electron macOS: clear traffic lights when sidebar is closed */
+/* macOS app: clear the window buttons when the sidebar is closed */
 :global(body.electron-mac) .appHeaderSidebarClosed {
-  padding-left: 100px;
+  padding-left: calc(var(--mac-traffic-light-inset) - var(--window-inset));
 }
 
-/* Electron macOS + RTL: sidebar is on the right, so traffic lights overlap the header even when sidebar is open */
+/* macOS app + RTL: the sidebar is on the right, so the window buttons overlap
+   the bar even when the sidebar is open */
 :global([dir="rtl"] body.electron-mac) .appHeader {
-  padding-left: 76px;
-}
-
-/* Windows/Linux: menu bar is a separate row above, so action bar is normal height */
-:global(body.electron:not(.electron-mac)) .appHeader {
-  min-height: 56px;
-  padding-top: 0;
+  padding-left: var(--mac-traffic-light-inset);
 }
 
 :global(body.electron) .appHeader button,
@@ -221,344 +332,22 @@
   -webkit-app-region: drag;
 }
 
-.iconButton {
-  background-color: transparent;
-  border: none;
-  cursor: pointer;
-  color: var(--muted-foreground);
-  display: block;
-  aspect-ratio: 1;
-  border-radius: 4px;
-}
-
-.iconButton:hover {
-  color: var(--foreground);
-  background-color: var(--muted);
-}
-
-.appHeaderOpenSidebar {
-  visibility: hidden;
-}
-
-.appHeader:hover .appHeaderOpenSidebar {
-  visibility: visible;
-}
-
-.appHeaderTitles {
-  display: flex;
-  align-items: center;
-  max-width: 70vw;
-  min-width: 0;
-  user-select: none;
-}
-
-.appHeaderTitle {
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-decoration: none;
-  color: var(--foreground);
-  display: inline-block;
-  padding: 0.125rem 0.5rem;
-  border-radius: 4px;
-  font-size: 0.875rem;
-  flex-shrink: 10;
-}
-
-/* Last breadcrumb item (current page) should be more visible */
-.appHeaderTitle:last-child {
-  flex-shrink: 1;
-  min-width: 80px;
-}
-
-.appHeaderTitleSeparator {
-  color: var(--foreground);
-  flex-shrink: 0;
-}
-
-.appHeaderTitle:hover {
-  color: var(--foreground);
-  background-color: var(--muted);
-}
-
-.appNavigationLinks {
-  padding-block: 0;
-  padding-inline: 1rem 0.25rem;
-  margin-bottom: 1rem;
-}
-
-/* In this state the sidebar has no header row, so the nav list is the first
-   thing in the column and owns clearing the notch for it. Without this the
-   Search row sits 4px from the top edge — under the status bar on a full-screen
-   phone or tablet, and visibly cramped even where the inset is 0. */
-.appNavigationLinksWithClose {
-  padding-block-start: var(--chrome-top-row);
-}
-
-.appNavigationLinksWithClose > :first-child {
-  padding-inline-end: 2.5rem;
-}
-
-.appNavigationLinks > * + * {
-  margin-block-start: 0.25rem;
-}
-
-.appNavigationLink {
-  position: relative;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: none;
-  color: var(--foreground);
-  cursor: pointer;
-  padding: 0;
-  height: 32px;
-  border-radius: 4px;
-  font-size: 0.875rem;
-  text-decoration: none;
-}
-
-@media (max-width: 768px) {
-  .appNavigationLinks {
-    padding-inline: 0.75rem;
-    margin-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 0.75rem;
-  }
-
-  .appNavigationLink {
-    height: 44px;
-    padding-inline: 0.5rem;
-    border-radius: 10px;
-    font-size: 1rem;
-    gap: 10px;
-  }
-
-  .appNavigationLink:active {
-    background-color: var(--accent);
-    transition: background-color 0.05s ease;
-  }
-
-  /* Pills on mobile: the tint carries the active state, no edge rail. */
-  .appNavigationLink.active::before {
-    display: none;
-  }
-}
-
-.appNavigationLinkIcon {
-  width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.appNavigationLinkIcon svg {
-  width: 20px;
-  height: 20px;
-}
-
-@media (max-width: 768px) {
-  .appNavigationLinkIcon {
-    width: 32px;
-    height: 32px;
-  }
-
-  .appNavigationLinkIcon svg {
-    width: 22px;
-    height: 22px;
-  }
-}
-
-.appNavigationLink:hover {
-  background-color: var(--accent);
-}
-
-:global(.dark) .appNavigationLink:hover {
-  background-color: var(--accent);
-}
-
-/* Current app section: a soft primary tint plus a left rail, so it reads as
-   the active destination and stays distinct from an active page in the tree. */
-.appNavigationLink.active {
-  background-color: color-mix(in srgb, var(--primary), transparent 88%);
-  color: var(--primary);
-  font-weight: 500;
-}
-
-.appNavigationLink.active:hover {
-  background-color: color-mix(in srgb, var(--primary), transparent 80%);
-}
-
-/* Rides the row's own inline-start edge: the shared Button base clips overflow
-   to contain its press ripple, so a rail out in the sidebar gutter would be cut
-   off. */
-.appNavigationLink.active::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block: 4px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background-color: var(--primary);
-}
-
-.appNavigationLink.active .appNavigationLinkIcon {
-  color: var(--primary);
-}
-
-/* Live drop target while a page is dragged over the Timeline link. */
-.appNavigationLink.archiveDropTarget {
-  background-color: color-mix(in srgb, var(--destructive), transparent 85%);
-  color: var(--destructive);
-  outline: 1px dashed var(--destructive);
-  outline-offset: -1px;
-}
-
-.appNavigationLink.archiveDropTarget .appNavigationLinkIcon {
-  color: var(--destructive);
-}
-
-.appNavigationLinkBadge {
-  background-color: var(--primary);
-  color: var(--background);
-  font-size: 0.75rem;
-  padding: 0.125rem 0.25rem;
-  border-radius: 4px;
-  display: inline-block;
-  min-width: 20px;
-  text-align: center;
-  line-height: 1;
-  margin-inline-start: auto;
-}
-
+/* ── Sidebar: top row ─────────────────────────────────────────────────── */
 .appSidebarHeader {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   flex: 0 0 auto;
-  min-height: var(--chrome-band);
+  height: var(--chrome-band);
   padding-block: 0;
-  padding-inline: 1rem 0.25rem;
+  padding-inline: 10px 12px;
 }
 
-/* Absolutely positioned, so it can't ride along with the nav list it sits
-   beside — it has to repeat the same offset or the two stop lining up. Both are
-   32px tall, so one shared value puts them on the same row. */
-.appSidebarCloseOverlay {
-  position: absolute;
-  inset-block-start: var(--chrome-top-row);
-  inset-inline-end: 0.5rem;
-  z-index: 1;
-}
-
-@media (max-width: 768px) {
-  .appSidebarHeader {
-    flex: 0 0 auto;
-    min-height: 56px;
-    padding-inline: 0.75rem;
-  }
-}
-
-/* Mobile toolbar row: identity on one side, Search and Create on the other.
-   It replaces the vertical nav list, so the spaces tree starts right below. */
-.appSidebarHeaderMobile {
-  gap: 0.25rem;
-  justify-content: flex-start;
-  border-bottom: 1px solid var(--border);
-  padding-block-end: 0.25rem;
-}
-
-.mobileAccountTrigger {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  max-width: 55%;
-  padding: 0.25rem 0.375rem;
-  border: none;
-  background: none;
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.mobileAccountTrigger:active {
-  background-color: var(--accent);
-}
-
-.mobileHeaderButton {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 44px;
-  height: 44px;
-  border: none;
-  background: none;
-  color: var(--foreground);
-  border-radius: 12px;
-  cursor: pointer;
-}
-
-.mobileHeaderButton:active {
-  background-color: var(--accent);
-  transition: background-color 0.05s ease;
-}
-
-.mobileHeaderButtonActive {
-  background-color: var(--accent);
-  color: var(--accent-foreground);
-}
-
-@media (min-width: 769px) {
-  .appSidebarHeader {
-    flex: 0 0 auto;
-    /* The band sits below the inset, so the avatar clears a notch the way the
-       document header beside it always has. Padding, not basis: with
-       border-box a fixed basis would let the inset eat the row instead of
-       pushing it down. */
-    min-height: calc(var(--chrome-band) + var(--chrome-top));
-    padding-block: calc(var(--chrome-top) + 0.25rem) 0.25rem;
-    /* Matches .appNavigationLinks so the avatar lines up with the nav icons. */
-    padding-inline: 1rem 0.25rem;
-  }
-}
-
-/* The account row shares the header with the close button, so it has to be able
-   to give up width: the shared Button base is `shrink-0`, and the header packs
-   to the end — an unshrinkable row would overflow off the sidebar's start edge
-   and clip the avatar. */
-.appSidebarHeader .appSidebarProfile {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.appSidebarFooter {
-  flex: 0 0 auto;
-  padding: 0.5rem 1rem;
-  border-top: 1px solid var(--border);
-}
-
-/* Electron macOS: sidebar header sits alongside traffic lights (always on the left) */
+/* Electron: the row is part of the window's title bar. On macOS the window
+   buttons sit over its start; nothing is drawn there. */
 :global(body.electron) .appSidebarHeader {
   -webkit-app-region: drag;
-  padding-left: 76px;
-  min-height: var(--mac-chrome-bar-height);
-}
-
-/* RTL: sidebar is on the right, no traffic lights to clear */
-:global([dir="rtl"] body.electron-mac) .appSidebarHeader {
-  padding-left: 0;
-}
-
-/* Electron Windows: no traffic lights to clear */
-:global(body.electron:not(.electron-mac)) .appSidebarHeader {
-  padding-top: 4px;
-  padding-inline-start: 0.5rem;
-  min-height: 56px;
 }
 
 :global(body.electron) .appSidebarHeader button,
@@ -566,7 +355,180 @@
   -webkit-app-region: no-drag;
 }
 
+/* A person's round mark: initials or their picture. */
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: color-mix(in oklab, var(--primary) 22%, var(--background));
+  color: var(--primary);
+  font-size: 10.5px;
+  line-height: 1;
+  font-weight: 600;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* The account row at the top of the sidebar (browser, Windows, Linux). It
+   shares the row with the close button, so it has to be able to give up
+   width. */
+.appSidebarHeader .appSidebarProfile {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  height: 30px;
+  border: 0;
+  padding-inline: 8px;
+  border-radius: var(--radius-control);
+  color: var(--foreground);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .appSidebarHeader .appSidebarProfile:hover {
+    background-color: var(--hover);
+  }
+}
+
+/* The account row at the bottom of the sidebar (macOS app). */
+.appSidebarFooter {
+  flex: 0 0 auto;
+  padding: 0 10px 10px;
+}
+
+:global(body.electron) .appSidebarFooter {
+  -webkit-app-region: no-drag;
+}
+
+.appSidebarAccount {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  padding-inline: 8px;
+  border-radius: 10px;
+  color: var(--foreground);
+  font-weight: 500;
+  text-align: start;
+}
+
+@media (hover: hover) {
+  .appSidebarAccount:hover {
+    background-color: var(--hover);
+  }
+}
+
+.appSidebarAccount[data-state="open"] {
+  background-color: var(--selected);
+}
+
+.appSidebarAccountChevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+}
+
+/* ── Sidebar: app links (Search, Settings, …) ─────────────────────────── */
+.appNavigationLinks {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 10px 0;
+  margin-bottom: 10px;
+}
+
+.appNavigationLink {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--foreground);
+  font-weight: 400;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.appNavigationLinkIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: var(--icon-stroke);
+  color: var(--muted-foreground);
+}
+
+/* The shortcut beside Search: plain type, no keycap. */
+.appNavigationLinkKeys {
+  flex: none;
+  /* The system font, not mono: mono draws ⌘ much smaller than the letter. */
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--muted-foreground);
+}
+
+.appNavigationLinkLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .appNavigationLink:hover {
+    background-color: var(--hover);
+  }
+}
+
+/* The app section you are in: the same grey as the open page in the tree. */
+.appNavigationLink.active {
+  background-color: var(--selected);
+  font-weight: 500;
+}
+
+/* Live drop target while a page is dragged over the Timeline link. */
+.appNavigationLink.archiveDropTarget {
+  background-color: var(--selected);
+  outline: 1px dashed var(--muted-foreground);
+  outline-offset: -1px;
+}
+
+/* ── Sidebar: the spaces and their pages ──────────────────────────────── */
 .appSidebarMain {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
@@ -581,147 +543,6 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-}
-
-.appSidebarSection {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 4px 1rem;
-  flex-shrink: 0;
-}
-
-/*
- * Runs along the bottom of a space header while that space is catching up with
- * a peer. Indeterminate on purpose: the exchange knows what it is missing only
- * as it arrives, so there is no honest percentage to show — the bar says work
- * is happening, and its absence says the space is up to date.
- */
-.appSidebarSectionSyncBar {
-  position: absolute;
-  bottom: 0;
-  inset-inline: 1rem;
-  height: 2px;
-  overflow: hidden;
-  border-radius: 1px;
-  background-color: color-mix(in srgb, var(--primary), transparent 85%);
-  pointer-events: none;
-}
-
-.appSidebarSectionSyncBar::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: 40%;
-  border-radius: inherit;
-  background-color: var(--primary);
-  animation: appSidebarSectionSyncSlide 1.1s ease-in-out infinite;
-}
-
-@keyframes appSidebarSectionSyncSlide {
-  from {
-    transform: translateX(-110%);
-  }
-  to {
-    transform: translateX(260%);
-  }
-}
-
-:global([dir="rtl"]) .appSidebarSectionSyncBar::after {
-  animation-name: appSidebarSectionSyncSlideRtl;
-}
-
-@keyframes appSidebarSectionSyncSlideRtl {
-  from {
-    transform: translateX(110%);
-  }
-  to {
-    transform: translateX(-260%);
-  }
-}
-
-/* No travel for reduced motion — the bar breathes in place instead. */
-@media (prefers-reduced-motion: reduce) {
-  .appSidebarSectionSyncBar::after {
-    width: 100%;
-    transform: none;
-    animation: appSidebarSectionSyncPulse 1.6s ease-in-out infinite;
-  }
-
-  @keyframes appSidebarSectionSyncPulse {
-    0%,
-    100% {
-      opacity: 0.3;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
-}
-
-/*
- * Trailing drop target that grows to fill the column below the last space.
- * Keeps the bottom of the sidebar droppable: a page dropped here appends to the
- * last space, a space dropped here moves to the end.
- */
-.appSidebarTail {
-  flex: 1 1 auto;
-  min-height: 4rem;
-}
-
-.appSidebarTailActive {
-  box-shadow: inset 0 2px 0 0 var(--primary);
-}
-
-/* The draggable region of a space header (collapse chevron + icon + title). */
-.appSidebarSectionHandle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-  flex: 1 1 auto;
-  background: none;
-  border: none;
-  padding: 0;
-  margin: 0;
-  cursor: grab;
-  color: inherit;
-  text-align: start;
-  touch-action: none;
-  overflow: hidden;
-}
-
-.appSidebarSectionHandle:active {
-  cursor: grabbing;
-}
-
-.appSidebarSectionDragging {
-  opacity: 0.4;
-}
-
-/* Insertion indicator between space headers while reordering spaces. */
-.spaceDropZone {
-  height: 4px;
-  margin: 0 1rem;
-  border-radius: 2px;
-  transition: background-color 0.15s ease;
-}
-
-.spaceDropZoneActive {
-  background-color: var(--primary);
-}
-
-@media (max-width: 768px) {
-  .appSidebarSection {
-    padding: 6px 0.75rem;
-  }
-
-  .appSidebarSectionSyncBar {
-    inset-inline: 0.75rem;
-  }
 }
 
 .appSidebarScrollArea {
@@ -757,110 +578,243 @@
   /*
    * Fill the available height when the space list is short (so the area reads
    * as one continuous panel and the trailing drop zone is reachable), but grow
-   * past it and scroll when there are many spaces. A fixed `height: 100%` here
-   * combined with `height: 100%` on each `.appSidebarPages` made every space
-   * stack a full viewport tall.
+   * past it and scroll when there are many spaces.
    */
   min-height: 100%;
   min-width: 0;
 }
 
-.appSidebarSectionTitle {
-  font-weight: 700;
-  color: var(--foreground);
-  /* text-transform: uppercase; */
-
-  flex: 0 0 max-content;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-/*
- * The space icon slot doubles as the collapse indicator:
- * the box glyph at rest, replaced by the chevron on its own pad
- * when the header is hovered or focused. Touch has no hover, so it keeps
- * the glyph; the whole header is the toggle there.
- */
-.appSidebarSectionIcon {
+/* A space's header row: the collapse handle, then its buttons. */
+.appSidebarSection {
   position: relative;
-  width: 30px;
-  height: 30px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
   flex-shrink: 0;
+  height: 30px;
+  margin: 8px 10px 0;
+  padding-inline: 4px 2px;
+  border-radius: var(--radius-control);
+  color: var(--foreground);
 }
 
-.appSidebarSectionIcon .appSidebarCollapseIcon {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 22px;
-  height: 22px;
-  padding: 3px;
-  border-radius: 4px;
-  stroke-width: 2;
+@media (hover: hover) {
+  .appSidebarSection:hover {
+    background-color: var(--hover);
+  }
+}
+
+/* The draggable region of a space header (chevron + name). */
+.appSidebarSectionHandle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  border: none;
+  border-radius: var(--radius-control);
+  padding: 0;
+  margin: 0;
+  cursor: grab;
+  color: inherit;
+  text-align: start;
+  touch-action: none;
+  overflow: hidden;
+}
+
+.appSidebarSectionHandle:active {
+  cursor: grabbing;
+}
+
+.appSidebarSectionDragging {
+  opacity: 0.4;
+}
+
+.appSidebarSectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.appSidebarCollapseIcon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.4;
   color: var(--muted-foreground);
-  opacity: 0;
   transition: transform 0.15s ease;
+}
+
+:global([dir="rtl"]) .appSidebarCollapseIcon {
+  transform: scaleX(-1);
 }
 
 .appSidebarCollapseIconOpen {
   transform: rotate(90deg);
 }
 
-.appSidebarSectionHandle:hover .appSidebarCollapseIcon,
-.appSidebarSectionHandle:focus-visible .appSidebarCollapseIcon {
-  background-color: color-mix(in srgb, var(--foreground), transparent 89%);
+:global([dir="rtl"]) .appSidebarCollapseIconOpen {
+  transform: scaleX(-1) rotate(90deg);
 }
 
-.appSidebarSectionHandle .appSidebarCollapseIcon:hover {
-  background-color: color-mix(in srgb, var(--foreground), transparent 82%);
+/* Who else is in the space right now. */
+.appSidebarSectionOnline {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: 4px;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.appSidebarSectionOnline i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--primary);
+}
+
+.appSidebarSectionButton {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.appSidebarSectionButton svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: var(--icon-stroke);
+}
+
+@media (hover: hover) {
+  .appSidebarSectionButton:hover {
+    background-color: var(--hover);
+    color: var(--foreground);
+  }
+}
+
+.appSidebarSectionButton[data-state="open"] {
+  background-color: var(--selected);
   color: var(--foreground);
 }
 
-.appSidebarSectionHandle:hover .appSidebarSpaceGlyph,
-.appSidebarSectionHandle:focus-visible .appSidebarSpaceGlyph {
-  opacity: 0;
+/*
+ * A small dot beside the space's name while that space is catching up with a
+ * peer. It breathes rather than counts: the exchange knows what it is missing
+ * only as it arrives, so there is no honest percentage to show. Its absence
+ * says the space is up to date.
+ */
+.appSidebarSectionSync {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline: 2px 4px;
+  border-radius: 50%;
+  background-color: var(--primary);
+  animation: appSidebarSectionSyncPulse 1.2s ease-in-out infinite;
 }
 
-.appSidebarSectionHandle:hover .appSidebarCollapseIcon,
-.appSidebarSectionHandle:focus-visible .appSidebarCollapseIcon {
-  opacity: 1;
+@keyframes appSidebarScrollbarFade {
+  to {
+    opacity: 0;
+  }
 }
 
-.appSidebarSection .appSidebarSectionButton:first-of-type {
-  margin-inline-start: auto;
+@keyframes appSidebarSectionSyncPulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
 }
-.appSidebarSectionIcon svg {
-  width: 20px;
-  height: 20px;
+
+@media (prefers-reduced-motion: reduce) {
+  .appSidebarSectionSync {
+    animation: none;
+  }
 }
 
 /*
- * Stands where the space list would be once every space is archived, keeping
- * the sidebar's own inset so the button lines up with the space headers it
- * replaced.
+ * Trailing drop target that grows to fill the column below the last space.
+ * Keeps the bottom of the sidebar droppable: a page dropped here appends to the
+ * last space, a space dropped here moves to the end.
+ */
+.appSidebarTail {
+  flex: 1 1 auto;
+  min-height: 4rem;
+  margin-inline: 10px;
+}
+
+.appSidebarTailActive {
+  box-shadow: inset 0 2px 0 0 var(--primary);
+}
+
+/*
+ * Insertion indicator between space headers while reordering spaces. It only
+ * exists during a drag, so it must take no room: the negative bottom margin
+ * cancels its own height and top margin, and the line sits inside the 8px gap
+ * a space header already keeps above itself. Otherwise the whole list jumps
+ * down the moment a drag starts.
+ */
+.spaceDropZone {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 4px;
+  margin: 2px 10px -6px;
+  border-radius: 2px;
+  transition: background-color 0.15s ease;
+}
+
+.spaceDropZoneActive {
+  background-color: var(--primary);
+}
+
+/* A phone slides the rows apart instead (SlideApart): the gap is the mark,
+   under the last row as much as between two. */
+:global([data-drag-slide]) .spaceDropZoneActive {
+  background-color: transparent;
+}
+
+:global([data-drag-slide]) .appSidebarTailActive {
+  box-shadow: none;
+}
+
+/*
+ * Stands where the space list would be once every space is archived.
  */
 .appSidebarNoSpaces {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding-block: 2rem 0.75rem;
-  padding-inline: 1rem 0.25rem;
+  padding: 2rem 1rem 0.75rem;
   width: 100%;
   gap: 16px;
 }
 
 .appSidebarNoSpacesIllustration {
   margin: 0 auto;
-  /* height: 40px; */
   width: 180px;
 }
 
 .appSidebarNoSpacesButton {
-  /* width: 100%; */
   gap: 0.375rem;
   margin-block-start: 20px;
   margin-inline: auto;
@@ -869,53 +823,51 @@
 
 .appSidebarNoSpacesText {
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  padding-block: 1.5rem;
-  padding-inline: 1rem;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  padding: 1.5rem 1rem;
   text-align: center;
 }
 
-.appSidebarSectionDivider {
-  flex: 4 0 auto;
-  height: 1px;
-  background-color: var(--border);
-}
-
-.appSidebarSectionButton {
-  background: none;
-  border: none;
-  color: var(--foreground);
-  cursor: pointer;
+/* What follows the pointer while a page or a space is dragged. */
+.dragOverlay {
   display: flex;
   align-items: center;
-  padding: 4px;
-  flex: 0 0 auto;
-  border-radius: 4px;
+  gap: 8px;
+  max-width: 300px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--radius-control);
+  background-color: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    0 10px 30px var(--float-shade-soft);
+  color: var(--foreground);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: grabbing;
 }
 
-.appSidebarSectionButton:hover {
-  background-color: color-mix(in srgb, var(--foreground), transparent 90%);
+.dragOverlay svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
 }
 
-.appSidebarSectionPagesArea {
-  flex: 1 1 300px;
-  margin-top: 0.25rem;
-}
-
-/* Electron: sidebar footer is also draggable */
-:global(body.electron) .appSidebarFooter {
-  -webkit-app-region: no-drag;
-}
-
-/* Mobile drawer. Full width: open, it is the screen, the way Discord's is.
-   Position is written by useDrawerSwipe, which owns it for both the drag and
-   the open/close animation — nothing here may set transform or transition. */
+/* ── Phone drawer ─────────────────────────────────────────────────────────
+   Full width: open, it is the screen. Position is written by useDrawerSwipe,
+   which owns it for both the drag and the open/close animation — nothing here
+   may set transform or transition. */
 .floatingSidebar {
   position: fixed;
   inset-block: 0;
   inset-inline-start: 0;
   width: 100%;
   background-color: var(--background);
+  color: var(--foreground);
   z-index: 50;
   /* Support both Android (--safe-area-inset-*) and iOS (env()) */
   padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -932,104 +884,646 @@
   gap: 0;
   transform: translateX(-100%);
   will-change: transform;
+  /* The floating top bar: its offset from the notch, and its height. */
+  --drawer-bar-top: 6px;
+  --drawer-bar-h: 44px;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 
 :global([dir="rtl"]) .floatingSidebar {
   transform: translateX(100%);
 }
 
-.visible {
-  visibility: visible;
+/* The drawer's screens. The spaces screen is the first; a space's pages or
+   Settings is pushed over it and slides away again, under the back button or
+   under a finger. `.sidebarScreen` is whichever is showing, and
+   `.sidebarScreenUnder` is the spaces screen drawn beneath it while it moves.
+   Off a phone there is one screen and neither wrapper draws a box. */
+.sidebarStack,
+.sidebarScreen {
+  display: contents;
 }
 
-.appHeaderUserNav {
+.floatingSidebar .sidebarStack {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* A screen on its way out must not widen the page. Clipped sideways only:
+     the floating bars' shadows reach past the top and bottom edges, into the
+     notch and home-bar bands, and a full clip cuts them in a hard line. */
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+/* The same for the list's box, which holds the bottom bar. */
+.floatingSidebar .appSidebarMain {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+.floatingSidebar .sidebarScreen,
+.sidebarScreenUnder {
+  display: flex;
+  flex-direction: column;
+  background-color: var(--background);
+}
+
+.floatingSidebar .sidebarScreen {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Both screens are the page colour, so the moving one shows its edge. */
+.floatingSidebar .sidebarScreen[data-sliding] {
+  box-shadow:
+    -1px 0 0 var(--hairline),
+    1px 0 0 var(--hairline);
+}
+
+.sidebarScreenUnder {
+  position: absolute;
+  inset: 0;
+  /* Its own layer, so its floating bars stay under the screen above. */
+  z-index: 0;
+}
+
+/* The drawer's top bar: round bar buttons floating over the list. */
+.appSidebarHeaderMobile {
+  position: absolute;
+  z-index: 6;
+  /* Measured from its screen, which already sits inside the safe area. */
+  top: var(--drawer-bar-top);
+  left: 16px;
+  right: 16px;
+  height: var(--drawer-bar-h);
+  padding: 0;
+  justify-content: flex-start;
+  /* Only the buttons take taps; the list scrolls under the gaps. */
+  pointer-events: none;
+}
+
+.appSidebarHeaderMobile > * {
+  pointer-events: auto;
+}
+
+.appSidebarHeaderSpacer {
+  flex: 1 1 auto;
+  pointer-events: none;
+}
+
+/* macOS app in a narrow window: the window buttons sit over the bar's left
+   end, whichever way the text runs. */
+:global(body.electron-mac) .appSidebarHeaderMobile {
+  left: var(--mac-traffic-light-inset);
+}
+
+.floatingSidebar .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+/* The pages screen: the space's name and page count, centred between the
+   back button and the space's menu. */
+.mobileBarTitle {
+  position: absolute;
+  inset-inline: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+  color: var(--foreground);
+}
+
+.mobileBarTitle b {
+  max-width: 100%;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.mobileBarTitle span {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--muted-foreground);
+}
+
+.appSidebarHeaderMobile > .mobileBarTitle {
+  pointer-events: none;
+}
+
+.appSidebarHeaderMobile > .mobileBarTitle + * {
   margin-inline-start: auto;
 }
 
-.illustration {
-  max-width: 300px;
-  width: 100%;
-  color: var(--foreground);
-}
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  /* The list runs under the top bar and fades out there, and again above the
+     search capsule at the bottom. */
+  .appSidebarMain::before,
+  .appSidebarMain::after {
+    content: "";
+    position: absolute;
+    z-index: 5;
+    inset-inline: 0;
+    pointer-events: none;
+  }
 
-:global(.dark) .illustration {
-  color: var(--foreground);
-}
+  .appSidebarMain::before {
+    top: 0;
+    height: calc(var(--drawer-bar-top) + var(--drawer-bar-h) + 18px);
+    background: linear-gradient(var(--background) 45%, transparent);
+  }
 
-.addPageButton {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: none;
-  color: var(--foreground);
-  cursor: pointer;
-  padding: 4px;
-  font-size: 0.875rem;
-  height: 32px;
-}
+  .appSidebarMain::after {
+    bottom: 0;
+    height: 120px;
+    background: linear-gradient(transparent, var(--background) 70%);
+  }
 
-.addPageButton svg {
-  width: 24px;
-  height: 24px;
-  fill: var(--foreground);
-}
+  .appSidebarScrollArea > :global([data-radix-scroll-area-viewport]) > div {
+    gap: 22px;
+    padding-block: calc(var(--drawer-bar-top) + var(--drawer-bar-h) + 16px)
+      110px;
+    padding-inline: 16px;
+  }
 
-.addPageButton:hover {
-  background-color: var(--accent);
-}
+  /* The scrollbar is a thin line that stays between the top bar and the
+     search capsule, clear of both fades, and fades out when the list rests. */
+  .appSidebarScrollArea > :global([data-slot="scroll-area-scrollbar"]) {
+    top: calc(var(--drawer-bar-top) + var(--drawer-bar-h) + 16px) !important;
+    bottom: 110px !important;
+    width: 3px;
+    height: auto;
+    margin-inline: 3px;
+    padding: 0;
+    border: 0;
+  }
 
-:global(.dark) .addPageButton:hover {
-  background-color: var(--accent);
-}
+  .appSidebarScrollArea
+    > :global([data-slot="scroll-area-scrollbar"][data-state="hidden"]) {
+    animation: appSidebarScrollbarFade 250ms ease-out forwards;
+  }
 
-.LinksArea {
-  flex: 1 0 auto;
-}
+  .appSidebarScrollArea :global([data-slot="scroll-area-thumb"]) {
+    background-color: color-mix(in oklab, var(--foreground) 35%, transparent);
+  }
 
-.appSidebarPages {
-  /*
-   * Vertical room for the first/last item's drop indicators. The insertion line
-   * is centred on the seam between rows, so on the first and last row it
-   * overhangs the content box by 1px. Without this padding, `overflow: hidden`
-   * clips it: the drop still registers but its preview line is never painted.
-   * Must be >= the 1px indicator overhang.
-   */
-  padding-block: 6px;
-  padding-inline: 1rem 0.25rem;
-  /*
-   * Size to the pages it contains rather than growing to fill the column —
-   * otherwise, in the sidebar's flex layout, every space would stack
-   * screen-height again. The trailing `.appSidebarTail` absorbs spare space
-   * instead. `min-height` keeps a small target for dropping a page into an
-   * otherwise-empty space.
-   */
-  flex: 0 0 auto;
-  min-height: 2rem;
-  border-radius: 4px;
-  overflow: hidden;
-  min-width: 0;
+  .appSidebarTail,
+  .spaceDropZone {
+    margin-inline: 0;
+  }
 
-  /* for touch dragging to work */
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  -khtml-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
-}
+  /* The phone's rows touch, so the line straddles the seam between two. */
+  .spaceDropZone {
+    margin-block: -2px;
+  }
 
-@media (max-width: 768px) {
-  .appSidebarPages {
-    padding-inline: 0.75rem 0.25rem;
+  .appSidebarTail {
+    min-height: 0;
+  }
+
+  /* The notices sit at the end of the list, edge to edge with the cards. */
+  .appSidebarBanners {
+    flex: none;
+    margin-inline: -16px;
+  }
+
+  .appSidebarBanners:empty {
+    display: none;
+  }
+
+  .appSidebarFooter {
+    padding: 8px 16px;
+  }
+
+  .appSidebarAccount {
+    height: 52px;
+    padding-inline: 12px;
+    gap: 12px;
+    border-radius: var(--radius-card);
+  }
+
+  .appSidebarAccountChevron {
+    width: 18px;
+    height: 18px;
+  }
+
+  .dragOverlay {
+    height: 44px;
+    padding-inline: 14px 16px;
+    border-radius: 22px;
+  }
+
+  .dragOverlay svg {
+    width: 20px;
+    height: 20px;
   }
 }
 
-.appSidebarPagesDragging {
-  background-color: color-mix(in srgb, var(--primary), transparent 80%);
+/* The drawer's title, above the first card. */
+.mobileTitle {
+  flex: none;
+  margin: 0;
+  padding-inline: 4px;
+  font-size: 34px;
+  line-height: 41px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
 }
 
+.mobileCard {
+  flex: none;
+}
+
+.mobileCard :global(.list-row) > svg {
+  stroke-width: var(--icon-stroke);
+}
+
+.mobileRowLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The quiet word or number at the end of a row. */
+.mobileRowNote {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.mobileCard .mobileRowChevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+}
+
+:global([dir="rtl"]) .mobileRowChevron {
+  transform: scaleX(-1);
+}
+
+/* Who else is in the space right now. */
+.mobileLive {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.mobileLive i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--primary);
+}
+
+.mobileSection {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mobileSectionTitle {
+  margin: 0;
+  padding-inline: 4px;
+  font-size: 20px;
+  line-height: 25px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+/* A recent page: a colour dot, then its title over where it lives. */
+.mobileCard .mobileRecentRow {
+  align-items: flex-start;
+  padding: 12px 16px;
+  padding-inline-start: 18px;
+}
+
+.mobileCard .mobileRecentRow + .mobileRecentRow::before {
+  inset-inline-start: 40px;
+}
+
+.mobileRecentDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 7px;
+  border-radius: 50%;
+}
+
+.mobileRecentText {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mobileRecentText > b,
+.mobileRecentText > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobileRecentText > b {
+  font-weight: 600;
+}
+
+.mobileRecentText > span {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+
+/* The drawer's bottom bar, floating over the list: the search capsule and the
+   round new-page button. */
+.mobileBottomBar {
+  position: absolute;
+  z-index: 6;
+  inset-inline: 16px;
+  /* 28px from the screen's edge, as drawn. The drawer already keeps clear of
+     the home bar, so only what is left of the 28px is added here. */
+  bottom: max(
+    8px,
+    calc(
+      28px - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+    )
+  );
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px;
+  height: auto !important;
+}
+
+.mobileSearch {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 16px;
+  border-radius: 24px;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  text-align: start;
+}
+
+.mobileSearch > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mobileNewPage {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  color: var(--foreground);
+}
+
+/* ── Phone drawer, Material look ──────────────────────────────────────────
+   Phones that are not Apple's (`<html data-look="material">`, see
+   src/lib/platformLook.ts). The markup is the Apple drawer's; what differs is
+   drawn here. The bar docks to the top edge and is opaque, the spaces screen
+   has a search bar where Apple has two round buttons and a big title, lists
+   are tonal tiles under small labels, and the new-page button is a FAB in the
+   bottom end corner. Nothing fades and nothing is see-through.
+
+   The few pieces only Material renders (the search bar, the head of a
+   labelled list) are plain classes: they are never on an Apple screen. */
+.mobileSearchBar {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  /* 16px from the screen's edges, as the lists are; the bar pads 4px. */
+  margin-inline: 12px;
+  padding-inline-end: 4px;
+  border-radius: 28px;
+  background-color: var(--surface-high);
+}
+
+.mobileSearchField {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 16px;
+  height: 56px;
+  padding-inline: 16px 0;
+  border-radius: 28px;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  text-align: start;
+}
+
+.mobileSearchField > svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--foreground);
+}
+
+.mobileSearchField > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobileSearchField:active:not([data-touch]),
+.mobileSearchField[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.mobileSearchBar .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+
+/* A list's label with a button at its end ("Spaces", then add space). */
+.mobileSectionHead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 48px;
+}
+
+.mobileSectionHead > .mobileSectionTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  /* The top app bar: 64px under the status bar, edge to edge. */
+  :global([data-look="material"]) .floatingSidebar {
+    --drawer-bar-top: 0px;
+    --drawer-bar-h: 64px;
+  }
+
+  /* On the spaces screen it holds the 56px search bar, 8px clear above and
+     below. Both the screen and its copy beneath a pushed screen say so. */
+  :global([data-look="material"]) .floatingSidebar [data-screen="home"] {
+    --drawer-bar-h: 72px;
+  }
+
+  :global([data-look="material"]) .appSidebarHeaderMobile {
+    top: 0;
+    left: 0;
+    right: 0;
+    padding-inline: 4px;
+    gap: 0;
+    background-color: var(--background);
+    /* The bar is solid: the list does not scroll under its gaps. */
+    pointer-events: auto;
+  }
+
+  /* The title starts the bar, beside the back arrow: 22/28 regular, with the
+     page count as a small second line. */
+  :global([data-look="material"]) .mobileBarTitle {
+    position: static;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: flex-start;
+    padding-inline: 4px;
+    text-align: start;
+  }
+
+  :global([data-look="material"]) .mobileBarTitle b {
+    font-size: var(--chrome-size-title);
+    line-height: var(--chrome-leading-title);
+    font-weight: 400;
+  }
+
+  :global([data-look="material"]) .mobileBarTitle span {
+    font-size: var(--chrome-size-xs);
+    line-height: var(--chrome-leading-xs);
+  }
+
+  /* Nothing fades under the bar, or above the FAB. */
+  :global([data-look="material"]) .appSidebarMain::before,
+  :global([data-look="material"]) .appSidebarMain::after {
+    content: none;
+  }
+
+  /* Lists are 16px apart and start 8px under the bar. The bottom keeps the
+     last row clear of the FAB: 16 + 56 + 16. */
+  :global([data-look="material"])
+    .appSidebarScrollArea
+    > :global([data-radix-scroll-area-viewport])
+    > div {
+    gap: 16px;
+    padding-block: calc(var(--drawer-bar-h) + 8px) 88px;
+  }
+
+  :global([data-look="material"])
+    .appSidebarScrollArea
+    > :global([data-slot="scroll-area-scrollbar"]) {
+    top: var(--drawer-bar-h) !important;
+    bottom: 88px !important;
+  }
+
+  /* A labelled list. The label is 48px tall and is itself the space between
+     its list and the one above, so the 16px list gap is taken back. */
+  :global([data-look="material"]) .mobileSection {
+    gap: 0;
+    margin-top: -16px;
+  }
+
+  :global([data-look="material"]) .mobileSectionTitle {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    padding: 8px 16px 0;
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  /* Rows end on their note or count, never on a chevron. */
+  :global([data-look="material"]) .mobileRowChevron {
+    display: none;
+  }
+
+  :global([data-look="material"]) .mobileRowNote {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  :global([data-look="material"]) .mobileLive {
+    font-size: var(--chrome-size-xs);
+    line-height: var(--chrome-leading-xs);
+  }
+
+  /* A recent page is a two-line tile: 72px, the dot centred in the 24px
+     an icon would take, the title in regular weight. */
+  :global([data-look="material"]) .mobileCard .mobileRecentRow {
+    align-items: center;
+    min-height: 72px;
+    padding: 8px 16px;
+  }
+
+  :global([data-look="material"]) .mobileRecentDot {
+    margin: 0 7px;
+  }
+
+  :global([data-look="material"]) .mobileRecentText {
+    gap: 0;
+  }
+
+  :global([data-look="material"]) .mobileRecentText > b {
+    font-weight: 400;
+  }
+
+  :global([data-look="material"]) .mobileRecentText > span {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  /* The tiles sit 2px apart, and the mark between two spaces is one more
+     item in that list: it gives back its own height and one gap, so the rows
+     do not step down when a drag starts. */
+  :global([data-look="material"]) .spaceDropZone {
+    margin-block: -3px;
+  }
+
+  /* The FAB alone: bottom end corner, 16px in, above the safe area (which
+     the drawer already keeps clear of). */
+  :global([data-look="material"]) .mobileBottomBar {
+    inset-inline: auto 16px;
+    bottom: 16px;
+  }
+
+  :global([data-look="material"]) .mobileNewPage {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    color: var(--on-tonal);
+  }
+}
+
+/* ── People on this page (top bar) ────────────────────────────────────── */
 .usersList {
   margin-inline-start: auto;
   display: flex;
@@ -1043,7 +1537,12 @@
 .avatarSlot {
   position: relative;
   display: flex;
-  margin-inline-start: -8px;
+  align-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  margin-inline-start: var(--avatar-overlap, -6px);
   transition:
     margin-inline-start 0.2s ease,
     transform 0.2s ease;
@@ -1060,12 +1559,25 @@
   z-index: 10;
 }
 
+.avatarSlot:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  z-index: 10;
+}
+
 .usersList:hover .avatarSlot {
   margin-inline-start: 4px;
 }
 
 .usersList:hover .avatarSlot:first-child {
   margin-inline-start: 0;
+}
+
+/* Positioning box for the device badge: the avatar's own size, whatever the
+   height of the button around it. */
+.avatarBox {
+  position: relative;
+  display: flex;
 }
 
 .userAvatar {
@@ -1076,12 +1588,39 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--avatar-color);
-  color: var(--avatar-color-text);
-  border: 2px solid var(--background);
-  box-sizing: content-box;
-  font-size: 0.65rem;
+  background-color: color-mix(
+    in oklab,
+    var(--avatar-color) 22%,
+    var(--background)
+  );
+  color: var(--avatar-color);
+  box-shadow: 0 0 0 2px var(--background);
+  font-size: 10.5px;
+  line-height: 1;
   font-weight: 600;
+}
+
+.userAvatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .userAvatar {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+    background-color: color-mix(
+      in oklab,
+      var(--avatar-color) 24%,
+      var(--background)
+    );
+  }
+
+  .usersList {
+    --avatar-overlap: -8px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1092,22 +1631,4 @@
   .avatarSlot:hover {
     transform: none;
   }
-}
-
-.dragOverlay {
-  padding: 8px 12px;
-  background: var(--card);
-  border: 2px solid var(--primary);
-  border-radius: 6px;
-  cursor: grabbing;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-  max-width: 300px;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--foreground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }

@@ -2,7 +2,8 @@ import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
 import { cn } from "@/lib/utils";
-import useKeyboardInset from "@/app/hooks/useKeyboardInset";
+import { useKeyboardMotion } from "@/app/hooks/useKeyboardInset";
+import usePhoneLook from "@/app/hooks/usePhoneLook";
 
 // Input types that do NOT raise the soft keyboard, so focusing them should not
 // expand the drawer.
@@ -95,7 +96,7 @@ function DrawerOverlay({
     <DrawerPrimitive.Overlay
       data-slot="drawer-overlay"
       className={cn(
-        "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-black/10 supports-backdrop-filter:backdrop-blur-xs fixed inset-0 z-50",
+        "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-scrim fixed inset-0 z-50",
         className
       )}
       {...props}
@@ -106,8 +107,28 @@ function DrawerOverlay({
 function DrawerContent({
   className,
   children,
+  fit = false,
+  fullScreen = false,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+}: React.ComponentProps<typeof DrawerPrimitive.Content> & {
+  /**
+   * Phone bottom drawer only: be as tall as the content, as the canvas draws
+   * its sheets, instead of near full height. It still stops short of the top
+   * of the screen and scrolls inside when the content is longer. Leave it off
+   * for a drawer whose content has no height of its own (an editor, a list
+   * that fills the sheet).
+   */
+  fit?: boolean;
+  /**
+   * Material only (the phone layout off Apple devices): cover the whole
+   * screen as a full-screen dialog instead of a bottom sheet. The page colour
+   * edge to edge, no round corners, no grabber. The content brings its own
+   * top bar (see `SheetHeader`). It does nothing on Apple or desktop. Pair it
+   * with `handleOnly` on the `Drawer`, so a swipe on the content scrolls
+   * instead of dragging the dialog away.
+   */
+  fullScreen?: boolean;
+}) {
   // Mobile bottom drawer geometry, driven by the live keyboard inset:
   //   • Keyboard closed — leave a gap above the drawer (a peek of background, so
   //     it reads as a tall sheet rather than a full-screen takeover).
@@ -116,9 +137,11 @@ function DrawerContent({
   //     drawer does not follow the visual viewport on iOS, hence the manual
   //     reservation. The inset is 0 on desktop and iOS native (its WebView
   //     resizes), where this collapses to the plain safe-area sheet.
-  const keyboardInset = useKeyboardInset();
+  const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   const keyboardOpen = keyboardInset > 0;
   const safeTop = "var(--safe-area-inset-top, env(safe-area-inset-top, 0px))";
+  const safeBottom =
+    "var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))";
 
   // Keyboard-height detection is unreliable on some platforms, so also expand
   // the moment a text input or the editor inside the drawer takes focus — the
@@ -134,8 +157,14 @@ function DrawerContent({
     if (!raisesKeyboard(event.relatedTarget)) setInputFocused(false);
   }, []);
 
+  // Material draws a task with a choice or a preview as a full-screen dialog.
+  // The surface is swapped for another, so this reads the look; everything
+  // else Material changes about the sheet is in the classes below.
+  const full = usePhoneLook() === "material" && fullScreen;
+
   // Expand (flush to the top) when the keyboard is open OR an input is focused.
-  const expanded = keyboardOpen || inputFocused;
+  // A full-screen dialog is always flush to the top.
+  const expanded = full || keyboardOpen || inputFocused;
   return (
     <DrawerPortal data-slot="drawer-portal">
       <DrawerOverlay />
@@ -149,7 +178,24 @@ function DrawerContent({
           // opens; height is `auto` so the top/bottom edges define it. They
           // collapse back to a bottom sheet on `desktop:` — not `md:`, which a
           // phone in landscape also matches while having none of the room.
-          "bg-background flex h-full flex-col text-sm data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:top-[var(--drawer-top,0px)] data-[vaul-drawer-direction=bottom]:h-auto data-[vaul-drawer-direction=bottom]:rounded-t-xl data-[vaul-drawer-direction=bottom]:border-t data-[vaul-drawer-direction=bottom]:desktop:top-auto data-[vaul-drawer-direction=bottom]:desktop:h-full data-[vaul-drawer-direction=bottom]:desktop:mt-24 data-[vaul-drawer-direction=bottom]:desktop:max-h-[90vh] data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:rounded-r-xl data-[vaul-drawer-direction=left]:border-r data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:rounded-l-xl data-[vaul-drawer-direction=right]:border-l data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[95vh] data-[vaul-drawer-direction=top]:rounded-b-xl data-[vaul-drawer-direction=top]:border-b data-[vaul-drawer-direction=left]:sm:max-w-sm data-[vaul-drawer-direction=right]:sm:max-w-sm group/drawer-content fixed z-50",
+          //
+          // This element is the drawer's geometry only and paints nothing: the
+          // panel you see is the `drawer-panel` child, which floats 8px in
+          // from the edges. Keeping the two apart lets vaul slide the whole
+          // box off screen (no sliver left behind) and leaves the keyboard and
+          // safe-area maths below exactly as they were.
+          "chrome-text text-foreground flex h-full flex-col outline-none data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:top-[var(--drawer-top,0px)] data-[vaul-drawer-direction=bottom]:h-auto data-[vaul-drawer-direction=bottom]:desktop:top-auto data-[vaul-drawer-direction=bottom]:desktop:h-full data-[vaul-drawer-direction=bottom]:desktop:mt-24 data-[vaul-drawer-direction=bottom]:desktop:max-h-[90vh] data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[95vh] data-[vaul-drawer-direction=left]:sm:max-w-sm data-[vaul-drawer-direction=right]:sm:max-w-sm group/drawer-content fixed z-50",
+          fit &&
+            "data-[vaul-drawer-direction=bottom]:mobile:top-auto data-[vaul-drawer-direction=bottom]:mobile:max-h-[calc(100dvh-var(--drawer-top,0px))]",
+          // A full-screen dialog is the one case where this box paints: the
+          // page colour has to reach under the status bar and to both sides.
+          // A docked Material sheet has nothing under it, so the strip vaul
+          // keeps below the drawer (seen when the sheet is pulled up past its
+          // rest) takes the sheet's colour. `!` because vaul's own rule for
+          // that strip is not in a layer.
+          full
+            ? "bg-background"
+            : "data-[vaul-drawer-direction=bottom]:material:after:bg-panel!",
           className
         )}
         style={
@@ -178,17 +224,63 @@ function DrawerContent({
             // so the footer stays clear at any toolbar height. On iOS native the
             // keyboard inset is ~0 but the toolbar still overlays, hence adding
             // it in both branches.
-            paddingBottom: keyboardOpen
-              ? `calc(${keyboardInset}px + var(--keyboard-toolbar-height, 0px))`
-              : "calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--keyboard-toolbar-height, 0px))",
+            //
+            // The safe-area part is paid inside the floating panel instead
+            // (see its `paddingBottom`), so the panel itself reaches down to
+            // 8px from the screen edge and only its content clears the home
+            // indicator. The total reserved below the content is unchanged.
+            //
+            // The keyboard's own height is reserved by the spacer after the
+            // panel rather than here, so it can ride the keyboard's animation:
+            // vaul owns this element's `transition` (it rewrites it on every
+            // drag), so a padding transition here would not survive.
+            paddingBottom: "var(--keyboard-toolbar-height, 0px)",
           } as React.CSSProperties
         }
         {...props}
         onFocus={handleFocus}
         onBlur={handleBlur}
       >
-        <div className="bg-muted mx-auto mt-4 hidden h-1.5 w-[100px] shrink-0 rounded-full group-data-[vaul-drawer-direction=bottom]/drawer-content:block bg-muted mx-auto hidden shrink-0 group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
-        <div className="flex-1 overflow-y-auto flex flex-col">{children}</div>
+        <div
+          data-slot="drawer-panel"
+          className={cn(
+            "flex min-h-0 flex-1 flex-col overflow-hidden",
+            full
+              ? "[--drawer-edge:0px]"
+              : // Apple and desktop: a curved panel floating 8px in from the
+                // edges. Material: a bottom sheet docks to the bottom edge,
+                // full width, with only its top corners round (28px, from
+                // `--radius-sheet`). `--drawer-edge` is how far the panel
+                // stays from the screen edge; the padding below reads it.
+                "surface-float m-2 rounded-(--radius-panel) mobile:rounded-(--radius-sheet) group-data-[vaul-drawer-direction=bottom]/drawer-content:mt-0 group-data-[vaul-drawer-direction=bottom]/drawer-content:material:m-0 group-data-[vaul-drawer-direction=bottom]/drawer-content:material:rounded-b-none group-data-[vaul-drawer-direction=bottom]/drawer-content:material:[--drawer-edge:0px]",
+          )}
+          style={{
+            // The panel's own bottom margin already covers that much of the
+            // home-indicator inset: 8px where it floats, nothing where it is
+            // docked.
+            paddingBottom: keyboardOpen
+              ? undefined
+              : `max(0px, calc(${safeBottom} - var(--drawer-edge, 8px)))`,
+            transition: keyboardTiming && `padding-bottom ${keyboardTiming}`,
+          }}
+        >
+          {/* Grabber: 36×5 on Apple, Material's 32×4 with 22px above and
+              below. A full-screen dialog has none. */}
+          {!full && (
+            <div className="mx-auto mt-2 hidden h-[5px] w-9 shrink-0 rounded-full bg-foreground/20 group-data-[vaul-drawer-direction=bottom]/drawer-content:block material:my-[22px] material:h-1 material:w-8 material:bg-muted-foreground/50" />
+          )}
+          <div className="flex-1 overflow-y-auto flex flex-col">{children}</div>
+        </div>
+        {/* Keyboard reservation: as tall as the keyboard, growing and shrinking
+            on the keyboard's own timing where the platform reports it. */}
+        <div
+          aria-hidden
+          className="shrink-0"
+          style={{
+            height: keyboardInset,
+            transition: keyboardTiming && `height ${keyboardTiming}`,
+          }}
+        />
       </DrawerPrimitive.Content>
     </DrawerPortal>
   );
@@ -199,7 +291,9 @@ function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="drawer-header"
       className={cn(
-        "gap-0.5 p-4  group-data-[vaul-drawer-direction=top]/drawer-content:text-center md:gap-1.5 md:text-start flex flex-col",
+        "gap-0.5 px-5 pt-4 pb-3 group-data-[vaul-drawer-direction=top]/drawer-content:text-center md:gap-1 md:text-start flex flex-col",
+        // Material: the grabber already leaves 22px above; text sits 24px in.
+        "material:gap-1 material:px-6 material:pt-0 material:pb-2",
         className
       )}
       {...props}
@@ -211,7 +305,10 @@ function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="drawer-footer"
-      className={cn("gap-2 p-4 mt-auto flex flex-col", className)}
+      className={cn(
+        "gap-2.5 px-4 pt-3 pb-5 mt-auto flex flex-col material:gap-2 material:px-6 material:pb-4",
+        className
+      )}
       {...props}
     />
   );
@@ -224,7 +321,8 @@ function DrawerTitle({
   return (
     <DrawerPrimitive.Title
       data-slot="drawer-title"
-      className={cn("text-foreground font-medium", className)}
+      // Material: titles are 22/28 (from the tokens) and regular weight.
+      className={cn("chrome-title text-foreground material:font-normal", className)}
       {...props}
     />
   );
@@ -237,7 +335,7 @@ function DrawerDescription({
   return (
     <DrawerPrimitive.Description
       data-slot="drawer-description"
-      className={cn("text-muted-foreground text-sm", className)}
+      className={cn("chrome-text-sm text-muted-foreground", className)}
       {...props}
     />
   );

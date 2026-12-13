@@ -15,6 +15,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { computeDocumentStats } from "@/lib/documentStats";
+import { cn } from "@/lib/utils";
 import { usePageSettings } from "../contexts/PageSettingsContext";
 import useMobileLayout from "../hooks/useMobileLayout";
 
@@ -79,14 +80,21 @@ export function WordCountDetails({ open, onOpenChange }: WordCountDetailsProps) 
   ];
 
   const statsList = (
-    <dl className="divide-y divide-border">
+    // Phone: the rows sit in one curved card, like every list in a sheet.
+    // Material: plain 56px rows, with no card and no rules between them.
+    <dl
+      className={cn(
+        "divide-y divide-hairline material:divide-y-0",
+        isMobile && "list-card",
+      )}
+    >
       {rows.map((row) => (
         <div
           key={row.label}
-          className="flex items-center justify-between py-2.5"
+          className="flex items-center justify-between gap-4 py-2 mobile:min-h-[52px] mobile:px-4 material:min-h-14"
         >
-          <dt className="text-sm text-muted-foreground">{row.label}</dt>
-          <dd className="text-sm font-medium tabular-nums">{row.value}</dd>
+          <dt className="text-muted-foreground">{row.label}</dt>
+          <dd className="font-medium tabular-nums">{row.value}</dd>
         </div>
       ))}
     </dl>
@@ -101,7 +109,8 @@ export function WordCountDetails({ open, onOpenChange }: WordCountDetailsProps) 
               <DrawerTitle>{title}</DrawerTitle>
               <DrawerDescription>{description}</DrawerDescription>
             </DrawerHeader>
-            <div className="px-4">{statsList}</div>
+            {/* Material: the rows line up with the title, 24px in. */}
+            <div className="px-3 material:px-2">{statsList}</div>
           </div>
         </DrawerContent>
       </Drawer>

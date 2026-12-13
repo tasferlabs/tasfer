@@ -307,7 +307,7 @@ describe("cursor layer — a peer's caret the node owns", () => {
     renderCursorLayer(rec.ctx, peerSession(), state, viewport, styles);
 
     const caret = rec
-      .named("fillRect")
+      .named("roundRect")
       .find((call) => call.args[0] === styles.canvas.paddingLeft + STUB_RECT.x);
     expect(caret).toBeDefined();
   });
@@ -428,7 +428,8 @@ describe("cursor layer — a peer's caret the node owns", () => {
     };
     const caretX = padded.canvas.paddingLeft + STUB_RECT.x;
     const labelY = (rec: ReturnType<typeof recordingCtx>) =>
-      rec.named("roundRect")[0]?.args[1];
+      // The caret bar is the first rounded rect, its label the second.
+      rec.named("roundRect")[1]?.args[1];
 
     it("keeps the label out of the padding while it is on screen", () => {
       const state = stateWith(new NestedCaretNode(), null, {
@@ -458,7 +459,7 @@ describe("cursor layer — a peer's caret the node owns", () => {
         padded,
       );
 
-      const caret = rec.named("fillRect").find((c) => c.args[0] === caretX);
+      const caret = rec.named("roundRect").find((c) => c.args[0] === caretX);
       expect(caret?.args[1]).toBe(10);
       expect(labelY(rec)).toBe(0);
     });

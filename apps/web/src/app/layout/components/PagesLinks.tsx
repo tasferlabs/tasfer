@@ -4,7 +4,6 @@ import { useGetPages } from "../../api/pages.api";
 import { PageLink } from "./PageLink";
 import style from "./PagesLinks.module.css";
 import Icons from "@/app/components/uiKit/Icons/Icons";
-import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
 
 export type IParentsStack = { id: string | null; order: number }[];
@@ -50,10 +49,7 @@ export default function PagesLinks({
             variant="unstyled"
             size="unstyled"
             onClick={() => handleAdd()}
-            className={clsx(
-              style.accordionAddButton,
-              "justify-start font-normal",
-            )}
+            className={style.accordionAddButton}
             disabled={isCreating}
           >
             {isCreating ? (
@@ -67,7 +63,7 @@ export default function PagesLinks({
       )}
 
       {pages?.length === 0 && !parentId && (
-        <div className={clsx(style.allEmpty, "ps-2")} >
+        <div className={style.allEmpty}>
           <p>{t("page.noPagesYet", "No pages here yet!")}</p>
         </div>
       )}

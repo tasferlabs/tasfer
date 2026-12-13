@@ -25,8 +25,10 @@
   padding: 0;
   height: 18rem;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  /* A well inside the dialog: the page colour and a hairline edge. */
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  border-radius: var(--radius-control);
 }
 
 .row {
@@ -34,7 +36,8 @@
   width: 100%;
   align-items: baseline;
   gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  min-height: var(--menu-row-h);
+  padding: 0.375rem 0.75rem;
   background: none;
   border: 0;
   text-align: start;
@@ -44,7 +47,12 @@
 
 .row:hover,
 .row:has(.checkbox:focus-visible) {
-  background: var(--accent);
+  background: var(--hover);
+}
+
+.checkbox:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
 }
 
 /* The native control: it already carries the checked state to the
@@ -56,7 +64,7 @@
   width: 0.95rem;
   height: 0.95rem;
   margin: 0;
-  accent-color: var(--primary);
+  accent-color: var(--foreground);
   cursor: pointer;
 }
 
@@ -69,12 +77,7 @@
   gap: 0.125rem 0.5rem;
 }
 
-.name {
-  font-size: 0.875rem;
-}
-
 .endonym {
-  font-size: 0.875rem;
   color: var(--muted-foreground);
 }
 
@@ -82,7 +85,8 @@
    tens of KB to tens of MB, which is worth knowing before you tick it. */
 .size {
   flex-shrink: 0;
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
 }
@@ -93,8 +97,6 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  font-size: 0.875rem;
-  line-height: 1.5;
   color: var(--muted-foreground);
   margin: 0;
   padding: 0 1.5rem;
@@ -112,8 +114,9 @@
   padding: 0;
   max-height: 18rem;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  border-radius: var(--radius-control);
 }
 
 .summaryItem {
@@ -125,7 +128,7 @@
 }
 
 .summaryItem + .summaryItem {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
 }
 
 /* A language-specific setting, indented under the language it belongs to so
@@ -150,7 +153,8 @@
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  font-size: 0.8125rem;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
 }
 
 .optionHint {
@@ -159,8 +163,8 @@
 
 .removing {
   margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.5;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
 }
 
@@ -171,4 +175,64 @@
   min-height: 0;
   height: auto;
   max-height: none;
+}
+
+.name {
+  color: var(--foreground);
+}
+
+/* ── Material look ────────────────────────────────────────────────────────
+   The sheet's body is 24px in (see the `material:px-6` on it). The search
+   field carries a 24px icon; the languages are 56px rows with the checkbox
+   at the start, straight on the sheet and running its full width. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) .searchIcon {
+    inset-inline-start: 16px;
+    width: 24px;
+    height: 24px;
+  }
+
+  :global([data-look="material"]) .search {
+    padding-inline-start: 56px;
+  }
+
+  :global([data-look="material"]) :is(.list, .summary) {
+    margin-inline: -24px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  :global([data-look="material"]) .row {
+    align-items: center;
+    gap: 16px;
+    min-height: 56px;
+    padding: 8px 24px;
+  }
+
+  /* 18px in the 24px column the other sheets' icons sit in. */
+  :global([data-look="material"]) .checkbox {
+    width: 18px;
+    height: 18px;
+    margin: 0 3px;
+    accent-color: var(--primary);
+  }
+
+  :global([data-look="material"]) .summaryItem {
+    gap: 8px 16px;
+    padding: 12px 24px;
+  }
+
+  :global([data-look="material"]) .summaryItem + .summaryItem {
+    border-top: 0;
+  }
+
+  :global([data-look="material"]) .option {
+    gap: 16px;
+    margin-inline-start: 0;
+  }
+
+  :global([data-look="material"]) .option .checkbox {
+    margin-block-start: 1px;
+  }
 }

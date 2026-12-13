@@ -9,6 +9,9 @@ import {
   type ArchivedPageItem,
 } from "../../api/pages.api";
 import { TitlePreview } from "../../TitlePreview";
+import usePhoneLook from "../../hooks/usePhoneLook";
+import EmptyStateIllustration from "../../components/illustrations/empty-state";
+import { isPageEmpty } from "@/lib/isPageEmpty";
 import style from "./TimelinePage.module.css";
 
 interface TimelinePreviewProps {
@@ -36,6 +39,8 @@ export default function TimelinePreview({
   const { t, i18n } = useTranslation();
   const { data: rebuilt, isLoading } = useRebuiltPageBlocks(item.id);
   const blocks = useMemo(() => rebuilt ?? null, [rebuilt]);
+  // Material: the sheet's action is a text button at the end of its header.
+  const material = usePhoneLook() === "material";
 
   // Luxon defaults to the system locale, which is not what the app is set to.
   const archivedAgo =
@@ -65,8 +70,13 @@ export default function TimelinePreview({
               })}
             </span>
           </div>
-          <Button size="sm" onClick={onRestore} disabled={restoring}>
-            <RotateCcw className="me-1.5 h-4 w-4" />
+          <Button
+            variant={material ? "ghost" : "default"}
+            className={style.previewRestore}
+            onClick={onRestore}
+            disabled={restoring}
+          >
+            <RotateCcw data-icon="inline-start" aria-hidden />
             {t("archive.restore", "Restore")}
           </Button>
         </header>
@@ -77,7 +87,7 @@ export default function TimelinePreview({
           <div className={style.previewState}>
             {t("common.loading", "Loading…")}
           </div>
-        ) : blocks && blocks.length > 0 ? (
+        ) : blocks && !isPageEmpty(blocks) ? (
           <MountedEditor
             key={item.id}
             snapshot={blocks}
@@ -86,8 +96,18 @@ export default function TimelinePreview({
             className="h-full"
           />
         ) : (
-          <div className={style.previewState}>
-            {t("archive.noContent", "This page has no content")}
+          // A blank page would draw as a blank pane, so say so instead.
+          <div className={style.previewBlank}>
+            <EmptyStateIllustration aria-hidden className={style.blankArt} />
+            <p className={style.emptyTitle}>
+              {t("archive.noContent", "This page has no content")}
+            </p>
+            <p className={style.emptyHint}>
+              {t(
+                "archive.noContentHint",
+                "There is nothing to preview. You can still restore it.",
+              )}
+            </p>
           </div>
         )}
       </div>

@@ -116,17 +116,25 @@ body {
    are the pre-paint estimate of its height; the banner keeps the var in step
    with the scroll position from mount on (as an inline style, which wins over
    these rules), and the inline layout script sets data-beta-banner="off" before
-   first paint when the visitor dismissed it earlier. */
+   first paint when the visitor dismissed it earlier.
+
+   --site-banner-size is the banner's whole height, wherever the page is
+   scrolled to. Page heights are worked out from it (a page fills the window
+   under the banner, the landing hero fits in it), so they hold still while
+   the banner scrolls away. The banner keeps it in step the same way. */
 :root {
-  --site-banner-h: 44px;
+  --site-banner-h: 66px;
+  --site-banner-size: 66px;
 }
 @media (max-width: 720px) {
   :root {
-    --site-banner-h: 76px;
+    --site-banner-h: 80px;
+    --site-banner-size: 80px;
   }
 }
 [data-beta-banner="off"] {
   --site-banner-h: 0px;
+  --site-banner-size: 0px;
 }
 
 /* Direction-aware inline arrow (see components/DirArrow.tsx). Mirrored by
@@ -149,4 +157,1604 @@ body {
 ::-moz-selection {
   background-color: oklch(from var(--primary) l c h / 0.3);
   color: inherit;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   Mosaic design system: the redesigned landing, download and docs pages.
+
+   A page wraps itself in `.lp` and lays out rounded `.box` panels on a tight
+   grid. Everything below is scoped under `.lp`, so pages that have not moved
+   over yet are untouched. Layout follows the wrapper's own width (container
+   queries named `lp`): tablet at 1100px and below, phone at 640px and below.
+
+   Shared here (used by more than one page): the wrapper, .boxes/.box, .btn,
+   .cta, .h2/.lede, the hero (.hero, .hero-copy, .hero-brand, .plat),
+   the device stage (.stage, .wins, .win, .phone, .ov) with the app drawn in
+   it (.am, .ip, .ad, views/HomePage/AppMock.tsx), .tile/.viz, .pill
+   and the footer (.foot, components/SiteFooter.tsx).
+   Landing-only pieces live in views/HomePage/HomePage.css.
+   ════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Type roles. Arabic faces come first so Arabic text never falls through to
+     a Latin-only face; they are only declared once loadArabicFonts() runs. */
+  --font-sans:
+    "Noto Sans Arabic", "Poppins", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif:
+    "IBM Plex Sans Arabic", "Libre Baskerville", Georgia, "Times New Roman",
+    Times, serif;
+
+  /* The editor's caret, as in apps/web/styles.css. */
+  --editor-cursor: oklch(0.6 0.13 145);
+
+  /* Panel surface. Light theme: --card equals the page, so panels sit on the
+     muted step instead; wells inside a panel use --background. */
+  --box: var(--muted);
+  /* Per-tile accent: a tile sets a hue (--h), the theme sets how light. */
+  --tile-accent-l: 0.5;
+  --tile-accent-c: 0.13;
+
+  /* Device stage. These picture real screens, so they do not follow the theme:
+     the dark stage holds the app in its dark theme, the light one in light. */
+  --stage-bg: #0d0d10;
+  --stage-bg-light: #f0f1ee;
+  --stage-dot-light: #7c817b;
+  --shot-edge: rgb(255 255 255 / 0.1);
+  --mac-close: #ff5f57;
+  --mac-minimize: #febc2e;
+  --mac-zoom: #28c840;
+  --phone-metal: linear-gradient(
+    135deg,
+    #ededf0 0,
+    #9a9ba0 22%,
+    #d8d9dd 48%,
+    #85868b 76%,
+    #d0d1d5 100%
+  );
+  --phone-metal-edge: #4b4c50;
+  --phone-button: linear-gradient(90deg, #86878c, #d6d7db);
+  --phone-button-shade: #adaeb3;
+  --phone-glass: #000;
+  --phone-status-ink: #fff;
+  /* The Android phone's frame: matte, where the iPhone's is polished. */
+  --android-metal: linear-gradient(
+    160deg,
+    #c3c5c2 0,
+    #8f918f 55%,
+    #adafac 100%
+  );
+  /* Collaborator carets in the stage. */
+  --peer-amber: #e8a23d;
+  --peer-blue: #6fa8ff;
+  --peer-ink: #111113;
+}
+
+.dark {
+  --editor-cursor: oklch(0.7 0.15 145);
+  --box: var(--card);
+  --tile-accent-l: 0.84;
+  --tile-accent-c: 0.11;
+}
+
+.lp {
+  --g: 10px;
+  --r: 24px;
+  --serif: var(--font-serif);
+  --mono: var(--font-mono);
+
+  container: lp / inline-size;
+  position: relative;
+  /* A column that, with the beta banner above it, fills the window at least:
+     on a short page the footer sits at the bottom, not halfway down. */
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--site-banner-size, 0px));
+  min-height: calc(100dvh - var(--site-banner-size, 0px));
+  /* `clip`, not `hidden`: hidden would turn this into a scroll container. */
+  overflow-x: clip;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.6;
+}
+.lp > * {
+  flex: none;
+}
+.lp a {
+  color: inherit;
+  text-decoration: none;
+}
+/* Green emphasis is for headlines and ledes only; in body prose, emphasis is
+   only emphasis. */
+.lp :is(h1, h2, h3, .lede) em {
+  font-style: italic;
+  color: var(--primary);
+}
+.lp :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* the page is a full-width mosaic of boxes */
+.lp .boxes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--g);
+  padding: var(--g);
+}
+.lp .box {
+  grid-column: span 6;
+  border-radius: var(--r);
+  background: var(--box);
+  overflow: hidden;
+}
+
+/* buttons */
+.lp .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 13px 22px;
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid transparent;
+  font: 500 15px/1.2 var(--font-sans);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.lp .btn svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.lp .btn-primary {
+  background: var(--foreground);
+  color: var(--background);
+  border-color: var(--foreground);
+}
+.lp .btn-primary:hover {
+  background: oklch(from var(--foreground) calc(l - 0.1) c h);
+  border-color: transparent;
+}
+:root:not(.dark) .lp .btn-primary:hover {
+  background: oklch(from var(--foreground) calc(l + 0.18) c h);
+}
+.lp .btn-ghost {
+  color: var(--foreground);
+  border-color: var(--border);
+}
+.lp .btn-ghost:hover {
+  border-color: var(--foreground);
+}
+.lp .cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* section heads */
+.lp .h2 {
+  margin-top: 20px;
+  font: 400 clamp(32px, 2.9cqw, 48px) / 1.12 var(--serif);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.lp .h2:first-child {
+  margin-top: 0;
+}
+.lp .lede {
+  margin-top: 22px;
+  max-width: 48ch;
+  color: var(--muted-foreground);
+}
+
+/* hero: a copy panel beside a device stage */
+.lp .hero {
+  display: grid;
+  grid-template-columns: clamp(400px, 28cqw, 520px) minmax(0, 1fr);
+  gap: var(--g);
+  padding: var(--g) var(--g) 0;
+  min-height: 920px;
+}
+.lp .hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 36px;
+  padding: 40px 32px 48px 44px;
+  border-radius: var(--r);
+  background: var(--box);
+}
+/* The brand, top of the copy box (.foot-brand draws the mark and the name).
+   On the download page it is the link back home. */
+.lp .hero-brand {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-bottom: auto;
+}
+.lp a.hero-brand {
+  border-radius: 8px;
+}
+.lp .hero h1 {
+  font: 400 clamp(38px, 3cqw, 54px) / 1.12 var(--serif);
+  letter-spacing: -0.025em;
+}
+.lp .hero h1 span {
+  color: var(--muted-foreground);
+}
+.lp .hero h1 em {
+  white-space: nowrap;
+}
+.lp .plat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.lp .plat a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 6px;
+  transition: color 0.15s;
+}
+.lp .plat a:hover {
+  color: var(--foreground);
+}
+/* A finger-sized target without making the row taller. */
+.lp .plat a::after {
+  content: "";
+  position: absolute;
+  inset: -13px -10px;
+}
+.lp .plat svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* device stage: always dark (carry the `dark` class on it), whatever the theme */
+.lp .stage {
+  /* The stage's unit: a hundredth of its width. The landing hero swaps in a
+     unit that also minds the height (see "hero fit" at the end). */
+  --s: 1cqw;
+  position: relative;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+  border-radius: var(--r);
+  background: var(--stage-bg);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+.lp .stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(var(--muted-foreground) 1px, transparent 1.5px);
+  background-size: 30px 30px;
+  opacity: 0.38;
+  -webkit-mask: radial-gradient(80% 80% at 50% 45%, #000 0, transparent 100%);
+  mask: radial-gradient(80% 80% at 50% 45%, #000 0, transparent 100%);
+  pointer-events: none;
+}
+/* The devices keep their places whatever the page's direction; the app drawn
+   inside them follows it, as the real app does. */
+.lp .wins {
+  position: relative;
+  direction: ltr;
+  width: calc(92 * var(--s));
+  height: calc(53.5 * var(--s));
+  margin: calc(5 * var(--s)) 0;
+}
+/* Each device is its own layer: the live note's editor stacks its canvases
+   with z-index, and without this a window's text would paint over the phone. */
+.lp .win,
+.lp .phone {
+  isolation: isolate;
+}
+.lp .win {
+  position: absolute;
+  border-radius: calc(0.8 * var(--s));
+  background: var(--background);
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--shot-edge),
+    0 calc(2.6 * var(--s)) calc(6 * var(--s)) rgb(0 0 0 / 0.6);
+}
+.lp .win.os-win {
+  border-radius: calc(0.55 * var(--s));
+}
+.lp .win-a {
+  left: 0;
+  top: 0;
+  width: 84%;
+}
+/* Everything inside a window is measured in --u, one pixel of the app at its
+   real size: the window is 1120 of them wide, so the drawing scales with it. */
+.lp .win-in {
+  position: relative;
+  container-type: inline-size;
+  --u: calc(100cqw / 1120);
+  aspect-ratio: 1120 / 700;
+  overflow: hidden;
+}
+
+/* A stage in daylight: the app's light theme, whatever the site's is. */
+.lp .am-light {
+  --background: oklch(1 0 0);
+  --foreground: #09090b;
+  --card: oklch(1 0 0);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --border: oklch(0.92 0.004 286.32);
+  --primary: oklch(0.629 0.154 145);
+  --primary-foreground: oklch(0.98 0.02 145);
+  --editor-text: oklch(0.2 0.006 285.885);
+  --editor-cursor: oklch(0.6 0.13 145);
+  --shot-edge: rgb(0 0 0 / 0.1);
+  color: var(--foreground);
+}
+
+/* ── The desktop app, drawn (views/HomePage/AppMock.tsx): a curved sidebar
+   panel floating inside the window, a top bar, and the note in the editor's
+   own type. ── */
+.lp .am {
+  --am-side: color-mix(in oklab, var(--foreground) 4.5%, var(--background));
+  --am-sel: color-mix(in oklab, var(--foreground) 10%, transparent);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: calc(8 * var(--u));
+  padding: calc(8 * var(--u));
+  background: var(--background);
+  color: var(--foreground);
+  font:
+    400 calc(13 * var(--u)) / calc(18 * var(--u)) -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  text-align: start;
+  white-space: nowrap;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.lp .dark .am {
+  --am-side: var(--card);
+}
+[dir="rtl"] .lp .am,
+[dir="rtl"] .lp .ip {
+  direction: rtl;
+}
+.lp .am svg,
+.lp .ip svg {
+  display: block;
+  flex: none;
+}
+.lp .lights {
+  position: absolute;
+  z-index: 3;
+  left: calc(28 * var(--u));
+  top: calc(28 * var(--u));
+  display: flex;
+  gap: calc(8 * var(--u));
+}
+.lp .lights i {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  border-radius: 50%;
+  background: var(--mac-close);
+  box-shadow: inset 0 0 0 calc(0.5 * var(--u)) rgb(0 0 0 / 0.18);
+}
+.lp .lights i:nth-child(2) {
+  background: var(--mac-minimize);
+}
+.lp .lights i:nth-child(3) {
+  background: var(--mac-zoom);
+}
+/* Windows: a title bar across the window's top, with the app's menus at one
+   end and the window buttons at the other. The app sits under it. */
+.lp .am.am-win {
+  padding-top: calc(44 * var(--u));
+}
+.lp .am-menu {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  height: calc(36 * var(--u));
+  padding-inline-start: calc(6 * var(--u));
+  font-size: calc(12 * var(--u));
+  color: var(--muted-foreground);
+}
+.lp .am-menu > span:not(.am-sp) {
+  padding: 0 calc(8 * var(--u));
+}
+.lp .am-menu i {
+  display: grid;
+  place-items: center;
+  width: calc(44 * var(--u));
+  height: 100%;
+}
+.lp .am-menu svg {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  /* a small window rounds the icon's box down; don't let that cut an edge */
+  overflow: visible;
+}
+.lp .am-menu i:nth-of-type(2) svg {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+}
+/* The web: a browser's toolbar across the top, and the app under it. The tab
+   is already the window, so nothing floats: the sidebar runs edge to edge down
+   the side behind one hairline, and the bars are shorter, as in the app. */
+.lp .am.am-web {
+  gap: 0;
+  padding: calc(40 * var(--u)) 0 0;
+}
+.lp .am-web .am-side {
+  border-radius: 0;
+  box-shadow: none;
+  border-inline-end: 1px solid var(--border);
+}
+.lp .am-web .am-side-top,
+.lp .am-web .am-bar {
+  height: calc(48 * var(--u));
+}
+.lp .am-web .am-side-scroll {
+  padding-top: calc(4 * var(--u));
+}
+.lp .am-web .am-bar {
+  padding-inline: calc(16 * var(--u)) calc(12 * var(--u));
+}
+.lp .am-browser {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  height: calc(40 * var(--u));
+  padding-inline: calc(14 * var(--u));
+  background: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  box-shadow: inset 0 -1px 0 var(--border);
+  color: var(--muted-foreground);
+  font-size: calc(12 * var(--u));
+}
+.lp .am-browser > svg {
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+}
+/* back and forward swap sides; reload turns the same way */
+[dir="rtl"] .lp .am-browser > svg:nth-of-type(-n + 2) {
+  transform: scaleX(-1);
+}
+.lp .am-url {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: calc(7 * var(--u));
+  height: calc(26 * var(--u));
+  margin-inline-start: calc(4 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  border-radius: calc(13 * var(--u));
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+.lp .am-url svg {
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+}
+.lp .am-ib {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  color: var(--muted-foreground);
+}
+.lp .am-ib svg {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+.lp .am-sp {
+  flex: 1;
+}
+.lp .am-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: calc(272 * var(--u));
+  border-radius: calc(18 * var(--u));
+  background: var(--am-side);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+.lp .am-side-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: calc(52 * var(--u));
+  padding: 0 calc(12 * var(--u));
+}
+/* Only a Mac window has buttons to make room for here. In a browser tab and
+   on Windows the profile sits at the top of the sidebar. */
+.lp .am-web .am-side-top,
+.lp .am-win .am-side-top {
+  justify-content: space-between;
+  padding-inline: calc(10 * var(--u));
+}
+.lp .am-who {
+  display: flex;
+  align-items: center;
+  gap: calc(9 * var(--u));
+  min-width: 0;
+  padding: 0 calc(8 * var(--u));
+  font-weight: 500;
+}
+.lp .am-who span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp .am-side-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(18 * var(--u));
+  padding: calc(2 * var(--u)) calc(10 * var(--u)) calc(12 * var(--u));
+}
+.lp .am-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--u));
+}
+.lp .am-row {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(30 * var(--u));
+  padding: 0 calc(8 * var(--u));
+  border-radius: calc(8 * var(--u));
+}
+.lp .am-row > svg {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  color: var(--muted-foreground);
+}
+.lp .am-row span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lp .am-row .am-key {
+  flex: none;
+  font-family: inherit;
+  margin-inline-start: auto;
+  font-size: calc(12 * var(--u));
+  color: var(--muted-foreground);
+}
+.lp .am-row.is-current {
+  background: var(--am-sel);
+  font-weight: 500;
+}
+.lp .am-page {
+  padding-inline-start: calc(18 * var(--u));
+}
+.lp .am-space {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  height: calc(30 * var(--u));
+  padding-inline: calc(4 * var(--u)) calc(2 * var(--u));
+}
+.lp .am-space > svg {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  color: var(--muted-foreground);
+}
+.lp .am-space b {
+  flex: 1;
+  font-weight: 600;
+}
+.lp .am-space .am-ib {
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+}
+.lp .am-space .am-ib svg {
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
+}
+.lp .am-dot {
+  flex: none;
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+  margin: 0 calc(4 * var(--u));
+  border-radius: 50%;
+}
+.lp .am-me {
+  display: flex;
+  align-items: center;
+  gap: calc(9 * var(--u));
+  height: calc(40 * var(--u));
+  margin: 0 calc(10 * var(--u)) calc(10 * var(--u));
+  padding: 0 calc(8 * var(--u));
+  font-weight: 500;
+}
+.lp .am-me span:nth-child(2) {
+  flex: 1;
+}
+.lp .am-me svg {
+  width: calc(14 * var(--u));
+  height: calc(14 * var(--u));
+  color: var(--muted-foreground);
+}
+.lp .am-av {
+  --avc: var(--primary);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--avc) 22%, var(--background));
+  font-size: calc(10.5 * var(--u));
+  font-weight: 600;
+  line-height: 1;
+  color: var(--avc);
+}
+/* a collaborator's avatar wears their caret colour */
+.lp .win .am-peer {
+  --avc: var(--peer-amber);
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--background);
+}
+.lp .phone .am-peer {
+  --avc: var(--peer-blue);
+}
+.lp .am-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lp .am-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  height: calc(52 * var(--u));
+  padding-inline: calc(12 * var(--u)) calc(6 * var(--u));
+}
+/* right to left, the sidebar is on the right and the Mac lights sit over the bar */
+[dir="rtl"] .lp .os-mac .am-bar {
+  padding-left: calc(84 * var(--u));
+}
+.lp .am-crumb {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  min-width: 0;
+  height: calc(28 * var(--u));
+  padding-inline: calc(4 * var(--u)) calc(8 * var(--u));
+  font-weight: 500;
+}
+.lp .am-crumb .am-dot {
+  margin-inline: calc(4 * var(--u)) calc(3 * var(--u));
+}
+.lp .am-crumb svg {
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+  color: var(--muted-foreground);
+}
+.lp .am-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: calc(36 * var(--u)) calc(32 * var(--u)) calc(24 * var(--u));
+}
+/* the note, in the editor's metrics: IBM Plex Sans 16 on a 26 line, 720 wide.
+   Arabic letters come from the app's Arabic face, as they do in the app. */
+.lp .am-doc,
+.lp .ip-doc {
+  font:
+    400 calc(16 * var(--u)) / calc(26 * var(--u)) "IBM Plex Sans",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  color: var(--foreground);
+  white-space: normal;
+}
+[dir="rtl"] .lp .am-doc,
+[dir="rtl"] .lp .ip-doc {
+  font-family:
+    "Noto Sans Arabic",
+    "IBM Plex Sans",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+}
+.lp .am-doc {
+  position: relative;
+  max-width: calc(720 * var(--u));
+  margin: 0 auto;
+}
+/* Schedule and Add cover: two quiet buttons in the 36px strip over the title */
+.lp .am-tags {
+  position: absolute;
+  inset: auto 0 100%;
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  height: calc(36 * var(--u));
+  margin-inline-start: calc(-9 * var(--u));
+  color: var(--muted-foreground);
+  font:
+    500 calc(12 * var(--u)) / calc(16 * var(--u)) -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+.lp .am-tags span {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  height: calc(28 * var(--u));
+  padding: 0 calc(10 * var(--u));
+}
+.lp .am-tags svg {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  stroke-width: 2;
+}
+.lp .am-title,
+.lp .ip-title {
+  display: block;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--foreground);
+}
+.lp .am-title {
+  margin-bottom: calc(16 * var(--u));
+  font-size: calc(34 * var(--u));
+  line-height: calc(44 * var(--u));
+}
+.lp .am-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(10 * var(--u));
+}
+.lp .am-todo i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  margin-top: calc(5 * var(--u));
+  margin-inline-start: calc(2 * var(--u));
+  border-radius: calc(3 * var(--u));
+  box-shadow: inset 0 0 0 max(1px, calc(1.5 * var(--u))) var(--border);
+}
+.lp .am-todo.is-done i {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+}
+.lp .am-todo svg {
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+}
+.lp .am-todo.is-done span {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+
+/* the phone peer */
+.lp .phone {
+  --pw: calc(19.5 * var(--s));
+  position: absolute;
+  right: 0;
+  top: calc(12.5 * var(--s));
+  width: var(--pw);
+  padding: calc(var(--pw) * 0.016);
+  border-radius: calc(var(--pw) * 0.178);
+  background: var(--phone-metal);
+  box-shadow:
+    0 0 0 1px var(--phone-metal-edge),
+    0 calc(var(--pw) * 0.14) calc(var(--pw) * 0.24) rgb(0 0 0 / 0.65);
+}
+.lp .phone::before,
+.lp .phone::after {
+  content: "";
+  position: absolute;
+  width: calc(var(--pw) * 0.012);
+  border-radius: 99px;
+  background: var(--phone-button);
+}
+.lp .phone::before {
+  left: calc(var(--pw) * -0.011);
+  top: 23%;
+  height: 7%;
+  box-shadow: 0 calc(var(--pw) * 0.2) 0 var(--phone-button-shade);
+}
+.lp .phone::after {
+  right: calc(var(--pw) * -0.011);
+  top: 29%;
+  height: 11%;
+}
+.lp .phone-bezel {
+  padding: calc(var(--pw) * 0.03);
+  border-radius: calc(var(--pw) * 0.163);
+  background: var(--phone-glass);
+}
+/* As in a window, --u is one pixel of the app: the screen is 390 wide. */
+.lp .phone-screen {
+  position: relative;
+  container-type: inline-size;
+  --u: calc(100cqw / 390);
+  aspect-ratio: 390 / 844;
+  border-radius: calc(var(--pw) * 0.134);
+  overflow: hidden;
+  background: var(--background);
+}
+
+/* ── The phone app, drawn: round solid buttons floating over the note ── */
+.lp .ip {
+  --ip-hair: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --ip-bar: color-mix(in oklab, var(--foreground) 11%, var(--background));
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font:
+    400 calc(17 * var(--u)) / calc(22 * var(--u)) -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  text-align: start;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.lp .ios-top {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  direction: ltr;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(58 * var(--u));
+  padding: calc(8 * var(--u)) calc(30 * var(--u)) 0 calc(46 * var(--u));
+  color: var(--phone-status-ink);
+  font:
+    600 calc(16 * var(--u)) / 1 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+}
+.lp .ios-top::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: calc(11 * var(--u));
+  translate: -50% 0;
+  width: calc(122 * var(--u));
+  height: calc(36 * var(--u));
+  border-radius: 99px;
+  background: var(--phone-glass);
+}
+.lp .ios-top svg {
+  height: calc(12 * var(--u));
+  width: auto;
+  fill: currentColor;
+}
+.lp .ios-top svg g {
+  transition: opacity 0.3s;
+}
+.lp .ios-home {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 calc(8 * var(--u));
+  display: grid;
+  place-items: center;
+}
+.lp .ios-home i {
+  width: calc(138 * var(--u));
+  height: calc(5 * var(--u));
+  border-radius: 99px;
+  background: var(--phone-status-ink);
+  opacity: 0.85;
+}
+.lp .ip-fade-t,
+.lp .ip-fade-b {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.lp .ip-fade-t {
+  top: 0;
+  height: calc(118 * var(--u));
+  background: linear-gradient(var(--background) 45%, transparent);
+}
+.lp .ip-fade-b {
+  bottom: 0;
+  height: calc(120 * var(--u));
+  background: linear-gradient(transparent, var(--background) 70%);
+}
+.lp .ip-nav,
+.lp .ip-tab {
+  position: absolute;
+  z-index: 2;
+  inset-inline: calc(16 * var(--u));
+  display: flex;
+  align-items: center;
+}
+.lp .ip-nav {
+  top: calc(56 * var(--u));
+  gap: calc(8 * var(--u));
+  height: calc(44 * var(--u));
+}
+.lp .ip-tab {
+  bottom: calc(28 * var(--u));
+  gap: calc(10 * var(--u));
+}
+.lp .ip-gl {
+  background: var(--ip-bar);
+  box-shadow:
+    inset 0 0 0 1px var(--ip-hair),
+    0 calc(6 * var(--u)) calc(20 * var(--u)) oklch(0 0 0 / 0.18);
+}
+.lp .ip-gb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  border-radius: calc(22 * var(--u));
+}
+.lp .ip-gp {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: calc(44 * var(--u));
+  padding: 0 calc(4 * var(--u));
+  border-radius: calc(22 * var(--u));
+}
+.lp .ip-gp i {
+  display: grid;
+  place-items: center;
+  width: calc(46 * var(--u));
+  height: calc(44 * var(--u));
+}
+.lp .ip-gb svg,
+.lp .ip-gp svg {
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  stroke-width: 1.8;
+}
+.lp .ip-peers {
+  padding: 0 calc(8 * var(--u));
+}
+.lp .ip-peers .am-av {
+  background: color-mix(in oklab, var(--avc) 24%, var(--background));
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  font-size: calc(12 * var(--u));
+}
+.lp .ip-tab .ip-gb,
+.lp .ip-tab .ip-gp {
+  height: calc(48 * var(--u));
+  border-radius: calc(24 * var(--u));
+}
+.lp .ip-tab .ip-gb {
+  width: calc(48 * var(--u));
+}
+[dir="rtl"] .lp .ip-nav .ip-gb svg {
+  transform: scaleX(-1);
+}
+.lp .ip-page {
+  position: absolute;
+  inset: 0;
+  padding: calc(116 * var(--u)) calc(20 * var(--u)) calc(110 * var(--u));
+  overflow: hidden;
+}
+.lp .ip-title {
+  margin-bottom: calc(12 * var(--u));
+  font-size: calc(28 * var(--u));
+  line-height: calc(36 * var(--u));
+}
+
+/* ── The Android phone: a squarer, matte frame with both buttons on one
+   side and a camera hole in the screen ── */
+.lp .phone.is-android {
+  border-radius: calc(var(--pw) * 0.136);
+  background: var(--android-metal);
+}
+.lp .phone.is-android::before {
+  left: auto;
+  right: calc(var(--pw) * -0.011);
+  top: 21%;
+  height: 6%;
+  box-shadow: none;
+}
+.lp .phone.is-android::after {
+  top: 30%;
+  height: 12%;
+}
+.lp .phone.is-android .phone-bezel {
+  padding: calc(var(--pw) * 0.026);
+  border-radius: calc(var(--pw) * 0.122);
+}
+/* 412 wide, and as tall as it takes to stand level with the iPhone */
+.lp .phone.is-android .phone-screen {
+  --u: calc(100cqw / 412);
+  aspect-ratio: 412 / 888;
+  border-radius: calc(var(--pw) * 0.098);
+}
+
+/* ── The app on Android, drawn: Material. Bars dock to the screen's edges and
+   are opaque, buttons are bare icons, and the page's action is a tonal FAB
+   in the bottom bar. The values are the app's own (its `material` look). ── */
+.lp .ad {
+  --ad-tile: color-mix(in oklab, var(--foreground) 8.5%, var(--background));
+  --ad-tonal: color-mix(in oklab, var(--primary) 26%, var(--background));
+  --ad-on-tonal: color-mix(in oklab, var(--primary) 35%, var(--foreground));
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  color: var(--foreground);
+  font:
+    400 calc(14 * var(--u)) / calc(20 * var(--u)) Roboto,
+    "Noto Sans",
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+  text-align: start;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.lp .ad-status {
+  position: relative;
+  flex: none;
+  direction: ltr;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(44 * var(--u));
+  padding: 0 calc(22 * var(--u)) 0 calc(26 * var(--u));
+  color: var(--phone-status-ink);
+  font-weight: 500;
+  line-height: 1;
+}
+/* the camera */
+.lp .ad-status::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  border-radius: 50%;
+  background: var(--phone-glass);
+  box-shadow: 0 0 0 1px var(--shot-edge);
+}
+.lp .ad-status svg {
+  height: calc(13 * var(--u));
+  width: auto;
+  fill: currentColor;
+}
+.lp .ad-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(52 * var(--u));
+  padding-inline: calc(16 * var(--u));
+}
+.lp .ad-ib {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+}
+.lp .ad-ib svg,
+.lp .ad-fab svg {
+  width: calc(24 * var(--u));
+  height: calc(24 * var(--u));
+  stroke-width: 2;
+}
+[dir="rtl"] .lp .ad-back svg {
+  transform: scaleX(-1);
+}
+.lp .ad-top .am-av {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  margin-inline: calc(10 * var(--u));
+  background: color-mix(in oklab, var(--avc) 24%, var(--background));
+  font-size: calc(12 * var(--u));
+}
+.lp .ad-page {
+  flex: 1;
+  min-height: 0;
+  padding: calc(10 * var(--u)) calc(20 * var(--u)) 0;
+  overflow: hidden;
+}
+/* 80px of bar, and under it the strip the system's gesture line sits in */
+.lp .ad-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  box-sizing: content-box;
+  height: calc(80 * var(--u));
+  padding-block: 0 calc(24 * var(--u));
+  padding-inline: calc(4 * var(--u)) calc(16 * var(--u));
+  background: var(--ad-tile);
+}
+.lp .ad-fab {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  border-radius: calc(16 * var(--u));
+  background: var(--ad-tonal);
+  color: var(--ad-on-tonal);
+}
+.lp .ad-home {
+  position: absolute;
+  inset: auto 0 calc(10 * var(--u));
+  display: grid;
+  place-items: center;
+}
+.lp .ad-home i {
+  width: calc(108 * var(--u));
+  height: calc(4 * var(--u));
+  border-radius: 99px;
+  background: var(--phone-status-ink);
+  opacity: 0.85;
+}
+
+/* the note as a real editor (LiveNote.tsx): a picture, so it takes no clicks,
+   scrolls and taps */
+.lp .live-note,
+.lp .live-note * {
+  pointer-events: none !important;
+}
+.lp .live-note {
+  width: 100%;
+}
+
+/* Lines written as plain text (before the editor has drawn, or where there is
+   no editor) sit 3px lower in their line than the editor paints them. */
+.lp .ov > :first-child:not(.live-note) {
+  margin-top: calc(-3 * var(--u));
+}
+/* the lines being typed into the note */
+.lp .ov p {
+  margin: 0 0 calc(12 * var(--u));
+  min-height: calc(26 * var(--u));
+  border-radius: calc(4 * var(--u));
+  transition: background 0.6s;
+}
+.lp .ov p.is-flash {
+  background: color-mix(in oklab, var(--primary) 26%, transparent);
+}
+.lp .caret,
+.lp .peer {
+  display: inline-block;
+  width: max(1.5px, calc(2 * var(--u)));
+  height: 1.2em;
+  margin-inline-start: 1px;
+  vertical-align: -0.22em;
+}
+.lp .caret {
+  background: var(--editor-cursor);
+  animation: lp-blink 1s steps(1) infinite;
+}
+.lp .peer {
+  position: relative;
+  background: var(--pc);
+}
+.lp .peer b {
+  position: absolute;
+  bottom: 100%;
+  inset-inline-start: 0;
+  padding: 0.3em 0.6em;
+  border-radius: 0.45em 0.45em 0.45em 0;
+  background: var(--pc);
+  color: var(--peer-ink);
+  font: 600 0.62em/1.1 var(--font-sans);
+  white-space: nowrap;
+}
+
+/* feature tiles */
+.lp .tile {
+  --c: oklch(var(--tile-accent-l) var(--tile-accent-c) var(--h, 145));
+  --pad: 40px;
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 400px;
+  padding: var(--pad);
+}
+.lp .tile.head {
+  justify-content: flex-end;
+}
+.lp .tile.w {
+  grid-column: span 3;
+}
+.lp .tile .k {
+  font: 500 13px/1 var(--font-sans);
+  letter-spacing: 0.02em;
+  color: var(--c);
+}
+.lp .tile h3 {
+  font: 600 clamp(24px, 2.05cqw, 34px) / 1.15 var(--font-display);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.lp .tile p {
+  max-width: 42ch;
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.lp .viz {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 32px;
+}
+.lp .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--background);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 500 14px/1 var(--font-sans);
+}
+.lp a.pill-link {
+  color: inherit;
+  text-decoration: none;
+  transition: box-shadow 0.15s;
+}
+.lp a.pill-link:hover {
+  box-shadow: inset 0 0 0 1px var(--c);
+}
+.lp a.pill-link:focus-visible {
+  outline: 2px solid var(--c);
+  outline-offset: 2px;
+}
+.lp .pill small {
+  font: 400 13px/1 var(--font-sans);
+  color: var(--muted-foreground);
+}
+.lp .pill svg {
+  width: 16px;
+  height: 16px;
+  color: var(--c);
+}
+.lp .pill b {
+  font: 600 15px/1 var(--font-display);
+  color: var(--c);
+}
+/* footer (components/SiteFooter.tsx) */
+/* `auto` above: in a page shorter than the window it sits at the bottom */
+.lp .foot {
+  margin: auto var(--g) var(--g);
+  padding: 24px 0;
+}
+.lp .foot-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  padding: 0 44px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.lp .foot-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.lp a.foot-brand {
+  min-height: 44px;
+}
+.lp .foot-brand svg {
+  width: 18px;
+  height: 18px;
+}
+.lp .foot-brand b {
+  font: 600 17px/1 var(--font-sans);
+  letter-spacing: -0.03em;
+  color: var(--foreground);
+}
+.lp .foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.lp .foot nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+}
+.lp .foot nav a:hover {
+  color: var(--foreground);
+}
+
+@keyframes lp-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* tablet */
+@container lp (max-width: 1100px) {
+  .lp .hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .lp .h2 {
+    font-size: clamp(32px, 4.6cqw, 40px);
+  }
+  .lp .hero-copy {
+    padding: 64px 20px 44px;
+    gap: 30px;
+  }
+  .lp .hero h1 {
+    max-width: 12em;
+    font-size: clamp(40px, 6.4cqw, 56px);
+  }
+  .lp .tile,
+  .lp .tile.w {
+    --pad: 30px;
+    grid-column: span 3;
+    min-height: 350px;
+  }
+  .lp .tile.f,
+  .lp .tile.head {
+    grid-column: span 6;
+    min-height: 0;
+  }
+  .lp .tile.head {
+    padding: 36px;
+  }
+  .lp .tile h3 {
+    font-size: clamp(24px, 3.4cqw, 30px);
+  }
+  .lp .foot-in {
+    padding: 0 36px;
+  }
+}
+
+/* phone */
+/* The gap between boxes, their corner radius and the base text size are the
+   same on a phone as on a desktop, as drawn. Docs pages (`.lp.dx-page`) set
+   their own. */
+@container lp (max-width: 640px) {
+  .lp .boxes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp .box {
+    grid-column: auto;
+  }
+  .lp .hero-copy {
+    padding: 44px 12px 32px;
+    gap: 26px;
+  }
+  .lp .hero h1 {
+    font-size: 38px;
+  }
+  .lp .wins {
+    width: calc(90 * var(--s));
+    height: calc(137 * var(--s));
+    margin: calc(8 * var(--s)) 0;
+  }
+  .lp .win {
+    border-radius: calc(2 * var(--s));
+  }
+  .lp .win.os-win {
+    border-radius: calc(1.4 * var(--s));
+  }
+  .lp .win-a {
+    width: calc(56 * var(--s));
+  }
+  .lp .phone {
+    --pw: calc(46 * var(--s));
+    top: calc(40 * var(--s));
+  }
+  /* a narrow window drops the sidebar, as the app does */
+  .lp .win-in {
+    --u: calc(100cqw / 420);
+    aspect-ratio: 420 / 470;
+  }
+  .lp .am-side {
+    display: none;
+  }
+  .lp .os-mac .am-bar {
+    padding-left: calc(84 * var(--u));
+  }
+  .lp .am-scroll {
+    padding: calc(24 * var(--u)) calc(20 * var(--u));
+  }
+  .lp .h2 {
+    font-size: 32px;
+  }
+  .lp .tile,
+  .lp .tile.w,
+  .lp .tile.f,
+  .lp .tile.head {
+    --pad: 26px;
+    grid-column: auto;
+    min-height: 0;
+    padding: 26px;
+  }
+  .lp .tile h3 {
+    font-size: 25px;
+  }
+  .lp .foot-in {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp .caret {
+    animation: none;
+  }
+}
+
+/* ── Hero fit: the landing page's first screen ──
+   The beta banner and the landing hero together never outgrow the window, on
+   any screen: the hero is as tall as the window leaves it, the device stage
+   scales to the room it gets, and the copy tightens on short windows. Only a
+   window too short for the copy alone (about 330px) can still overflow.
+   Heights here use `svh`, not `dvh`: phone browsers change `dvh` as their
+   toolbar hides on scroll, which would rescale the devices mid-scroll. */
+.lp .hero-fit {
+  /* less one gap: the hero has no bottom padding of its own, so this leaves
+     the same gap under its boxes as around them */
+  --hero-max: calc(100vh - var(--site-banner-size, 0px) - var(--g));
+  /* what the stage would be if only its width decided */
+  --stage-nat: calc(
+    (100cqw - 3 * var(--g) - clamp(400px, 28cqw, 520px)) * 0.635
+  );
+  min-height: min(var(--hero-max), max(920px, var(--stage-nat)));
+}
+@supports (height: 100svh) {
+  .lp .hero-fit {
+    --hero-max: calc(100svh - var(--site-banner-size, 0px) - var(--g));
+  }
+}
+/* A stage that knows its height: the devices scale to whichever of its width
+   and height is the tighter. 63.5 is the devices' height plus their margins,
+   in stage units. */
+.lp .hero-fit .stage {
+  --s: min(1cqw, calc(100cqh / 63.5));
+  container-type: size;
+  min-height: 0;
+}
+/* Short windows: the copy tightens. Nothing moves at 640px tall and up. */
+.lp .hero-fit .hero-copy {
+  gap: clamp(12px, 5.6svh, 36px);
+  padding-block: clamp(16px, 6.25svh, 40px) clamp(16px, 7.5svh, 48px);
+}
+.lp .hero-fit h1 {
+  font-size: min(clamp(38px, 3cqw, 54px), 8.4svh);
+}
+@media (max-height: 460px) {
+  .lp:not(.dl) .hero-fit .hero-brand {
+    display: none;
+  }
+}
+
+/* tablet: the copy above, and the stage takes what is left of the window */
+@container lp (max-width: 1100px) {
+  .lp .hero-fit {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: var(--hero-max);
+  }
+  .lp .hero-fit .hero-copy {
+    flex: none;
+    gap: clamp(12px, 2.93svh, 30px);
+    padding-block: clamp(20px, 6.25svh, 64px) clamp(18px, 4.3svh, 44px);
+  }
+  .lp .hero-fit h1 {
+    font-size: min(clamp(40px, 6.4cqw, 56px), 5.5svh);
+  }
+  .lp .hero-fit .stage {
+    flex: 0 1 auto;
+    height: calc((100cqw - 2 * var(--g)) * 0.635);
+  }
+
+  /* a wide, short window (a tablet on its side): side by side again */
+  @media (orientation: landscape) and (min-width: 700px) {
+    .lp .hero-fit {
+      display: grid;
+      grid-template-columns: clamp(340px, 40cqw, 400px) minmax(0, 1fr);
+      max-height: none;
+      min-height: min(var(--hero-max), 920px);
+    }
+    .lp .hero-fit .hero-copy {
+      gap: clamp(12px, 5.6svh, 36px);
+      padding: clamp(16px, 6.25svh, 40px) 24px clamp(16px, 7.5svh, 48px) 32px;
+    }
+    .lp .hero-fit h1 {
+      max-width: none;
+      font-size: min(clamp(28px, 3.6cqw, 38px), 8.4svh);
+    }
+    .lp .hero-fit .stage {
+      height: auto;
+    }
+  }
+}
+
+/* phone: the devices keep their size and the stage crops them at the fold;
+   the phone slides up so its note stays in view */
+@container lp (max-width: 640px) {
+  .lp .hero-fit .hero-copy {
+    gap: clamp(12px, 3.2svh, 26px);
+    padding-block: clamp(18px, 5.5svh, 44px) clamp(16px, 4svh, 32px);
+  }
+  .lp .hero-fit h1 {
+    font-size: clamp(26px, 4.75svh, 38px);
+  }
+  .lp .hero-fit .stage {
+    --s: 1cqw;
+    place-items: start center;
+    height: calc((100cqw - 2 * var(--g)) * 1.53);
+  }
+  .lp .hero-fit .wins {
+    margin-top: clamp(3cqw, 12cqh, 8cqw);
+  }
+  .lp .hero-fit .phone {
+    top: clamp(6cqw, calc(100cqh - 62cqw), 40cqw);
+  }
 }

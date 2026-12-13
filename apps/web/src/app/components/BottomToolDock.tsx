@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 
-import useKeyboardInset from "../hooks/useKeyboardInset";
+import { useKeyboardMotion } from "../hooks/useKeyboardInset";
 
 interface BottomToolDockProps {
   children: ReactNode;
@@ -40,9 +40,13 @@ const CLICK_GRACE_MS = 1200;
  *
  * These obstacles do NOT add up: when the keyboard is open it already spans the
  * bottom safe-area region (the gesture bar sits behind it), so the offset is the
- * larger of the two stacks — keyboard inset + toolbar height, or the safe-area
- * inset — plus a base gap. The toolbar publishes `--keyboard-toolbar-height`
- * only while mounted (0px otherwise) and the keyboard inset is 0 when the
+ * larger of the two — the keyboard inset or the safe-area inset — plus the
+ * bar riding above it and a base gap. The keyboard toolbar, and the phone
+ * find bar (which stays up after the keyboard closes), publish
+ * `--keyboard-toolbar-height` only while mounted (0px otherwise), a phone
+ * page's bottom bar publishes
+ * `--editor-bottom-bar-height` the same way (it shows only while the keyboard is
+ * closed, so it stacks on the safe-area side), and the keyboard inset is 0 when the
  * keyboard is closed (or on platforms whose WebView resizes for the IME), so
  * this collapses to the plain safe-area placement when nothing overlaps.
  *
@@ -60,7 +64,7 @@ const CLICK_GRACE_MS = 1200;
  * `data-dock-passthrough`.
  */
 export function BottomToolDock({ children }: BottomToolDockProps) {
-  const keyboardInset = useKeyboardInset();
+  const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   const activatedAt = useRef(0);
 
   const handlePointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
@@ -101,9 +105,15 @@ export function BottomToolDock({ children }: BottomToolDockProps) {
 
   return (
     <div
-      className="fixed end-3 z-40 flex items-center gap-2"
+      // Desktop: tucked into the bottom corner, where the page's quiet status
+      // line sits (the count's text ends 25px from the window edge and sits
+      // 30px up, as drawn). Phone: a clear gap above the keyboard or the home
+      // bar; on Material above the docked bottom bar, 16px in from the edge.
+      className="fixed end-3 z-40 flex items-center gap-2 [--dock-gap:0.75rem] desktop:end-[17px] desktop:[--dock-gap:15px] material:end-4"
       style={{
-        bottom: `calc(0.75rem + max(${keyboardInset}px + var(--keyboard-toolbar-height, 0px), var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))))`,
+        bottom: `calc(var(--dock-gap) + max(${keyboardInset}px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--editor-bottom-bar-height, 0px)) + var(--keyboard-toolbar-height, 0px))`,
+        // Ride the keyboard on its own timing where the platform reports it.
+        transition: keyboardTiming && `bottom ${keyboardTiming}`,
       }}
       onPointerDownCapture={handlePointerDown}
       onClickCapture={handleClick}

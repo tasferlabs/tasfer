@@ -269,7 +269,6 @@ export function AddLanguageDialog({
     <Button
       type="button"
       variant="ghost"
-      size="sm"
       onClick={() => setConfirming(false)}
     >
       <ArrowLeft className="size-4" aria-hidden />
@@ -285,7 +284,6 @@ export function AddLanguageDialog({
     <Button
       type="button"
       variant="ghost"
-      size="sm"
       onClick={() => {
         onOpenChange(false);
         onAddFile();
@@ -350,10 +348,17 @@ export function AddLanguageDialog({
               <DrawerTitle>{title}</DrawerTitle>
               <DrawerDescription>{description}</DrawerDescription>
             </DrawerHeader>
-            <div className="flex min-h-0 flex-1 flex-col gap-4 px-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 material:px-6">
               {body}
             </div>
-            <DrawerFooter>{mobileFooter}</DrawerFooter>
+            {/* Apple stacks full-width pills. Material ends the sheet with
+                text buttons, the one that carries the step last. */}
+            <DrawerFooter
+              data-buttons="text"
+              className="material:flex-row-reverse material:flex-wrap material:justify-start material:px-3"
+            >
+              {mobileFooter}
+            </DrawerFooter>
           </div>
         </DrawerContent>
       </Drawer>

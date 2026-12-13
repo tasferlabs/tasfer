@@ -1055,14 +1055,18 @@ function renderCaretDecorations(
     }
 
     // Draw the caret in the decoration's color. Peer carets use their own
-    // themed width, independent of the local caret.
+    // themed width, independent of the local caret. The bar's ends are fully
+    // rounded, so it reads as a soft pill next to the rounded name label.
     ctx.fillStyle = caretColor;
-    ctx.fillRect(
+    ctx.beginPath();
+    ctx.roundRect(
       cursorPos.x,
       cursorPos.y,
       styles.remoteCursor.caretWidth,
       cursorPos.height,
+      styles.remoteCursor.caretWidth / 2,
     );
+    ctx.fill();
 
     // Optionally draw a name label above the cursor
     const labelText = decoration.label?.text;
@@ -1096,9 +1100,23 @@ function renderCaretDecorations(
       const isCursorRTL =
         getBlockDirection(directionContent, state.marks) === "rtl";
 
-      // In RTL, label extends to the left of cursor; in LTR, to the right
-      let labelX = isCursorRTL ? cursorPos.x - labelWidth : cursorPos.x;
       let labelY = cursorPos.y - labelHeight - styles.remoteCursor.labelGap;
+      // Keep out of the top padding while it is on screen (host chrome may
+      // overlay it); scrolled past it, only the viewport edge stops the label
+      const pushedDown = labelY < contentTop;
+      if (pushedDown) {
+        labelY = contentTop;
+      }
+
+      // In RTL, label extends to the left of cursor; in LTR, to the right.
+      // A label pushed down (first line) no longer sits above the caret but
+      // beside it, so it steps clear of the caret bar instead of covering it.
+      const sideGap = pushedDown ? styles.remoteCursor.labelPadding / 2 : 0;
+      let labelX = isCursorRTL
+        ? cursorPos.x - labelWidth - sideGap
+        : cursorPos.x +
+          (pushedDown ? styles.remoteCursor.caretWidth : 0) +
+          sideGap;
 
       // Prevent going off the right edge
       if (labelX + labelWidth > viewport.width) {
@@ -1107,11 +1125,6 @@ function renderCaretDecorations(
       // Prevent going off the left edge
       if (labelX < 0) {
         labelX = 0;
-      }
-      // Keep out of the top padding while it is on screen (host chrome may
-      // overlay it); scrolled past it, only the viewport edge stops the label
-      if (labelY < contentTop) {
-        labelY = contentTop;
       }
 
       // Draw label background

@@ -26,9 +26,9 @@
  * Returns 0 when nothing plausibly matches.
  */
 export function scoreMatch(target: string, query: string): number {
-  const q = query.trim().toLowerCase();
+  const q = fold(query.trim());
   if (!q) return 0;
-  const t = target.toLowerCase();
+  const t = fold(target);
   const idx = t.indexOf(q);
   if (idx < 0) return fuzzyScore(t, q);
 
@@ -49,8 +49,21 @@ export function scoreMatch(target: string, query: string): number {
 }
 
 /**
+ * Lowercase, and write Arabic the loose way people type it: every alef with a
+ * hamza or madda becomes a bare alef, and the short-vowel marks and the
+ * stretching dash are dropped. So "اعدادات" finds "إعدادات", and a label
+ * written with its vowels is found without them.
+ */
+function fold(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u0622\u0623\u0625\u0671]/g, "\u0627")
+    .replace(/[\u0640\u064B-\u065F\u0670]/g, "");
+}
+
+/**
  * Fuzzy score in [0, 0.42] for a query that is not a substring of `t` (both
- * already lowercased). Combines subsequence and typo matching and stays below
+ * already folded). Combines subsequence and typo matching and stays below
  * the 0.45 floor of a real substring match. Single characters are never fuzzy —
  * they would match almost anything.
  */

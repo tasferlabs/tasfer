@@ -129,8 +129,10 @@ function ComboboxInput({
       <div
         data-slot="combobox-trigger"
         className={cn(
-          "flex h-9 w-full items-center rounded-md border border-input bg-transparent px-3 shadow-xs transition-[color,box-shadow] dark:bg-input/30",
-          "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+          "chrome-text flex h-(--field-h) w-full items-center rounded-(--radius-field) border border-input bg-background px-(--field-px) transition-[color,box-shadow]",
+          "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring",
+          // Material: an outlined field with no fill, like `Input`.
+          "material:border-edge material:bg-transparent material:focus-within:border-primary",
           isDisabled && "pointer-events-none opacity-50",
           className,
         )}
@@ -142,7 +144,7 @@ function ComboboxInput({
           }
         }}
       >
-        <span className="flex-1 truncate text-sm">
+        <span className="flex-1 truncate">
           {ctx.value || <span className="text-muted-foreground">{placeholder}</span>}
         </span>
         {showTrigger && (
@@ -173,7 +175,7 @@ function ComboboxContent({
         align="start"
         sideOffset={6}
         className={cn(
-          "z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10",
+          "surface-popup chrome-text z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-(--radius-popup) text-popover-foreground",
           "animate-in fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2",
           className,
         )}
@@ -190,7 +192,7 @@ function ComboboxContent({
           <Command.Input
             value={ctx.search}
             onValueChange={ctx.setSearch}
-            className="h-8 w-full border-b border-input/30 bg-input/30 px-3 text-sm outline-none placeholder:text-muted-foreground"
+            className="chrome-text h-9 w-full border-b border-hairline bg-transparent px-3 outline-none placeholder:text-muted-foreground mobile:h-12 mobile:px-4 material:h-14 material:px-3"
             placeholder={t("editor.search", "Search...")}
           />
           {children}
@@ -216,11 +218,12 @@ function ComboboxList({
     <Command.List
       data-slot="combobox-list"
       className={cn(
-        "no-scrollbar max-h-72 overflow-y-auto overscroll-contain p-1",
+        // Material: 8px above and below the rows, as in a menu.
+        "no-scrollbar max-h-72 overflow-y-auto overscroll-contain p-1 material:px-0 material:py-2",
         className,
       )}
     >
-      <Command.Empty className="flex w-full justify-center py-2 text-center text-sm text-muted-foreground">
+      <Command.Empty className="flex w-full justify-center py-2 text-center text-muted-foreground">
         {t("common.noResults", "No results")}
       </Command.Empty>
       {typeof children === "function"
@@ -254,8 +257,9 @@ function ComboboxItem({
         ctx.setOpen(false)
       }}
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pe-8 ps-2 text-sm outline-hidden select-none",
-        "data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
+        // Material: a square 48px menu row, the check 24px at its end.
+        "relative flex min-h-(--menu-row-h) w-full cursor-default items-center gap-2 rounded-(--radius-control-sm) py-1 pe-8 ps-2 outline-hidden select-none mobile:rounded-[20px] mobile:ps-3 mobile:pe-10 material:gap-3 material:rounded-none material:pe-12 material:[&_svg:not([class*='size-'])]:size-6",
+        "data-[selected=true]:bg-hover",
         "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
         className,
       )}
@@ -263,8 +267,8 @@ function ComboboxItem({
     >
       {children}
       {isSelected && (
-        <span className="pointer-events-none absolute end-2 flex size-4 items-center justify-center">
-          <CheckIcon className="pointer-events-none size-4" />
+        <span className="pointer-events-none absolute end-2 flex size-4 items-center justify-center material:end-3 material:size-6">
+          <CheckIcon className="pointer-events-none size-4 material:size-6" />
         </span>
       )}
     </Command.Item>
@@ -285,7 +289,7 @@ function ComboboxLabel({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="combobox-label"
-      className={cn("px-2 py-1.5 text-xs text-muted-foreground", className)}
+      className={cn("chrome-text-xs px-2 py-1.5 font-semibold text-muted-foreground mobile:px-3 material:py-2 material:[font-size:var(--chrome-size-sm)] material:[line-height:var(--chrome-leading-sm)] material:font-medium", className)}
       {...props}
     />
   )
@@ -296,7 +300,7 @@ function ComboboxEmpty({ className, ...props }: React.ComponentProps<"div">) {
     <Command.Empty
       data-slot="combobox-empty"
       className={cn(
-        "flex w-full justify-center py-2 text-center text-sm text-muted-foreground",
+        "flex w-full justify-center py-2 text-center text-muted-foreground",
         className,
       )}
       {...props}
@@ -308,7 +312,7 @@ function ComboboxSeparator({ className, ...props }: React.ComponentProps<"div">)
   return (
     <Command.Separator
       data-slot="combobox-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
+      className={cn("-mx-1 my-1 h-px bg-hairline material:mx-0 material:my-2", className)}
       {...props}
     />
   )

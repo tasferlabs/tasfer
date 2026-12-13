@@ -1,6 +1,7 @@
 import React from "react";
 import { invariant } from "@shared/invariant";
 import { useGetSpaces, type ISpace } from "../api/spaces.api";
+import useLocalStorage from "../hooks/useLocalStorage";
 
 interface SpaceContextValue {
   spaces: ISpace[];
@@ -11,6 +12,14 @@ interface SpaceContextValue {
    * such as creating the very first page from an empty screen.
    */
   firstSpaceId: string | null;
+  /**
+   * The space the person was last in: the one holding the page they last had
+   * open, or the one they last opened in the phone drawer. Kept across
+   * restarts. For a screen with no page to go by, such as "Page not found",
+   * so it carries on where the person was. Null once that space is gone.
+   */
+  lastSpaceId: string | null;
+  setLastSpaceId: (id: string) => void;
   isLoading: boolean;
   loadError: Error | null;
 }
@@ -25,14 +34,23 @@ export function SpaceProvider({ children }: { children: React.ReactNode }) {
       ? spacesQuery.error
       : null;
 
+  const [storedLastSpaceId, setLastSpaceId] = useLocalStorage<string | null>(
+    "lastSpaceId",
+    null,
+  );
+  const lastSpaceId =
+    spaces.find((s) => s.id === storedLastSpaceId)?.id ?? null;
+
   const value = React.useMemo(
     () => ({
       spaces,
       firstSpaceId: spaces[0]?.id ?? null,
+      lastSpaceId,
+      setLastSpaceId,
       isLoading: spacesQuery.isLoading,
       loadError,
     }),
-    [spaces, spacesQuery.isLoading, loadError],
+    [spaces, lastSpaceId, setLastSpaceId, spacesQuery.isLoading, loadError],
   );
 
   return <SpaceContext.Provider value={value}>{children}</SpaceContext.Provider>;

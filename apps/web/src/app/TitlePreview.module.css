@@ -15,8 +15,8 @@
 .preview code {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-size: 0.9em;
-  background: var(--accent);
-  border-radius: 4px;
+  background: var(--hover);
+  border-radius: 5px;
   padding: 0 0.25em;
 }
 

@@ -1,10 +1,22 @@
+/* Calendar. Curved grey panels on the page colour, hairlines instead of
+   borders, system type. Green marks today and the one main action; every
+   event keeps its own colour.
+
+   Two breakpoints are in play:
+   - 640px decides which header controls show and how wide the time column is.
+     It predates the redesign and the grid maths leans on it, so it stays.
+   - The phone layout (the query `useMobileLayout()` uses) decides sheet and
+     touch sizes. */
+
 .container {
-  /* max-width: 1400px; */
   margin: 0 auto;
-  padding: 0 1rem 1rem;
+  /* The grid runs from the page area's start to its end. Under it sits only
+     the window's own edge: 8px in the desktop app, nothing in a browser tab. */
+  padding: 0 0 var(--window-inset, 0px);
   height: 100%;
   display: flex;
   flex-direction: column;
+  font-family: var(--font-chrome);
 }
 
 @media (max-width: 640px) {
@@ -12,6 +24,8 @@
     padding: 0;
   }
 }
+
+/* ── Top bar controls (portaled into the app header) ── */
 
 .header {
   display: flex;
@@ -22,130 +36,226 @@
 }
 
 .headerTitle {
-  font-size: 1rem;
+  font-family: var(--font-chrome);
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
   font-weight: 600;
+  color: var(--foreground);
   min-width: 0;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .headerNav {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 2px;
 }
 
 .headerNavButton {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control-sm);
   background: none;
-  border: 1px solid var(--border);
-  color: var(--foreground);
+  color: var(--muted-foreground);
   cursor: pointer;
-  padding: 0.25rem 0.5rem;
-  border-radius: 6px;
-  font-size: 0.8125rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
-.headerNavButton:hover {
-  background-color: var(--accent);
+.headerNavButton svg {
+  width: 16px;
+  height: 16px;
 }
 
 .todayButton {
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--foreground);
-  cursor: pointer;
-  border-radius: 6px;
-  font-size: 0.8125rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0.25rem 0.75rem;
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+  font-size: var(--chrome-size);
+  font-weight: 500;
+  cursor: pointer;
 }
 
-.todayButton:hover {
-  background-color: var(--accent);
+@media (hover: hover) {
+  .headerNavButton:hover {
+    background-color: var(--hover);
+    color: var(--foreground);
+  }
+
+  .todayButton:hover {
+    background-color: color-mix(in oklab, var(--foreground) 15%, transparent);
+  }
 }
 
-.todayButtonMobile {
+/* Throughout this file the finger's held state is `data-pressed` (see
+   press.ts) and `:active` is the mouse's. `--press-plain: 0` says the fill
+   is the whole held look, so the general dim stays off. */
+.headerNavButton:active:not([data-touch]),
+.todayButton:active:not([data-touch]),
+.headerNavButton[data-pressed],
+.todayButton[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.headerNavButton:focus-visible,
+.todayButton:focus-visible,
+.todayButtonMobile:focus-visible,
+.viewMenuTrigger:focus-visible,
+.miniCalTrigger:focus-visible,
+.viewToggleButton:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Phone: "Today" and the view menu, each its own capsule. The fill
+   comes from the shared `bar-button` class. */
+.todayButtonMobile,
+.viewMenuTrigger {
   display: none;
   align-items: center;
-  justify-content: center;
-  background: none;
+  gap: 6px;
   border: none;
   color: var(--foreground);
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  border-radius: 6px;
-  padding: 4px;
-  /* margin-inline-start: auto; */
 }
 
-.todayButtonMobile:hover {
-  background-color: var(--accent);
+.viewMenuTrigger svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
 }
 
-@media (max-width: 640px) {
-  .todayButtonMobile {
-    display: flex;
-  }
-
-  .headerNav {
-    display: none;
-  }
+.headerTitleDesktop {
+  padding-inline: 6px;
 }
 
 .headerTitleMobile {
   display: none;
-  font-size: 1rem;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
+/* Phone: the month, as a capsule that opens the month grid. The fill
+   itself comes from the shared `bar-button` class. */
 .miniCalTrigger {
   display: none;
   align-items: center;
-  gap: 4px;
-  background: none;
+  gap: 6px;
   border: none;
-  cursor: pointer;
-  padding: 0.25rem 0.5rem;
-  border-radius: 6px;
   color: var(--foreground);
+  font-size: 17px;
+  line-height: 22px;
+  cursor: pointer;
 }
 
-.miniCalTrigger:hover {
-  background-color: var(--accent);
+.miniCalTrigger svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
 }
 
-@media (max-width: 640px) {
-  .miniCalTrigger {
-    display: flex;
-  }
+.monthName {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The room the month capsule may use, between the back button and the view
+   switch. It only exists on a narrow window. */
+.monthSlot {
+  display: none;
+}
+
+/* Wraps "Today" and the view controls. On a wide window it is not a box at
+   all; on a phone it lines the capsules up at the end of the bar. */
+.viewGroup {
+  display: contents;
 }
 
 /* These sit in the top action bar, which sizes its own controls for a thumb on
    touch (Layout.module.css); these carry no shared button box, so they widen
    here. */
 @media (pointer: coarse) and (min-height: 601px) {
-  .todayButtonMobile,
-  .miniCalTrigger,
   .headerNavButton {
     min-inline-size: 2.75rem;
   }
 
-  .todayButtonMobile svg {
-    inline-size: 1.5rem;
-    block-size: 1.5rem;
+  .headerNavButton svg {
+    width: 22px;
+    height: 22px;
   }
 }
 
 @media (max-width: 640px) {
-  .headerTitleMobile {
-    display: flex;
+  .headerNav {
+    display: none;
   }
 
   .headerTitleDesktop {
+    display: none;
+  }
+
+  .headerTitleMobile,
+  .miniCalTrigger {
+    display: flex;
+  }
+
+  .todayButtonMobile,
+  .viewMenuTrigger {
+    display: flex;
+  }
+
+  .monthSlot {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    /* The bar spaces its controls 10px apart; the capsules sit 8px apart. */
+    margin-inline-end: -2px;
+  }
+
+  /* The month capsule is the one part of the bar that may give up width, so
+     nothing is ever pushed off the screen. */
+  .miniCalTrigger {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .viewGroup {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    /* With the bar's own 8px this leaves 12px at the end, as at the start. */
+    margin-inline: 0 4px;
+  }
+}
+
+/* The narrowest phones: tighter capsules, and the month gives up its chevron
+   so its short name still fits beside "Today". */
+@media (max-width: 360px) {
+  .monthSlot .miniCalTrigger,
+  .viewGroup .todayButtonMobile,
+  .viewGroup .viewMenuTrigger {
+    padding-inline: 12px;
+  }
+
+  .monthSlot .miniCalTrigger svg {
     display: none;
   }
 }
@@ -183,45 +293,64 @@
   direction: rtl;
 }
 
+/* The top margin leaves room for the first hour's label, which sits centred
+   on its line. A margin, not padding: pointer maths reads the grid's own box. */
 .timelineGrid {
   position: relative;
+  margin-top: 10px;
   cursor: crosshair;
   user-select: none;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Hour lines ── */
 
+/* Day view. The lines start after the hour column, as the week's do. */
 .hourLine {
   position: absolute;
-  inset-inline: 0;
+  inset-inline: var(--time-col, 56px) 0;
   height: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
   pointer-events: none;
 }
 
+/* The label stands in the hour column, centred on its line. */
 .timeLabel {
   position: absolute;
-  top: 2px;
-  inset-inline-start: 0;
-  width: 56px;
-  font-size: 0.7rem;
+  top: -8px;
+  inset-inline-end: 100%;
+  width: var(--time-col, 56px);
+  padding-inline-end: 8px;
+  font-size: 11px;
+  line-height: 16px;
   color: var(--muted-foreground);
   text-align: end;
-  padding-inline-end: 8px;
+  white-space: nowrap;
   user-select: none;
 }
 
 /* ── Event cards ── */
 
+/* A curved block in the event's own colour, mixed into the page colour. The
+   thin page-coloured ring keeps side-by-side blocks apart. */
 .eventCard {
+  --event-color: var(--page-color-default);
   position: absolute;
   inset-inline-start: 68px;
   inset-inline-end: 8px;
-  background-color: var(--card);
-  border: 1px solid var(--border);
-  border-inline-start: 3px solid var(--primary);
-  border-radius: 6px;
-  padding: 0px 10px 4px;
+  background-color: color-mix(
+    in oklab,
+    var(--event-color) 26%,
+    var(--background)
+  );
+  box-shadow: 0 0 0 1px var(--background);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  font-size: 12px;
+  line-height: 1.3;
   cursor: grab;
   overflow: hidden;
   z-index: 2;
@@ -230,30 +359,43 @@
   touch-action: none;
 }
 
-.eventCard:hover {
-  background-color: var(--accent);
+/* The event whose preview is open: a ring in its own colour. */
+.eventCardSelected {
+  box-shadow: 0 0 0 2px var(--event-color);
+  z-index: 3;
+}
+
+@media (hover: hover) {
+  .eventCard:hover {
+    background-color: color-mix(
+      in oklab,
+      var(--event-color) 36%,
+      var(--background)
+    );
+  }
+}
+
+.eventCard:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
 }
 
 .eventCardDraft {
-  background-color: color-mix(
-    in srgb,
-    var(--muted-foreground),
-    transparent 92%
-  );
-  border: 1px dashed var(--border);
-  border-inline-start: 3px dashed var(--muted-foreground);
-  opacity: 0.7;
+  background-color: color-mix(in oklab, var(--foreground) 8%, var(--background));
+  box-shadow: none;
+  border: 1px dashed var(--muted-foreground);
+  opacity: 0.8;
 }
 
 .eventCard:active {
   cursor: grabbing;
 }
 
-/* Short events: drop the card's bottom padding and its inherited line box, so
+/* Short events: drop the card's vertical padding and its inherited line box, so
    the title sits against the top edge instead of being pushed past the bottom
    one by the baseline of a 24px line. */
 .eventCardTight {
-  padding-bottom: 0;
+  padding-block: 0;
   line-height: 0;
 }
 
@@ -262,6 +404,7 @@
 .eventCardDot {
   padding: 0 4px;
   display: flex;
+  flex-direction: row;
   align-items: center;
   border-radius: 4px;
   /* The card keeps the event's true height, which can be thinner than the dot;
@@ -290,27 +433,43 @@
 }
 
 .eventTitle {
-  font-weight: 500;
-  font-size: 0.8125rem;
-  line-height: 1;
+  flex: none;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.3;
   color: var(--foreground);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   text-decoration: none;
   cursor: pointer;
-  display: inline-block;
-  width: min-content;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
 }
 
-.eventTitle:hover {
-  text-decoration: underline;
+/* A short block centres its one line, with room for the letters' tails. */
+.eventCardTight {
+  justify-content: center;
+}
+
+.eventCardTight .eventTitle {
+  line-height: 1.25;
+}
+
+@media (hover: hover) {
+  .eventTitle:hover {
+    text-decoration: underline;
+  }
 }
 
 .eventTime {
-  font-size: 0.7rem;
-  color: var(--muted-foreground);
-  margin-top: 1px;
+  flex: none;
+  font-size: 12px;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .eventInline {
@@ -327,8 +486,8 @@
 }
 
 .eventTimeInline {
-  font-size: 0.6rem;
-  color: var(--muted-foreground);
+  font-size: 11px;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -337,26 +496,38 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  font-size: 0.65rem;
-  color: var(--muted-foreground);
+  flex: none;
+  font-size: 11px;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-top: 1px;
+}
+
+/* Week columns are narrow: a tighter curve keeps the title readable. */
+.weekColumn .eventCard {
+  border-radius: 8px;
 }
 
 /* ── Event preview popover ── */
 
+/* A panel floating beside its event: 16px corners, a hairline and a drop
+   shadow, with rows inset 6px and the page in a card at the bottom. */
 .previewPopover {
+  --preview-radius: 16px;
   position: fixed;
-  background-color: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  background-color: var(--panel);
+  border-radius: var(--preview-radius);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    0 18px 44px var(--float-shade);
   z-index: 50;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  font-family: var(--font-chrome);
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
 }
 
 :global(body.electron) .previewPopover {
@@ -364,11 +535,12 @@
 }
 
 .previewPopoverHeader {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  height: 40px;
+  padding-inline: 10px 6px;
   cursor: grab;
 }
 
@@ -378,51 +550,60 @@
 
 .previewGripIcon {
   color: var(--muted-foreground);
-  opacity: 0.5;
-  transition: opacity 0.15s;
-}
-
-.previewPopoverHeader:hover .previewGripIcon {
-  opacity: 0.8;
 }
 
 .previewHeaderActions {
   display: flex;
   align-items: center;
-  gap: 12px;
 }
 
-.previewCloseBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
+.previewHeaderActions svg {
+  stroke-width: var(--icon-stroke);
 }
 
-.previewCloseBtn:hover {
-  background-color: var(--accent);
-  color: var(--foreground);
-}
-
+.previewCloseBtn,
 .previewDeleteIconBtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: none;
-  color: var(--destructive);
+  border-radius: var(--radius-control-sm);
+  background: none;
   cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
 }
 
-.previewDeleteIconBtn:hover:not(:disabled) {
-  background-color: var(--accent);
+/* Archiving deletes nothing, so its button is grey like the others. */
+.previewCloseBtn,
+.previewDeleteIconBtn {
+  color: var(--muted-foreground);
+}
+
+@media (hover: hover) {
+  .previewCloseBtn:hover,
+  .previewDeleteIconBtn:hover:not(:disabled) {
+    background-color: var(--hover);
+    color: var(--foreground);
+  }
+}
+
+.previewCloseBtn:active:not([data-touch]),
+.previewDeleteIconBtn:active:not(:disabled, [data-touch]),
+.previewCloseBtn[data-pressed],
+.previewDeleteIconBtn[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.previewCloseBtn:focus-visible,
+.previewDeleteIconBtn:focus-visible,
+.previewTaskInfoIcon:focus-visible,
+.previewTypeToggleButton:focus-visible,
+.draftSectionHeaderAction:focus-visible,
+.parentSearchClear:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
 }
 
 .previewDeleteIconBtn:disabled {
@@ -430,23 +611,121 @@
   cursor: default;
 }
 
+/* The popover's rows, 6px in from its edges. They give way (and scroll) before
+   the page card under them does. */
+.previewRows {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px 6px;
+  overflow-y: auto;
+}
+
+/* One row: a grey 15px icon, then its text. A row that does something is a
+   button or a link and lights up under the pointer. */
 .previewRow {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--foreground);
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+  text-align: start;
+  text-decoration: none;
+}
+
+.previewRowButton {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .previewRowButton:hover {
+    background-color: var(--hover);
+  }
+}
+
+.previewRowButton:active:not([data-touch]),
+.previewRowButton[data-pressed],
+.previewRowButton[aria-expanded="true"] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.previewRowButton:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
 }
 
 .previewRowIcon {
+  width: 16px;
+  height: 16px;
   color: var(--muted-foreground);
   flex-shrink: 0;
+}
+
+.previewRows .previewRowIcon {
+  width: 15px;
+  height: 15px;
+  stroke-width: var(--icon-stroke);
+}
+
+.previewRowText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+
+/* A row's action that is off for now, with the reason beside it. */
+button.previewRowText {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+
+button.previewRowText:disabled {
+  color: var(--muted-foreground);
+  cursor: default;
+}
+
+/* The date row is the shared picker's own button, which takes no icon: the
+   icon stands over the button's start instead, so the whole row is the hit
+   area. */
+.previewPickRow {
+  position: relative;
+  flex: none;
+}
+
+.previewPickRow > .previewRowIcon {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  inset-inline-start: 8px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.previewPickRow > .previewRow {
+  padding-inline-start: 33px;
 }
 
 /* Read-only space name, sitting where a draft shows its space select. */
 .previewSpaceName {
   flex: 1;
   min-width: 0;
-  font-size: 0.8125rem;
+  font-size: var(--chrome-size);
   color: var(--foreground);
   white-space: nowrap;
   overflow: hidden;
@@ -456,121 +735,57 @@
 .previewTitleRow {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding-inline: 12px;
 }
 
-/* Mobile: collapsed schedule summary that expands into the rows above. */
-.previewDetails {
-  display: flex;
-  flex-direction: column;
-}
-
-.previewDetailsSummary {
-  display: flex;
-  align-items: center;
+.previewRows .previewTitleRow {
   gap: 10px;
-  width: 100%;
-  padding: 10px 12px;
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  text-align: start;
-  cursor: pointer;
-}
-
-.previewDetailsSummary:hover {
-  background-color: var(--accent);
-}
-
-.previewDetailsSummaryText {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-
-.previewDetailsSummaryPrimary {
-  font-size: 0.875rem;
-  color: var(--foreground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.previewDetailsSummaryMeta {
-  font-size: 0.75rem;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.previewDetailsChevron {
-  color: var(--muted-foreground);
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.previewDetailsChevronOpen {
-  transform: rotate(180deg);
-}
-
-.previewDetailsBody {
-  overflow: hidden;
-}
-
-.previewTaskToggle {
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 2px 10px;
-  font-size: 0.8125rem;
-  color: var(--foreground);
-  cursor: pointer;
-}
-
-.previewTaskToggle:hover:not(:disabled) {
-  background-color: var(--accent);
-}
-
-.previewTaskToggle:disabled {
-  opacity: 0.5;
-  cursor: default;
+  padding-inline: 8px;
 }
 
 .previewTaskInfoIcon {
-  display: inline-flex;
-  align-items: center;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   background: none;
   border: none;
   padding: 0;
+  border-radius: var(--radius-control-sm);
   color: var(--muted-foreground);
   cursor: pointer;
   flex-shrink: 0;
 }
 
+.previewTaskInfoIcon svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Page / Task: a two-part switch in a grey track, like Day / Week. The chosen
+   part is lifted onto the page colour with a hairline around it, not green. */
 .previewTypeToggleGroup {
   display: flex;
-  gap: 2px;
-  background-color: var(--accent);
-  border-radius: 6px;
   padding: 2px;
+  border-radius: 9px;
+  background-color: var(--hover);
 }
 
 .previewTypeToggleButton {
-  background: none;
-  border: none;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  padding: 2px 10px;
-  border-radius: 4px;
-  font-size: 0.8125rem;
-  font-weight: 500;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  min-height: 26px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-control-sm);
+  background: none;
+  color: var(--muted-foreground);
+  font-size: var(--chrome-size);
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .previewTypeToggleButton:hover {
@@ -578,84 +793,121 @@
 }
 
 .previewTypeToggleActive {
-  background-color: var(--card);
+  background-color: var(--background);
+  box-shadow: 0 0 0 1px var(--hairline);
   color: var(--foreground);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
-.previewOpenLink {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.8125rem;
-  color: var(--primary);
-  text-decoration: none;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.previewOpenLink:hover {
-  text-decoration: underline;
-}
-
+/* The page itself, in a card on the page colour at the bottom of the
+   popover. It takes whatever height the rows leave. */
 .previewEditorArea {
-  flex: 1;
+  flex: 1 1 0;
+  min-height: 96px;
+  margin: 0 6px 6px;
   overflow: hidden;
-  min-height: 0;
+  border-radius: 12px;
+  background-color: var(--background);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 
 /* Draft title field leads the desktop popover, above the schedule rows. */
 .previewDraftTitleArea {
-  padding-top: 12px;
+  flex: none;
+  padding-block: 2px 6px;
 }
 
-/* Scrollable middle of the desktop draft popover: the drill-down parent rows
-   grow vertically, and the footer stays pinned below. */
+/* Middle of the desktop draft popover: as tall as its rows, scrolling once
+   the drill-down parent rows outgrow the popover; the footer stays pinned
+   below. */
 .previewDraftScroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 0 1 auto;
 }
 
 .previewDraftFooter {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--border);
+  padding: 10px;
+  border-top: 1px solid var(--hairline);
 }
 
 /* ---------------------------------------------------------------------------
- * Mobile draft (new-event) sheet — Google-Calendar-style chrome.
+ * Phone draft (new-event) sheet.
  * ------------------------------------------------------------------------- */
 
-/* Top action bar: Cancel (start) · expand · Save (end). */
-.draftTopBar {
+/* Top of a phone sheet: a round button, the centred title, and either the
+   sheet's one green pill or an empty slot that keeps the title centred. */
+.sheetTop {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   flex-shrink: 0;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  min-height: 60px;
+  padding: 8px 14px 6px;
 }
 
-.draftTopBarAction {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 8px 10px;
-  font-size: 1rem;
-  color: var(--primary);
-  border-radius: 8px;
+/* The bottom sheet's own grabber already leaves 6px under it. */
+:global([data-slot="bottom-sheet-panel"]) .sheetTop {
+  min-height: 54px;
+  padding-top: 2px;
 }
 
-.draftTopBarAction:hover {
-  background-color: var(--accent);
-}
-
-.draftTopBarSave {
+.sheetTitle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 17px;
+  line-height: 22px;
   font-weight: 600;
+  text-align: center;
+  color: var(--foreground);
+}
+
+/* The cards under the top row. It scrolls when the sheet is shorter than its
+   cards; no overscroll, so a pull down at the top moves the sheet instead. */
+.sheetBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 12px 30px;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+}
+
+.sheetBody :global(.list-row):disabled {
+  cursor: default;
+}
+
+.sheetBody :global(.list-row.text-destructive):disabled {
+  opacity: 0.5;
+}
+
+/* Page / Task is the shared `Tabs` (see `typeSwitch` in EventPreview). */
+
+/* Drawn by the Material look only (see the Material block at the end of this
+   file): the icon that stands at the start of the date row, and today's
+   number in the bar's "Today" button. */
+.sheetDateIcon,
+.todayBadge {
+  display: none;
+}
+
+/* A task's own text, edited in place: page colour and a hairline, as a field
+   inside a panel. */
+.sheetEditor {
+  flex-shrink: 0;
+  height: 200px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background-color: var(--background);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 
 /* Scrollable body of the draft sheet. No overscroll: at the top boundary a
@@ -668,6 +920,12 @@
   overscroll-behavior-y: none;
   display: flex;
   flex-direction: column;
+  gap: 18px;
+  /* The title field sits flush with the top edge, where the scroller would
+     clip its 3px focus ring. The top padding makes room for the ring and the
+     matching negative margin keeps every row where it was. */
+  margin-top: -3px;
+  padding: 3px 12px 30px;
 }
 
 /* The "Add title" editor sits at the top and grows only when its title wraps.
@@ -682,7 +940,7 @@
 }
 
 .draftSection {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
   padding: 4px 0;
 }
 
@@ -690,33 +948,65 @@
   border-top: none;
 }
 
+/* In the draft sheet each group of fields is its own curved card. */
+.draftScroll .draftSection,
+.sheetBody .draftSection {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 0;
+  border-top: none;
+  border-radius: var(--radius-card);
+  background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.draftScroll .draftTitleWrap {
+  padding-block: 0;
+  min-height: 44px;
+}
+
+/* The phone sheets' rows carry no leading icon, and neither does the title. */
+.draftScroll .previewTitleRow {
+  padding-inline: 0;
+}
+
+.draftScroll .previewTitleRow > svg {
+  display: none;
+}
+
 .draftSectionHeader {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px 4px;
-  font-size: 0.8125rem;
+  gap: 8px;
+  padding: 6px 12px 2px;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
 }
 
 /* Trailing action in a draft section header (the parent-picker search toggle). */
 .draftSectionHeaderAction {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   margin-inline-start: auto;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-control-sm);
   background: none;
   color: var(--muted-foreground);
   cursor: pointer;
 }
 
-.draftSectionHeaderAction:hover,
-.draftSectionHeaderActionActive {
-  background: var(--accent);
+.draftSectionHeaderAction:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.draftSectionHeaderActionActive,
+.draftSectionHeaderActionActive:hover {
+  background: var(--selected);
   color: var(--foreground);
 }
 
@@ -727,27 +1017,31 @@
   padding: 4px 12px 8px;
 }
 
+/* A field inside a panel: page colour and a hairline. */
 .parentSearchInputRow {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-inline: 8px;
+  height: var(--field-h);
+  padding-inline: var(--field-px);
   border: 1px solid var(--input);
-  border-radius: 6px;
+  border-radius: var(--radius-field);
+  background-color: var(--background);
 }
 
 .parentSearchInputRow:focus-within {
   border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--ring);
 }
 
 .parentSearchInput {
   flex: 1;
   min-width: 0;
-  height: 30px;
+  height: 100%;
   border: none;
   background: none;
   outline: none;
-  font-size: 0.875rem;
+  font-size: var(--chrome-size);
   color: var(--foreground);
 }
 
@@ -756,13 +1050,13 @@
 }
 
 .parentSearchClear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 50%;
   background: none;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -782,19 +1076,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  min-height: var(--menu-row-h);
+  padding: 0 8px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: var(--chrome-size);
   text-align: start;
   cursor: pointer;
 }
 
 /* Hover moves the highlight (mouseenter), so active covers both inputs. */
 .parentSearchItemActive {
-  background: var(--accent);
+  background: var(--selected);
 }
 
 .parentSearchTitle,
@@ -811,13 +1106,13 @@
 }
 
 .parentSearchPath {
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-xs);
   color: var(--muted-foreground);
 }
 
 .parentSearchEmpty {
   padding: 12px 8px;
-  font-size: 0.8125rem;
+  font-size: var(--chrome-size-sm);
   color: var(--muted-foreground);
   text-align: center;
 }
@@ -832,9 +1127,11 @@
 
 .draftTagRow {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  /* Room for the focus ring, which the scroller would otherwise clip. */
+  padding: 3px;
+  margin: -3px;
   scrollbar-width: none;
 }
 
@@ -846,7 +1143,7 @@
    row's depth rather than its position: the "Recent" shortcut row sits above
    the top level without being part of the path. */
 .draftTagRowNested {
-  padding-inline-start: 16px;
+  padding-inline-start: 19px;
 }
 
 /* Caption over the shortcut row — the only row that isn't a level of the tree,
@@ -862,8 +1159,8 @@
   border: none;
   background: none;
   color: var(--muted-foreground);
-  font-size: 0.6875rem;
-  letter-spacing: 0.02em;
+  font-size: var(--chrome-size-xs);
+  line-height: var(--chrome-leading-xs);
   cursor: pointer;
   /* Sits directly on its row rather than midway between two. */
   margin-bottom: -2px;
@@ -890,7 +1187,7 @@
 }
 
 .draftTagRowLabel:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -905,7 +1202,6 @@
     align-self: stretch;
     min-block-size: 2.75rem;
     gap: 8px;
-    font-size: 0.8125rem;
   }
 
   .draftTagRowLabel svg {
@@ -918,6 +1214,7 @@
   }
 }
 
+/* A parent tag: a grey pill with a hairline. */
 .draftTag {
   display: inline-flex;
   align-items: center;
@@ -926,38 +1223,49 @@
   /* Cap relative to the row, not the viewport: the picker also renders inside
      the ~400px desktop draft popover. */
   max-width: min(60vw, 100%);
-  padding: 6px 12px;
-  border: 1px solid var(--border);
+  min-height: 28px;
+  padding: 0 12px;
+  border: none;
   border-radius: 999px;
-  background: none;
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline);
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: var(--chrome-size);
   cursor: pointer;
 }
 
-.draftTag:hover {
-  background-color: var(--accent);
+@media (hover: hover) {
+  .draftTag:hover {
+    background-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+  }
 }
 
 /* The rows are one tab stop with the arrows moving between tags, so the ring is
    the only thing saying where the keyboard is. */
 .draftTag:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
+  outline: 3px solid var(--ring);
+  outline-offset: 0;
 }
 
 /* An open branch can also be the selected parent, so the selected fill is
    declared last and wins where both apply. */
 .draftTagOpen {
-  border-color: var(--muted-foreground);
-  background-color: var(--accent);
+  background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--muted-foreground);
 }
 
-.draftTagSelected {
-  border-color: var(--primary);
-  background-color: color-mix(in srgb, var(--primary) 14%, transparent);
-  color: var(--primary);
+/* The chosen parent: the text colour as the fill. Grey does the work here;
+   green stays with the Save button. */
+.draftTagSelected,
+.draftTagSelected:hover {
+  background-color: var(--foreground);
+  box-shadow: none;
+  color: var(--background);
   font-weight: 500;
+}
+
+.draftTagSelected .draftTagChevron {
+  color: inherit;
 }
 
 .draftTagDot {
@@ -993,6 +1301,96 @@
   transform: scaleX(-1) rotate(90deg);
 }
 
+/* ── The parent picker inside the desktop popover ──
+   One more row ("Parent page", with the search button at its end), then the
+   tags under it, lined up with the rows' text. A tag is a small pill tinted
+   with its page's own colour instead of carrying a dot. */
+
+.previewRows .draftSectionHeader {
+  flex: none;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+}
+
+.previewRows .draftSectionHeaderAction {
+  width: 24px;
+  height: 24px;
+}
+
+.previewRows .draftSectionHeaderAction svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: var(--icon-stroke);
+}
+
+.previewRows .parentSearch {
+  flex: none;
+  padding-block: 0 8px;
+  padding-inline: 33px 8px;
+}
+
+.previewRows .draftTagLevels {
+  flex: none;
+  padding-block: 0 8px;
+  padding-inline: 33px 8px;
+}
+
+/* The caption is plain small type here; its chevron still folds the row. */
+.previewRows .draftTagRowLabel > svg:first-child {
+  display: none;
+}
+
+/* Tags wrap instead of running off the edge; a long list scrolls in place. */
+.previewRows .draftTagRow {
+  flex-wrap: wrap;
+  max-height: 90px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.previewRows .draftTag {
+  gap: 4px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0 10px;
+  background-color: color-mix(
+    in oklab,
+    var(--tag-color, var(--page-color-default)) 22%,
+    var(--background)
+  );
+  box-shadow: none;
+  font-size: var(--chrome-size-sm);
+  font-weight: 500;
+}
+
+@media (hover: hover) {
+  .previewRows .draftTag:hover {
+    background-color: color-mix(
+      in oklab,
+      var(--tag-color, var(--page-color-default)) 32%,
+      var(--background)
+    );
+  }
+}
+
+.previewRows .draftTagDot {
+  display: none;
+}
+
+.previewRows .draftTagOpen {
+  box-shadow: inset 0 0 0 1px var(--muted-foreground);
+}
+
+.previewRows .draftTagSelected,
+.previewRows .draftTagSelected:hover {
+  background-color: var(--foreground);
+  box-shadow: none;
+  color: var(--background);
+}
+
 .previewResizeBarTop {
   position: absolute;
   top: 0;
@@ -1008,11 +1406,11 @@
   top: 0;
   inset-inline: 0;
   height: 2px;
-  background-color: var(--primary);
+  background-color: var(--muted-foreground);
   opacity: 0;
   transition: opacity 0.15s;
-  border-start-start-radius: 8px;
-  border-start-end-radius: 8px;
+  border-start-start-radius: var(--preview-radius, 16px);
+  border-start-end-radius: var(--preview-radius, 16px);
   border-end-end-radius: 0;
   border-end-start-radius: 0;
 }
@@ -1038,13 +1436,13 @@
   inset-inline-start: 0;
   bottom: 0;
   width: 2px;
-  background-color: var(--primary);
+  background-color: var(--muted-foreground);
   opacity: 0;
   transition: opacity 0.15s;
-  border-start-start-radius: 8px;
+  border-start-start-radius: var(--preview-radius, 16px);
   border-start-end-radius: 0;
   border-end-end-radius: 0;
-  border-end-start-radius: 8px;
+  border-end-start-radius: var(--preview-radius, 16px);
 }
 
 .previewResizeBarLeft:hover::after {
@@ -1068,12 +1466,12 @@
   inset-inline-end: 0;
   bottom: 0;
   width: 2px;
-  background-color: var(--primary);
+  background-color: var(--muted-foreground);
   opacity: 0;
   transition: opacity 0.15s;
   border-start-start-radius: 0;
-  border-start-end-radius: 8px;
-  border-end-end-radius: 8px;
+  border-start-end-radius: var(--preview-radius, 16px);
+  border-end-end-radius: var(--preview-radius, 16px);
   border-end-start-radius: 0;
 }
 
@@ -1096,13 +1494,13 @@
   inset-inline: 0;
   bottom: 0;
   height: 2px;
-  background-color: var(--primary);
+  background-color: var(--muted-foreground);
   opacity: 0;
   transition: opacity 0.15s;
   border-start-start-radius: 0;
   border-start-end-radius: 0;
-  border-end-end-radius: 8px;
-  border-end-start-radius: 8px;
+  border-end-end-radius: var(--preview-radius, 16px);
+  border-end-start-radius: var(--preview-radius, 16px);
 }
 
 .previewResizeBarBottom:hover::after {
@@ -1189,6 +1587,9 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  font-family: var(--font-chrome);
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
 }
 
 /* ── Snap zone indicator ── */
@@ -1199,8 +1600,8 @@
   inset-inline-start: 0;
   bottom: 0;
   /* width is set dynamically via inline style to match sidebar bounds */
-  background: color-mix(in srgb, var(--primary), transparent 85%);
-  border-inline-end: 2px dashed var(--primary);
+  background: var(--selected);
+  border-inline-end: 2px dashed var(--muted-foreground);
   z-index: 100;
   pointer-events: none;
 }
@@ -1211,7 +1612,7 @@
   justify-content: center;
   height: 100%;
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: var(--chrome-size);
 }
 
 /* ── Resize handle ── */
@@ -1222,10 +1623,6 @@
   bottom: 0;
   height: 8px;
   cursor: ns-resize;
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-  border-end-end-radius: 6px;
-  border-end-start-radius: 6px;
   touch-action: none;
 }
 
@@ -1238,42 +1635,43 @@
   width: 24px;
   height: 3px;
   border-radius: 2px;
-  background-color: var(--muted-foreground);
+  background-color: var(--foreground);
   opacity: 0;
   transition: opacity 0.15s;
 }
 
 .eventCard:hover .resizeHandle::after {
-  opacity: 0.5;
+  opacity: 0.3;
 }
 
 .resizeHandle:hover::after {
-  opacity: 1 !important;
+  opacity: 0.6 !important;
 }
-
-/* ── Drag overlay (follows cursor during move) ── */
 
 /* ── Drop ghost (snapped preview on grid during move) ── */
 
+/* Where a dragged event will land: a grey dashed outline. Grey on purpose, so
+   it never reads as a second event or as the main action. */
 .dropGhost {
   position: absolute;
   inset-inline-start: 68px;
   inset-inline-end: 8px;
-  background-color: color-mix(in srgb, var(--primary), transparent 85%);
-  border: 2px dashed var(--primary);
-  border-radius: 6px;
+  background-color: var(--selected);
+  border: 1.5px dashed var(--muted-foreground);
+  border-radius: 8px;
   z-index: 1;
   pointer-events: none;
   box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .dropGhostTime {
   font-size: 0.7rem;
-  font-weight: 500;
-  color: var(--primary);
+  font-weight: 600;
+  color: var(--foreground);
 }
 
 /* Short ghosts can't hold the label inside, so it sits just under the box
@@ -1289,10 +1687,10 @@
   margin-inline-start: auto;
   font-size: 0.65rem;
   font-weight: 600;
-  color: var(--primary-foreground);
-  background-color: var(--primary);
-  border-radius: 4px;
-  padding: 1px 6px;
+  color: var(--background);
+  background-color: var(--foreground);
+  border-radius: 999px;
+  padding: 1px 7px;
   align-self: flex-start;
 }
 
@@ -1301,12 +1699,15 @@
 .resizeTimeLabel {
   position: absolute;
   inset-inline-start: 0;
-  width: 56px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--primary);
-  text-align: end;
+  width: var(--time-col, 56px);
   padding-inline-end: 8px;
+  background-color: var(--background);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--foreground);
+  text-align: end;
+  white-space: nowrap;
   transform: translateY(-8px);
   z-index: 5;
   pointer-events: none;
@@ -1318,9 +1719,9 @@
   position: absolute;
   inset-inline-start: 68px;
   inset-inline-end: 8px;
-  background-color: color-mix(in srgb, var(--primary), transparent 80%);
-  border: 2px solid var(--primary);
-  border-radius: 6px;
+  background-color: var(--selected);
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 8px;
   z-index: 3;
   pointer-events: none;
   display: flex;
@@ -1328,159 +1729,253 @@
   padding: 2px 10px;
   box-sizing: border-box;
   min-height: 24px;
+  font-variant-numeric: tabular-nums;
 }
 
 .dragPreviewTime {
   font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--primary);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.weekColumn .dropGhost,
+.weekColumn .dragPreview {
+  border-radius: 8px;
+  padding-inline: 6px;
+}
+
+.weekColumn .dropGhostTime,
+.weekColumn .dragPreviewTime {
+  white-space: nowrap;
+}
+
+/* A week column narrower than the time range (a phone, or a desktop window
+   squeezed by its sidebars) can't hold the label inside the box. The start and
+   end then stand in the hour gutter, in place of the hour labels they cover. */
+.weekDragTime {
+  display: none;
+  position: absolute;
+  inset-inline: 0;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--foreground);
+  text-align: end;
+  white-space: nowrap;
+  padding-inline-end: 8px;
+  transform: translateY(-8px);
+  pointer-events: none;
+}
+
+@container (max-width: 800px) {
+  .weekDragTime {
+    display: block;
+  }
+
+  .weekTimeLabel[data-under-drag-time] {
+    visibility: hidden;
+  }
+
+  .weekColumn .dropGhostTime,
+  .weekColumn .dragPreviewTime {
+    display: none;
+  }
 }
 
 /* ── All-day section ── */
 
 .allDaySection {
-  border-bottom: 1px solid var(--border);
-  padding: 8px 0;
+  padding: 0 0 8px;
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
-  padding-inline-start: 68px;
+  /* Lined up with the blocks in the first column: the hour column, then 3px. */
+  padding-inline: 59px 6px;
 }
 
+/* Same colouring as a block on the grid: the page's own colour, or grey. */
 .allDayBadge {
-  background-color: color-mix(in srgb, var(--primary), transparent 85%);
-  color: var(--primary);
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 0.8125rem;
+  --event-color: var(--page-color-default);
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background-color: color-mix(
+    in oklab,
+    var(--event-color) 24%,
+    var(--background)
+  );
+  color: var(--foreground);
+  font-size: var(--chrome-size-sm);
   font-weight: 500;
   cursor: pointer;
 }
 
-.allDayBadge:hover {
-  background-color: color-mix(in srgb, var(--primary), transparent 70%);
+@media (hover: hover) {
+  .allDayBadge:hover {
+    background-color: color-mix(
+      in oklab,
+      var(--event-color) 36%,
+      var(--background)
+    );
+  }
+}
+
+.allDayBadge:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
 }
 
 /* ── View toggle ── */
 
+/* Day / Week: a two-part switch in a grey track. The chosen part is lifted
+   onto the page colour with a hairline around it. */
 .viewToggle {
   display: flex;
-  gap: 2px;
-  /* margin-left: auto; */
-  background-color: var(--accent);
-  border-radius: 6px;
   padding: 2px;
+  border-radius: 9px;
+  background-color: var(--hover);
 }
 
-.viewToggleButton {
-  background: none;
+.viewToggle .viewToggleButton {
+  min-height: 26px;
+  padding: 0 12px;
   border: none;
+  border-radius: var(--radius-control-sm);
+  background: none;
   color: var(--muted-foreground);
-  cursor: pointer;
-  padding: 0.25rem 0.75rem;
-  border-radius: 4px;
-  font-size: 0.8125rem;
+  font-size: var(--chrome-size);
   font-weight: 500;
+  cursor: pointer;
 }
 
-.viewToggleButton:hover {
+.viewToggle .viewToggleButton:hover {
   color: var(--foreground);
 }
 
-.viewToggleActive {
-  background-color: var(--card);
+.viewToggle .viewToggleActive {
+  background-color: var(--background);
+  box-shadow: 0 0 0 1px var(--hairline);
   color: var(--foreground);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
-@media (min-width: 640px) {
+@media (min-width: 641px) {
   .viewToggle {
     margin-inline-start: auto;
   }
 }
 
-/* ── Day view sticky header ── */
+/* Phone: the view menu replaces the switch. */
+@media (max-width: 640px) {
+  .viewToggle {
+    display: none;
+  }
+}
 
-.dayHeader {
+/* ── Day strip: the shown day (day view) or the week (week view) ── */
+
+/* On a wide window the strip sits bare on the page colour: each day is its
+   name, then its number in a disc, lined up with the column under it. The
+   phone layout turns it into a curved card (see the phone block below). */
+.dayHeader,
+.weekHeader {
+  --time-col: 56px;
+  position: relative;
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  height: 56px;
   background-color: var(--background);
+  isolation: isolate;
 }
-
-.dayHeaderDay {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 6px 0;
-  gap: 2px;
-}
-
-/* ── Week view ── */
 
 .weekHeader {
-  display: flex;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-  background-color: var(--background);
   position: sticky;
   top: 0;
   z-index: 5;
 }
 
 .weekTimeLabelSpacer {
-  width: 56px;
+  width: var(--time-col);
   flex-shrink: 0;
 }
 
+.dayHeaderDay,
 .weekDayHeader {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 6px 0;
-  cursor: pointer;
-  gap: 2px;
-}
-
-.weekDayHeader:hover {
-  background-color: var(--accent);
-}
-
-.weekDayHeaderToday .weekDayNumber {
-  background-color: var(--primary);
-  color: var(--primary-foreground, #fff);
-  border-radius: 50%;
-  width: 28px;
-  height: 28px;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 7px;
+  height: 40px;
+  margin: 0 3px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.weekDayHeader {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .weekDayHeader:hover {
+    background-color: var(--hover);
+  }
+}
+
+.weekDayHeader:active:not([data-touch]),
+.weekDayHeader[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.weekDayHeader:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
 }
 
 .weekDayName {
-  font-size: 0.7rem;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--muted-foreground);
-  text-transform: uppercase;
-  font-weight: 500;
 }
 
 .weekDayNumber {
-  font-size: 0.875rem;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 17px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--foreground);
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
+/* Today: a green disc. */
+.weekDayHeaderToday .weekDayNumber {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* ── Week view ── */
+
 .weekGrid {
+  /* Lets the drag time labels ask how wide the week is (see .weekDragTime). */
+  container-type: inline-size;
   position: relative;
   display: flex;
+  margin-top: 10px;
   cursor: crosshair;
   user-select: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .weekTimeLabels {
@@ -1492,18 +1987,20 @@
 .weekTimeLabel {
   position: absolute;
   inset-inline: 0;
-  font-size: 0.7rem;
+  font-size: 11px;
+  line-height: 16px;
   color: var(--muted-foreground);
   text-align: end;
+  white-space: nowrap;
   padding-inline-end: 8px;
-  transform: translateY(2px);
+  transform: translateY(-8px);
   user-select: none;
 }
 
 .weekColumnWrapper {
   flex: 1;
   position: relative;
-  border-inline-start: 1px solid var(--border);
+  border-inline-start: 1px solid var(--hairline);
   min-width: 0;
 }
 
@@ -1516,42 +2013,40 @@
   position: absolute;
   inset-inline: 0;
   height: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--hairline);
   pointer-events: none;
 }
 
 /* ── Now indicator ── */
 
+/* Red on a wide window, so it stands apart from today's green disc. The
+   phone layout keeps it green. */
 .nowIndicator {
   position: absolute;
-  inset-inline-start: 64px;
+  inset-inline-start: 56px;
   inset-inline-end: 0;
   height: 2px;
-  background-color: var(--destructive, #ef4444);
+  border-radius: 1px;
+  background-color: var(--destructive);
   z-index: 4;
   pointer-events: none;
 }
 
 .nowIndicatorDot {
   position: absolute;
-  inset-inline-start: 58px;
-  width: 10px;
-  height: 10px;
+  inset-inline-start: 52px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background-color: var(--destructive, #ef4444);
-  transform: translateY(-4px);
+  background-color: var(--destructive);
+  transform: translateY(-3px);
   z-index: 4;
   pointer-events: none;
 }
 
-/* ── Mobile: smaller time column ── */
+/* ── Narrow window: smaller time column ── */
 
 @media (max-width: 640px) {
-  .timeLabel {
-    width: 40px;
-    padding-inline-end: 4px;
-  }
-
   .eventCard {
     inset-inline-start: 44px;
     inset-inline-end: 4px;
@@ -1567,11 +2062,6 @@
     inset-inline-end: 4px;
   }
 
-  .resizeTimeLabel {
-    width: 40px;
-    padding-inline-end: 4px;
-  }
-
   .allDaySection {
     padding-inline-start: 44px;
   }
@@ -1581,22 +2071,916 @@
   }
 
   .nowIndicatorDot {
-    inset-inline-start: 34px;
+    inset-inline-start: 36px;
   }
 
   .resizeHandle {
     display: none;
   }
 
-  .weekTimeLabelSpacer {
-    width: 40px;
+  .weekHeader {
+    --time-col: 40px;
   }
 
   .weekTimeLabels {
     width: 40px;
   }
 
-  .weekTimeLabel {
+  .weekTimeLabel,
+  .weekDragTime {
     padding-inline-end: 4px;
+  }
+}
+
+/* ── Phone layout: the same query `useMobileLayout()` uses ── */
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  /* Blocks on the grid: the phone's bigger curve and type. */
+  .eventCard,
+  .dropGhost,
+  .dragPreview {
+    border-radius: 14px;
+  }
+
+  .weekColumn .eventCard,
+  .weekColumn .dropGhost,
+  .weekColumn .dragPreview {
+    border-radius: 8px;
+  }
+
+  .eventCardDot {
+    border-radius: 4px;
+  }
+
+  .timeLabel,
+  .weekTimeLabel,
+  .weekDragTime,
+  .resizeTimeLabel {
+    font-size: 12px;
+  }
+
+  .allDayBadge {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 14px;
+    font-weight: 600;
+  }
+
+  /* A phone's week columns are narrow: blocks fill them edge to edge, in
+     smaller, tighter type (the sizes are set on the block itself). */
+  .weekGrid {
+    --week-inset-start: 0px;
+    --week-inset-end: 0px;
+  }
+
+  .weekColumn .eventCard {
+    gap: 0;
+  }
+
+  /* The title is cut at the column's edge, not shortened to "Mee…", and the
+     time may wrap: every letter that fits is worth showing here. */
+  .weekColumn .eventTitle {
+    display: inline-block;
+    width: min-content;
+    max-width: none;
+    line-height: 1;
+  }
+
+  .weekColumn .eventTime {
+    margin-top: 1px;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .weekColumn .eventTimeInline {
+    font-size: 0.6rem;
+  }
+
+  /* The week strip: bare on the page colour, like a table head. Each day is
+     its name over its number, standing on the column it names, with one
+     hairline under the row. Today is green type, not a disc. */
+  .weekHeader {
+    height: auto;
+    /* 12px more on top than the row needs, the same gap the day view leaves
+       under the bar, so the bar buttons' shadows clear the day names. */
+    padding-block: 16px 6px;
+    box-shadow: 0 1px 0 var(--hairline);
+  }
+
+  .weekDayHeader {
+    flex-direction: column;
+    gap: 0;
+    height: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border-radius: 12px;
+  }
+
+  .weekDayHeader:hover,
+  .weekDayHeader:active,
+  .weekDayHeader[data-pressed] {
+    background: none;
+  }
+
+  .weekDayHeader:active:not([data-touch]) .weekDayNumber,
+  .weekDayHeader[data-pressed] .weekDayNumber {
+    background-color: var(--pressed);
+  }
+
+  .weekDayNumber {
+    width: 32px;
+    height: 32px;
+    font-weight: 500;
+  }
+
+  .weekDayHeaderToday .weekDayName,
+  .weekDayHeaderToday .weekDayNumber {
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .weekDayHeaderToday .weekDayNumber {
+    background: none;
+  }
+
+  .nowIndicator,
+  .nowIndicatorDot {
+    background-color: var(--primary);
+  }
+
+  /* Existing-event sheet: the row of round grey buttons at the top. */
+  .previewPopoverHeader {
+    gap: 8px;
+    min-height: 56px;
+    padding: 4px 14px 6px;
+    border-bottom: none;
+    cursor: default;
+  }
+
+  .previewHeaderActions {
+    gap: 8px;
+  }
+
+  .previewCloseBtn,
+  .previewDeleteIconBtn {
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    background-color: var(--pressed);
+    color: var(--foreground);
+  }
+
+  .previewDeleteIconBtn {
+    color: var(--destructive);
+  }
+
+  .previewCloseBtn svg,
+  .previewDeleteIconBtn svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .previewRow {
+    gap: 12px;
+    min-height: 52px;
+    padding: 4px 16px;
+  }
+
+  .previewRowIcon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .previewTitleRow {
+    gap: 12px;
+    padding-inline: 16px;
+  }
+
+  .previewTaskInfoIcon {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  .previewTypeToggleGroup {
+    flex: 1;
+    border-radius: 18px;
+  }
+
+  .previewTypeToggleButton {
+    flex: 1;
+    min-height: 40px;
+    border-radius: 16px;
+    font-size: 15px;
+  }
+
+  .draftSectionHeader {
+    gap: 12px;
+    padding-block: 4px 0;
+    padding-inline: 16px 8px;
+    min-height: 44px;
+  }
+
+  .draftSectionHeaderAction {
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+  }
+
+  .draftSectionHeaderAction svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .parentSearch,
+  .draftTagLevels {
+    padding-inline: 16px;
+  }
+
+  .parentSearchClear {
+    width: 44px;
+    height: 44px;
+    margin-inline-end: -12px;
+  }
+
+  .draftTag {
+    min-height: 44px;
+    padding: 0 16px;
+  }
+
+  .draftTagRow {
+    gap: 8px;
+  }
+}
+
+/* ── Phone calendar: week strip, day grid, round new-page button ── */
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .container {
+    position: relative;
+    /* Keeps the calendar's own layers (the sticky day row, the fades) below
+       the top bar, so the day row cannot cut the bar buttons' shadows. */
+    z-index: 0;
+  }
+
+  /* The content fades out under the floating button. */
+  .container::after {
+    content: "";
+    position: absolute;
+    z-index: 5;
+    inset-inline: 0;
+    bottom: 0;
+    height: 120px;
+    background: linear-gradient(transparent, var(--background) 70%);
+    pointer-events: none;
+  }
+
+  /* The week: seven days in one curved card. */
+  .weekStrip {
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    /* The bar above already leaves 4px; 16px to the card, 30px to the first
+       hour line with the grid's own 10px. */
+    margin: 12px 16px 20px;
+    padding: 12px 10px 10px;
+    border-radius: var(--radius-card);
+    background-color: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .weekStripDay {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--foreground);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .weekStripName {
+    display: grid;
+    place-items: center;
+    height: 22px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  .weekStripNumber {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 40px;
+    border-radius: 20px;
+    font-size: 17px;
+    line-height: 22px;
+  }
+
+  .weekStripDay[data-pressed] {
+    --press-plain: 0;
+  }
+
+  .weekStripDay:active:not([data-touch]) .weekStripNumber,
+  .weekStripDay[data-pressed] .weekStripNumber {
+    background-color: var(--pressed);
+  }
+
+  .weekStripDay:focus-visible {
+    outline: none;
+  }
+
+  .weekStripDay:focus-visible .weekStripNumber {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .weekStripToday .weekStripNumber {
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .weekStripPicked .weekStripNumber,
+  .weekStripPicked:active .weekStripNumber,
+  .weekStripPicked[data-pressed] .weekStripNumber {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+  }
+
+  .weekStripDot {
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    margin-left: -2.5px;
+    border-radius: 50%;
+    background-color: var(--muted-foreground);
+  }
+
+  .weekStripPicked .weekStripDot {
+    background-color: var(--primary-foreground);
+  }
+
+  /* Room under the last hour for the floating button. */
+  .timeline {
+    padding-bottom: 110px;
+  }
+
+  /* The day grid: 20px in from the screen edges, hour labels at its start,
+     blocks from 52px to its end. */
+  .timelineGrid {
+    --day-inset-start: 52px;
+    --day-inset-end: 0px;
+    /* The lines run the full width; each label sits on its line. */
+    --time-col: 0px;
+    margin-inline: 20px;
+  }
+
+  /* The label sits on its line and hides the stretch of line behind it. */
+  .timeLabel {
+    top: -9px;
+    inset-inline: 0 auto;
+    width: auto;
+    padding-inline: 0 8px;
+    background-color: var(--background);
+    line-height: 18px;
+    text-align: start;
+  }
+
+  .resizeTimeLabel {
+    width: auto;
+    padding-inline: 0 8px;
+    line-height: 18px;
+    text-align: start;
+    transform: translateY(-9px);
+  }
+
+  .timelineGrid .eventTitle {
+    display: block;
+    width: auto;
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .timelineGrid .eventCard {
+    gap: 0;
+    padding: 2px 12px 4px;
+  }
+
+  /* A block tall enough for the title and the line under it. */
+  .timelineGrid .eventCard[data-roomy] {
+    padding: 6px 12px;
+  }
+
+  .timelineGrid .eventCardTight {
+    padding-block: 0;
+  }
+
+  .timelineGrid .eventCardTight .eventTitle {
+    line-height: 1;
+  }
+
+  .timelineGrid .eventCardDot {
+    padding: 0 4px;
+  }
+
+  .timelineGrid .eventTime {
+    margin-top: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .timelineGrid .nowIndicator {
+    inset-inline-start: 44px;
+  }
+
+  .timelineGrid .nowIndicatorDot {
+    inset-inline-start: 40px;
+  }
+
+  .timelineGrid .dropGhost,
+  .timelineGrid .dragPreview {
+    inset-inline: 52px 0;
+  }
+
+  /* The round bar button, bottom end, 48px as on the other phone screens. */
+  .newEventButton {
+    position: absolute;
+    z-index: 6;
+    inset-inline-end: 16px;
+    bottom: calc(
+      28px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+    );
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+  }
+}
+
+/* ── Material look (phones that are not Apple's) ──────────────────────────
+   The same markup as the Apple phone above, drawn Material's way: the bar's
+   controls are bare, the week sits flat on the page, the new-page button is a
+   FAB, and the event sheet is a title, a segmented button and plain rows.
+   Everything here is inside the phone query, so the desktop layout and the
+   Apple look never see it. */
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  /* ── Top app bar ── */
+
+  /* The month is the bar's title: the whole name, 22/28 regular, with a
+     filled drop-down arrow after it. Still the button that opens the month
+     grid, and still the one part of the bar that may give up width. */
+  :global([data-look="material"]) .monthSlot {
+    margin-inline-end: 0;
+  }
+
+  :global([data-look="material"]) .miniCalTrigger {
+    gap: 0;
+    padding-inline: 4px 0;
+    font-size: var(--chrome-size-title);
+    line-height: var(--chrome-leading-title);
+    font-weight: 400;
+  }
+
+  /* Lucide's chevron, filled: its three points close into the small solid
+     triangle Material puts after a drop-down's label. */
+  :global([data-look="material"]) .miniCalTrigger svg,
+  :global([data-look="material"]) .viewMenuTrigger svg {
+    display: block;
+    fill: currentColor;
+    stroke: none;
+    color: var(--foreground);
+  }
+
+  :global([data-look="material"]) .miniCalTrigger svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  :global([data-look="material"]) .viewGroup {
+    gap: 0;
+  }
+
+  /* "Today": a bare icon button. Its label stays for a screen reader and the
+     eye gets today's number in a small rounded square. */
+  :global([data-look="material"]) .todayButtonMobile {
+    justify-content: center;
+    width: 48px;
+    padding: 0;
+  }
+
+  :global([data-look="material"]) .todayLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  :global([data-look="material"]) .todayBadge {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 2px currentColor;
+    font-size: 11px;
+    line-height: 1;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The view: a text button with a drop-down arrow. */
+  :global([data-look="material"]) .viewMenuTrigger {
+    gap: 0;
+    padding-inline: 12px 4px;
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .viewMenuTrigger svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* ── The page ── */
+
+  /* Nothing fades out under the FAB. */
+  :global([data-look="material"]) .container::after {
+    content: none;
+  }
+
+  /* The week: flat on the page colour, a rule under it. With the grid's own
+     10px the first hour line sits 20px under the rule. */
+  :global([data-look="material"]) .weekStrip {
+    margin: 8px 16px 10px;
+    padding: 0 0 12px;
+    border-radius: 0;
+    background: none;
+    box-shadow: inset 0 -1px 0 var(--hairline);
+  }
+
+  :global([data-look="material"]) .weekStripDay {
+    align-items: center;
+    gap: 4px;
+  }
+
+  :global([data-look="material"]) .weekStripName {
+    height: 20px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+  }
+
+  /* The day's number in a 44px circle, smaller only where seven of them do
+     not fit side by side. */
+  :global([data-look="material"]) .weekStripNumber {
+    width: min(44px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  :global([data-look="material"]) .weekStripToday .weekStripNumber {
+    color: var(--accent-text);
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .weekStripPicked .weekStripNumber {
+    color: var(--primary-foreground);
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .weekStripDot {
+    bottom: 5px;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+  }
+
+  /* Room under the last hour for the FAB. */
+  :global([data-look="material"]) .timeline {
+    padding-bottom: 96px;
+  }
+
+  /* The day grid: 16px in from the screen edges, as the week above it. */
+  :global([data-look="material"]) .timelineGrid {
+    margin-inline: 16px;
+  }
+
+  :global([data-look="material"]) .timeLabel {
+    top: -8px;
+    line-height: 16px;
+  }
+
+  :global([data-look="material"]) .resizeTimeLabel {
+    line-height: 16px;
+    transform: translateY(-8px);
+  }
+
+  /* Blocks: 12px corners, the title 14/20 medium over a 12/16 line. */
+  :global([data-look="material"]) .timelineGrid .eventCard:not(.eventCardDot),
+  :global([data-look="material"]) .timelineGrid .dropGhost,
+  :global([data-look="material"]) .timelineGrid .dragPreview {
+    border-radius: 12px;
+  }
+
+  :global([data-look="material"]) .timelineGrid .eventTitle {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .timelineGrid .eventTime {
+    color: color-mix(in oklab, var(--foreground) 72%, transparent);
+  }
+
+  :global([data-look="material"]) .allDayBadge {
+    min-height: 48px;
+    padding: 0 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+  }
+
+  /* Week view: the row of days is already flat with a rule under it. It
+     loses the room the bar buttons' shadows needed, and takes Material's
+     type; today is green type, as in the day view's week. */
+  :global([data-look="material"]) .weekHeader {
+    padding-block: 8px 6px;
+  }
+
+  :global([data-look="material"]) .weekDayName {
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .weekDayNumber {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  :global([data-look="material"]) .weekDayHeaderToday .weekDayName,
+  :global([data-look="material"]) .weekDayHeaderToday .weekDayNumber {
+    color: var(--accent-text);
+    font-weight: 500;
+  }
+
+  /* The FAB: 56px with 16px corners (the shared `fab` class paints it),
+     16px from the edges, above the safe area. */
+  :global([data-look="material"]) .newEventButton {
+    bottom: calc(
+      16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+    );
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+  }
+
+  /* ── Event and new-page sheets ── */
+
+  /* Top of a sheet: the title at the start, 22/28 regular. The grabber above
+     it is the sheet's own. */
+  :global([data-look="material"]) .sheetTop,
+  :global([data-look="material"])
+    :global([data-slot="bottom-sheet-panel"])
+    .sheetTop {
+    gap: 4px;
+    min-height: 0;
+    padding: 0 24px 8px;
+  }
+
+  /* With a back button the bar starts 4px in, as a top app bar does. */
+  :global([data-look="material"]) .sheetTop[data-nav] {
+    padding-inline-start: 4px;
+  }
+
+  /* With text buttons at the end, 12px is left after the last one. */
+  :global([data-look="material"]) .sheetTop[data-actions] {
+    padding-inline-end: 12px;
+  }
+
+  :global([data-look="material"]) .sheetTitle {
+    font-size: var(--chrome-size-title);
+    line-height: var(--chrome-leading-title);
+    font-weight: 400;
+    text-align: start;
+  }
+
+  /* A docked sheet closes on a swipe down or a tap outside, so it shows no
+     close button. The button stays in the tree for a screen reader. */
+  :global([data-look="material"]) .sheetClose {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    min-height: 0;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* Back, inside the sheet: a bare icon button. */
+  :global([data-look="material"]) .sheetNav {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    background: none;
+    box-shadow: none;
+    color: var(--foreground);
+  }
+
+  :global([data-look="material"]) .sheetNav svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Cancel and Save are the shared Button, drawn as text buttons after the
+     title (`data-buttons="text"` on the bar, see EventPreview). */
+
+  :global([data-look="material"]) .sheetNav:active:not([data-touch]),
+  :global([data-look="material"]) .sheetNav[data-pressed] {
+    --press-plain: 0;
+    background-color: var(--pressed);
+  }
+
+  /* Under the title: plain rows edge to edge, no cards. */
+  :global([data-look="material"]) .sheetBody {
+    gap: 0;
+    padding: 0 0 8px;
+  }
+
+  /* The 3px on top is the room the title field's focus ring needs. */
+  :global([data-look="material"]) .draftScroll {
+    gap: 0;
+    padding: 3px 0 8px;
+  }
+
+  :global([data-look="material"]) .draftScroll .draftTitleWrap {
+    min-height: 48px;
+    padding-inline: 24px;
+  }
+
+  /* Rows: 56px, 24px in from the sheet's edges, a grey 24px icon first and
+     the value in smaller grey type at the end. The shared `list-row` already
+     draws them plain inside a sheet. */
+  :global([data-look="material"]) :is(.sheetBody, .draftScroll) :global(.list-card) {
+    position: relative;
+    border-radius: 0;
+  }
+
+  :global([data-look="material"]) :is(.sheetBody, .draftScroll) :global(.list-row) {
+    padding-inline: 24px;
+  }
+
+  :global([data-look="material"]) .sheetRowValue,
+  :global([data-look="material"]) .sheetDateRow > span + span {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  /* The date row's icon stands over the row's start (see `dateRow`); the row
+     makes room for it: 24px, the icon, then the rows' 16px gap. */
+  :global([data-look="material"]) .sheetDateIcon {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    top: 16px;
+    inset-inline-start: 24px;
+    width: 24px;
+    height: 24px;
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+
+  :global([data-look="material"])
+    :is(.sheetBody, .draftScroll)
+    :global(.list-row).sheetDateRow {
+    padding-inline-start: 64px;
+  }
+
+  /* One group of rows from the next: a rule, with 8px on each side. */
+  :global([data-look="material"])
+    :is(.sheetBody, .draftScroll)
+    :global(.list-card)
+    + :global(.list-card),
+  :global([data-look="material"]) :is(.sheetBody, .draftScroll) .draftSection {
+    margin-top: 8px;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--hairline);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The parent picker on its own, right under the sheet's title: no rule. */
+  :global([data-look="material"]) .sheetBody > .draftSection:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+
+  /* A task's own text: an outlined well, lined up with the rows. */
+  :global([data-look="material"]) .sheetEditor {
+    margin: 8px 24px;
+    border-radius: 12px;
+  }
+
+  /* The parent picker. Its heading is a section label (14/20 medium grey,
+     no icon) with the search button at its end. */
+  :global([data-look="material"]) .draftSectionHeader {
+    gap: 16px;
+    min-height: 48px;
+    padding-block: 0;
+    padding-inline: 24px 12px;
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .draftSectionHeader > .previewRowIcon {
+    display: none;
+  }
+
+  :global([data-look="material"]) .draftSectionHeaderAction {
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+  }
+
+  :global([data-look="material"]) .draftSectionHeaderAction svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  :global([data-look="material"]) .parentSearch,
+  :global([data-look="material"]) .draftTagLevels {
+    padding-inline: 24px;
+  }
+
+  /* The search field: outlined. Its height and corners come from the tokens. */
+  :global([data-look="material"]) .parentSearchInputRow {
+    border-color: var(--edge);
+    background: none;
+  }
+
+  :global([data-look="material"]) .parentSearchClear {
+    width: 48px;
+    height: 48px;
+  }
+
+  /* Parent tags: Material chips. 32px tall with 8px corners and an outline;
+     the row around each one gives it a 48px tap. The chosen one is tonal. */
+  :global([data-look="material"]) .draftTagLevels,
+  :global([data-look="material"]) .draftTagLevelGroup {
+    gap: 0;
+  }
+
+  :global([data-look="material"]) .draftTagRow {
+    gap: 8px;
+    margin-block: 0;
+    padding-block: 8px;
+  }
+
+  :global([data-look="material"]) .draftTag {
+    position: relative;
+    min-height: 32px;
+    padding: 0 16px;
+    border-radius: 8px;
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--edge);
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .draftTag::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  :global([data-look="material"]) .draftTagOpen {
+    background-color: var(--pressed);
+  }
+
+  :global([data-look="material"]) .draftTagSelected {
+    background-color: var(--tonal);
+    box-shadow: none;
+    color: var(--on-tonal);
   }
 }

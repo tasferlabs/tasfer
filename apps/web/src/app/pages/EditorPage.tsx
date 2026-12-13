@@ -9,9 +9,17 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@/components/ui/dropdown-menu";
+import {
   Drawer,
   DrawerContent,
-  DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,11 +53,24 @@ import type { CursorUser } from "@tasfer/provider-core/cursors";
 import { debounce } from "lodash-es";
 import {
   Calendar,
+  CalendarX,
   ChevronDown,
   ChevronRight,
+  Clock,
+  Code2,
   Github,
   History,
   Image as ImageIcon,
+  List,
+  ListOrdered,
+  ListTodo,
+  type LucideIcon,
+  Minus,
+  Plus,
+  Quote,
+  Search,
+  Sigma,
+  Table,
   Trash,
   TriangleAlert,
 } from "lucide-react";
@@ -65,14 +86,13 @@ import {
 import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import {
-  Navigate,
   useNavigate,
   useParams,
   useSearchParams,
 } from "react-router-dom";
 import { ActiveUsersAvatars } from "../components/ActiveUsersAvatars";
+import { PhoneSheet } from "../components/PageDialogShell";
 import { PageSettings } from "../components/PageSettings";
-import { SavingIndicator } from "../components/SavingIndicator";
 import { TopActionBarPortal } from "../layout/TopActionBarSlot";
 import { MountedEditor } from "../MountedEditor";
 import { TitlePreview } from "../TitlePreview";
@@ -110,9 +130,12 @@ import { useSpaces } from "../contexts/SpaceContext";
 import { useTreeExpand } from "../contexts/TreeExpandContext";
 import { useSpacePrefs } from "../contexts/SpacePrefsContext";
 import { useDebouncedSave } from "../hooks/useDebouncedSave";
-import useLocalStorage from "../hooks/useLocalStorage";
+import useSidebar from "../hooks/useSidebar";
 import { useNavigationPrompt } from "../hooks/useNavigationPrompt";
 import useMobileLayout from "../hooks/useMobileLayout";
+import usePhoneLook from "../hooks/usePhoneLook";
+import { useSafeAreaInsets } from "../hooks/useSafeAreaInsets";
+import useKeyboardInset from "../hooks/useKeyboardInset";
 import type { PageFrontier } from "@/platform/types";
 import style from "./EditorPage.module.css";
 
@@ -122,18 +145,54 @@ const SnapshotRestore = lazy(() =>
   })),
 );
 
-// Height of the page tag row (Schedule / Add cover): h-8 ghost buttons plus
-// py-2. Reserved as canvas top padding so document content starts below the
-// row. When the page opens with a cover image (a first full-width image bleeds
-// to the very top of the canvas), the same-size strip re-emerges below the
-// cover and the row is translated down onto it — see the tag-row effect below.
-const SCHEDULE_TAG_HEIGHT = 48;
+// Height of the desktop page tag row (Schedule / Add cover): a fixed 36px strip
+// (`h-9` below) with its 28px buttons centred in it. Reserved as canvas top
+// padding so document content starts below the row, which puts the title where
+// the redesign draws it. When the page opens with a cover image (a first
+// full-width image bleeds to the very top of the canvas), the same-size strip
+// re-emerges below the cover and the row is translated down onto it — see the
+// tag-row effect below.
+const SCHEDULE_TAG_HEIGHT = 36;
 const SCHEDULE_TAG_PADDING = { paddingTop: SCHEDULE_TAG_HEIGHT } as const;
+// Phone: no tag row (Schedule is in the bottom bar and Add cover in the page
+// menu), so the title starts a short step under the top bar, and the last lines
+// can scroll clear of the floating bottom buttons.
+const PHONE_CANVAS_PADDING = { paddingTop: 10, paddingBottom: 110 } as const;
+// A touch selection handle on the first line stands 20px above it, and the
+// 10px step cut its knob off at the canvas edge. So the phone canvas slides
+// this far up under the see-through top bar and takes the same amount as extra
+// top padding: the title stays where it was, and the knob has room. Not done
+// when the page opens with a cover image, which is drawn from the canvas top
+// and would move with it.
+const PHONE_CANVAS_LIFT = 12;
+const PHONE_LIFTED_CANVAS_PADDING = {
+  ...PHONE_CANVAS_PADDING,
+  paddingTop: PHONE_CANVAS_PADDING.paddingTop + PHONE_CANVAS_LIFT,
+} as const;
+// Apple: where the floating bottom bar's top edge sits above the screen's
+// bottom edge. Mirrors `.phoneBar` in EditorPage.module.css (48px tall, 6px
+// into the home-indicator area, never closer than 10px to the edge).
+const PHONE_BAR_HEIGHT = 48;
+function floatingPhoneBarTop(safeAreaBottom: number): number {
+  return Math.max(10, safeAreaBottom - 6) + PHONE_BAR_HEIGHT;
+}
+// Material: the bottom bar is docked under the page instead of floating over
+// it, so the last lines only have to clear the word-count chip above the bar.
+const MATERIAL_CANVAS_PADDING_BOTTOM = 64;
+const MATERIAL_CANVAS_PADDING = {
+  ...PHONE_CANVAS_PADDING,
+  paddingBottom: MATERIAL_CANVAS_PADDING_BOTTOM,
+} as const;
+const MATERIAL_LIFTED_CANVAS_PADDING = {
+  ...PHONE_LIFTED_CANVAS_PADDING,
+  paddingBottom: MATERIAL_CANVAS_PADDING_BOTTOM,
+} as const;
 
 // Quiet text-button styling shared by the page-top tag row (schedule, add
 // cover): muted icon + label that brighten on hover, like inline page
 // controls rather than pill badges.
-const PAGE_TAG_CLASS = "text-muted-foreground hover:text-foreground gap-1.5";
+const PAGE_TAG_CLASS =
+  "text-muted-foreground hover:text-foreground gap-1.5 tabular-nums mobile:h-11";
 
 export default function EditorPage() {
   const { t } = useTranslation();
@@ -207,17 +266,58 @@ export default function EditorPage() {
 
   const { editor: activeEditor, setEditor: setActiveEditor } =
     useActiveEditor();
+  const { isMobile } = useMobileLayout();
+  // Material docks the page's bottom bar under the page; Apple floats it over.
+  const dockedBottomBar = usePhoneLook() === "material";
+  const [hasCover, setHasCover] = useState(false);
+  const canvasLift = isMobile && !hasCover ? PHONE_CANVAS_LIFT : 0;
+  // The badge for a collaborator further down the page sits at the canvas
+  // bottom. While the phone bar is up that is not the home-indicator line:
+  // Apple floats the bar over the page, so the badge goes just above it;
+  // Material docks it under the page, so the canvas already ends clear.
+  const safeArea = useSafeAreaInsets();
+  const [phoneBarVisible, setPhoneBarVisible] = useState(false);
+  const peerIndicatorInsetBottom = !phoneBarVisible
+    ? undefined
+    : dockedBottomBar
+      ? 0
+      : floatingPhoneBarTop(safeArea.bottom);
+  const canvasPadding = !isMobile
+    ? SCHEDULE_TAG_PADDING
+    : canvasLift > 0
+      ? dockedBottomBar
+        ? MATERIAL_LIFTED_CANVAS_PADDING
+        : PHONE_LIFTED_CANVAS_PADDING
+      : dockedBottomBar
+        ? MATERIAL_CANVAS_PADDING
+        : PHONE_CANVAS_PADDING;
+  // The lifted strip is only for what stands above the first line. Once the
+  // page scrolls, hide it again so text still stops at the bar's bottom edge.
+  const editorAreaRef = useRef<HTMLDivElement>(null);
+  const applyCanvasLiftClip = useCallback(() => {
+    const area = editorAreaRef.current;
+    if (!area) return;
+    const hidden = Math.min(canvasLift, Math.max(0, tagRowScrollYRef.current));
+    area.style.clipPath = hidden > 0 ? `inset(${hidden}px 0 0 0)` : "";
+  }, [canvasLift]);
+  useEffect(applyCanvasLiftClip, [applyCanvasLiftClip]);
+  // The padding prop is read when the editor mounts; push a later change
+  // (window resized across the phone breakpoint) into the live editor.
+  useEffect(() => {
+    activeEditor?.setTheme({ styles: { canvas: canvasPadding } });
+  }, [activeEditor, canvasPadding]);
   const navigate = useNavigate();
-  const { firstSpaceId } = useSpaces();
+  const { firstSpaceId, setLastSpaceId } = useSpaces();
+  // Remembered so a later screen with no page of its own, such as "Page not
+  // found", carries on in the space the person was in.
+  useEffect(() => {
+    if (pageSpaceId) setLastSpaceId(pageSpaceId);
+  }, [pageSpaceId, setLastSpaceId]);
   const treeExpand = useTreeExpand();
   const spacePrefs = useSpacePrefs();
-  // Only consulted on the bare /page route, to pick a page to open.
+  // Only consulted on the bare /page route, to tell "no pages" from loading.
   const { data: pages, isLoading: isLoadingPages } = useGetPages(
     firstSpaceId,
-    null,
-  );
-  const [lastPageId, setLastPageId] = useLocalStorage<string | null>(
-    "lastPageId",
     null,
   );
 
@@ -250,7 +350,6 @@ export default function EditorPage() {
 
   useEffect(() => {
     if (id) {
-      setLastPageId(id);
       setPageId(id);
       // Reset deleted state when navigating to a new page
       setIsDeletedByOther(false);
@@ -266,7 +365,7 @@ export default function EditorPage() {
     return () => {
       setPageId(null);
     };
-  }, [id, setLastPageId, setPageId, setPermission, applyTagRowTransform]);
+  }, [id, setPageId, setPermission, applyTagRowTransform]);
 
   // Keep the tag row out of the cover image: when the document starts with a
   // full-width image it bleeds to the very top of the canvas, and the strip
@@ -284,10 +383,12 @@ export default function EditorPage() {
           : null) ?? 0;
       tagRowScrollYRef.current = activeEditor.view.getScrollY();
       applyTagRowTransform();
+      setHasCover(tagRowCoverBottomRef.current > 0);
+      applyCanvasLiftClip();
     };
     recompute();
     return activeEditor.subscribe(recompute);
-  }, [activeEditor, applyTagRowTransform]);
+  }, [activeEditor, applyTagRowTransform, applyCanvasLiftClip]);
 
   // Publish the active editor's selected span. `change` is subscribed alongside
   // `selectionchange` because the engine reports a tick that also edited content
@@ -325,13 +426,9 @@ export default function EditorPage() {
     onPageDeleted: (deletedPageId) => {
       if (deletedPageId === id) {
         setIsDeletedByOther(true);
-        // Navigate to another page so the user isn't stuck on a deleted page
-        const remaining = pages?.filter((p) => p.id !== deletedPageId);
-        if (remaining && remaining.length > 0) {
-          navigate(`/page/${remaining[0].id}`, { replace: true });
-        } else {
-          navigate("/page", { replace: true });
-        }
+        // Leave the deleted page, but open nothing in its place: which page
+        // comes next is the person's call.
+        navigate("/page", { replace: true });
       }
     },
   });
@@ -355,7 +452,7 @@ export default function EditorPage() {
       ) {
         setPersistedState("not-found");
         // Forget the dead page so "/" doesn't redirect back to it
-        setLastPageId(null);
+        localStorage.removeItem("lastRoute");
       }
     }
   }, [
@@ -369,7 +466,6 @@ export default function EditorPage() {
     isDeletedByOther,
     archivedPage,
     persistedState,
-    setLastPageId,
   ]);
 
   // Cleanup debounced word count on unmount
@@ -467,7 +563,7 @@ export default function EditorPage() {
         setPermission("view");
         setIsLoading(false);
         // Don't let "/" bounce back into a page the user deleted.
-        setLastPageId(null);
+        localStorage.removeItem("lastRoute");
         return true;
       } catch {
         return false;
@@ -587,10 +683,11 @@ export default function EditorPage() {
     setArchivedPage(null);
     setLocalPermission("owner");
     setPermission("owner");
-    setLastPageId(id);
+    // Showing it archived forgot the route; it is a live page again.
+    localStorage.setItem("lastRoute", `/page/${id}`);
     queryClient.invalidateQueries({ queryKey: ["page", id] });
     setReloadToken((token) => token + 1);
-  }, [id, queryClient, setPermission, setLastPageId]);
+  }, [id, queryClient, setPermission]);
 
   const { mutateAsync: restorePage } = useRestorePage();
   const { mutateAsync: unarchiveSpace } = useUnarchiveSpace();
@@ -682,11 +779,8 @@ export default function EditorPage() {
       return <EditorLoadingState />;
     }
 
-    if (pages && pages.length > 0) {
-      return <Navigate to={`/page/${lastPageId || pages[0].id}`} replace />;
-    }
-
-    // Will trigger persistedState effect on next render
+    // No page is opened here on the person's behalf, not even the one they
+    // had open last: after archiving a page, "the next one" is theirs to pick.
     return <EditorEmptyState />;
   }
 
@@ -700,6 +794,16 @@ export default function EditorPage() {
   }
 
   const readonly = permission === "view";
+
+  // Phone: Find, Schedule and Insert, shown while the keyboard is closed.
+  const phoneBar =
+    isMobile && !archivedPage ? (
+      <PhoneEditorBar
+        pageId={id}
+        readonly={readonly}
+        onVisibleChange={setPhoneBarVisible}
+      />
+    ) : null;
 
   // Pass snapshot blocks to the editor
   // Snapshot is loaded once on mount, editor manages state from there
@@ -719,28 +823,36 @@ export default function EditorPage() {
           <PageActionBar pageId={id} />
         )}
       </TopActionBarPortal>
-      <div className="relative flex-1 min-h-0 overflow-hidden">
-        {/* Schedule tag overlaid on editor, scrolls with canvas content */}
-        <div
-          ref={scheduleTagRef}
-          className="pointer-events-none absolute top-0 left-0 right-0 z-10 flex items-center gap-2 px-4 py-2 md:px-[40px]"
-        >
-          {/* Ghost buttons carry internal padding; pull the first one back so
-              its label stays flush with the text column. */}
-          <div className="pointer-events-auto -ms-2.5">
-            <ScheduleTag pageId={id} readonly={readonly} />
-          </div>
-          {!readonly && (
-            <div className="pointer-events-auto">
-              <AddCoverTag
-                getContainerRect={() =>
-                  scheduleTagRef.current?.parentElement?.getBoundingClientRect() ??
-                  null
-                }
-              />
+      <div
+        ref={editorAreaRef}
+        className="relative flex-1 min-h-0 overflow-hidden"
+        style={canvasLift > 0 ? { marginTop: -canvasLift } : undefined}
+      >
+        {/* Schedule tag overlaid on editor, scrolls with canvas content.
+            Desktop only: on phone Schedule is in the bottom bar and Add cover
+            in the page menu. */}
+        {!isMobile && (
+          <div
+            ref={scheduleTagRef}
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-9 items-center gap-1 px-4 md:px-[40px]"
+          >
+            {/* Ghost buttons carry internal padding; pull the first one back so
+                its label stays flush with the text column. */}
+            <div className="pointer-events-auto -ms-2.5">
+              <ScheduleTag pageId={id} readonly={readonly} />
             </div>
-          )}
-        </div>
+            {!readonly && (
+              <div className="pointer-events-auto">
+                <AddCoverTag
+                  getContainerRect={() =>
+                    scheduleTagRef.current?.parentElement?.getBoundingClientRect() ??
+                    null
+                  }
+                />
+              </div>
+            )}
+          </div>
+        )}
         <MountedEditor
           snapshot={pageSnapshot}
           frontier={pageFrontier}
@@ -761,10 +873,15 @@ export default function EditorPage() {
           }
           onEditorReady={setActiveEditor}
           readonly={readonly}
-          padding={SCHEDULE_TAG_PADDING}
+          padding={canvasPadding}
+          // A collaborator is only ever "further up" once the page has
+          // scrolled, and by then the lifted strip is hidden.
+          peerIndicatorInsetTop={canvasLift}
+          peerIndicatorInsetBottom={peerIndicatorInsetBottom}
           onScroll={(scrollY) => {
             tagRowScrollYRef.current = scrollY;
             applyTagRowTransform();
+            applyCanvasLiftClip();
           }}
           onHorizontalPaddingChange={(padding) => {
             // Keep the schedule tag aligned with the (possibly narrowed,
@@ -777,7 +894,12 @@ export default function EditorPage() {
             }
           }}
         />
+        {/* Apple: the bar floats over the end of the page. */}
+        {!dockedBottomBar && phoneBar}
       </div>
+      {/* Material: the bar is docked under the page, so the page ends above
+          it. */}
+      {dockedBottomBar && phoneBar}
     </div>
   );
 }
@@ -816,6 +938,11 @@ function formatScheduleLabel(
   });
 }
 
+// The small grey label above a schedule field. On phone it lines up with the
+// text inside the rounded field under it.
+const SCHEDULE_LABEL_CLASS =
+  "chrome-text-sm font-medium text-muted-foreground mobile:px-4";
+
 interface ScheduleFormValues {
   scheduledAt: string | null;
   duration: number;
@@ -833,6 +960,7 @@ function ScheduleContent({
   readonly: boolean;
 }) {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
   const queryClient = useQueryClient();
   const { mutate: update } = useUpdatePage({
     onSuccess: () => {
@@ -861,10 +989,106 @@ function ScheduleContent({
     update({ id: pageId, scheduledAt: null, duration: null, allDay: null });
   };
 
+  // Phone: two rows, each showing its value at the end and opening its picker
+  // on a tap, then the row that removes the date. Apple draws the two in one
+  // curved card and removing in a card of its own. Material draws plain rows
+  // with a grey icon at the start and a rule above the red one.
+  if (isMobile) {
+    return (
+      // Material: no gap between the groups, and the rows line up with the
+      // sheet's title, 24px in.
+      <div className="flex flex-col gap-[18px] material:-mx-1 material:gap-0">
+        <ul className={clsx("list-card", style.scheduleRows)}>
+          <li>
+            {/* The date row is drawn by the picker, which has no icon slot, so
+                Material's icon is laid over the room the row leaves for it. */}
+            <Calendar
+              aria-hidden="true"
+              className="pointer-events-none absolute start-4 top-1/2 z-1 size-6 -translate-y-1/2 text-muted-foreground apple-phone:hidden"
+            />
+            <Controller
+              control={control}
+              name="scheduledAt"
+              render={({ field }) => (
+                <DateTimePicker
+                  variant="row"
+                  type="datetime"
+                  className="material:ps-14"
+                  label={t("settings.dateTime.title", "Date & Time")}
+                  value={field.value}
+                  onChange={(value) => {
+                    field.onChange(value);
+                    update({ id: pageId, scheduledAt: value });
+                  }}
+                  disabled={readonly}
+                  timezone={tz}
+                />
+              )}
+            />
+          </li>
+          <li>
+            <Controller
+              control={control}
+              name="duration"
+              render={({ field }) => (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild disabled={readonly}>
+                    <button type="button" className="list-row">
+                      <Clock aria-hidden="true" className="apple-phone:hidden" />
+                      <span className="min-w-0 flex-1 truncate">
+                        {t("calendar.duration", "Duration")}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground tabular-nums">
+                        {formatDurationLabel(field.value, t)}
+                      </span>
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="max-h-80 w-auto">
+                    {/* A list to pick one from: the current length is ticked. */}
+                    <DropdownMenuRadioGroup
+                      value={formatDurationLabel(field.value, t)}
+                      onValueChange={(label) => {
+                        const idx = durationLabels.indexOf(label);
+                        if (idx === -1) return;
+                        field.onChange(DURATION_OPTIONS[idx]);
+                        update({ id: pageId, duration: DURATION_OPTIONS[idx] });
+                      }}
+                    >
+                      {durationLabels.map((label) => (
+                        <DropdownMenuRadioItem key={label} value={label}>
+                          {label}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            />
+          </li>
+        </ul>
+        {!readonly && scheduledAt && (
+          <>
+            <div role="separator" className={style.scheduleRule} />
+            <div className="list-card">
+              <button
+                type="button"
+                onClick={handleRemoveSchedule}
+                className="list-row text-destructive"
+              >
+                <CalendarX aria-hidden="true" className="apple-phone:hidden" />
+                {t("calendar.removeFromSchedule", "Remove from Schedule")}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <label className="text-sm font-medium">
+    <div className="flex flex-col gap-3 mobile:gap-4">
+      <div className="flex flex-col gap-1.5">
+        <label className={SCHEDULE_LABEL_CLASS}>
           {t("settings.dateTime.title", "Date & Time")}
         </label>
         <Controller
@@ -886,8 +1110,8 @@ function ScheduleContent({
         />
       </div>
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">
+      <div className="flex flex-col gap-1.5">
+        <label className={SCHEDULE_LABEL_CLASS}>
           {t("calendar.duration", "Duration")}
         </label>
         <Controller
@@ -925,15 +1149,17 @@ function ScheduleContent({
       </div>
 
       {!readonly && scheduledAt && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleRemoveSchedule}
-          className="w-full justify-start gap-2 text-destructive hover:text-destructive"
-        >
-          <Trash className="h-4 w-4" />
-          {t("calendar.removeFromSchedule", "Remove from Schedule")}
-        </Button>
+        <div className="-mx-3 -mb-3 mt-1 flex border-t border-hairline px-2 py-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleRemoveSchedule}
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
+            <Trash />
+            {t("calendar.removeFromSchedule", "Remove from Schedule")}
+          </Button>
+        </div>
       )}
     </div>
   );
@@ -948,11 +1174,19 @@ function ScheduleContent({
  */
 function AddCoverTag({
   getContainerRect,
+  variant = "tag",
 }: {
-  getContainerRect: () => DOMRect | null;
+  /** Where the upload popover is measured from. Phone opens a drawer instead. */
+  getContainerRect?: () => DOMRect | null;
+  /**
+   * `tag`: the desktop text button. `menu`: draws nothing and hands the action
+   * to the page menu, where the phone shows it as a row.
+   */
+  variant?: "tag" | "menu";
 }) {
   const { t } = useTranslation();
   const { editor } = useActiveEditor();
+  const { setOnAddCover } = usePageSettings();
   const [hasCover, setHasCover] = useState(true);
 
   useEffect(() => {
@@ -963,7 +1197,28 @@ function AddCoverTag({
     return editor.subscribe(recompute);
   }, [editor]);
 
-  if (!editor || hasCover) return null;
+  // Phone: the page menu's "Add cover" row runs this. Offered only while there
+  // is no cover to add to.
+  const inMenu = variant === "menu";
+  useEffect(() => {
+    if (!inMenu || !editor || hasCover) return;
+    setOnAddCover(() => {
+      const first = editor.query.block("start");
+      editor.change((c) =>
+        c.insertBlock(
+          { type: "image" },
+          first ? { block: first.id, side: "before" } : undefined,
+        ),
+      );
+      const inserted = editor.query.block("start");
+      if (inserted?.type !== "image") return;
+      // The phone opens the upload picker as a sheet, so it needs no anchor.
+      openImageUploadMenu(editor, inserted.id, 0, 0);
+    });
+    return () => setOnAddCover(null);
+  }, [inMenu, editor, hasCover, setOnAddCover]);
+
+  if (!editor || hasCover || inMenu) return null;
 
   const addCover = (e: React.MouseEvent<HTMLElement>) => {
     const first = editor.query.block("start");
@@ -978,7 +1233,7 @@ function AddCoverTag({
     // Anchor the upload popover under the chip, in canvas/container space (the
     // overlay shifts it back into viewport space — see ImageUploadOverlay).
     const chip = e.currentTarget.getBoundingClientRect();
-    const container = getContainerRect();
+    const container = getContainerRect?.() ?? null;
     openImageUploadMenu(
       editor,
       inserted.id,
@@ -1012,7 +1267,6 @@ function ScheduleTag({
   useDateTimePrefs();
   const { data: page } = useGetPage(pageId);
   const [open, setOpen] = useState(false);
-  const { isMobile } = useMobileLayout();
 
   const isScheduled = !!page?.scheduledAt;
   // Nothing to offer a viewer on an unscheduled page — the tag only earns its
@@ -1032,32 +1286,7 @@ function ScheduleTag({
     />
   );
 
-  if (isMobile) {
-    return (
-      <>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={PAGE_TAG_CLASS}
-          onClick={() => setOpen(true)}
-        >
-          <Calendar />
-          {label}
-        </Button>
-        <Drawer open={open} onOpenChange={setOpen}>
-          <DrawerContent>
-            <div className="mx-auto w-full max-w-sm pb-6">
-              <DrawerHeader>
-                <DrawerTitle>{t("calendar.schedule", "Schedule")}</DrawerTitle>
-              </DrawerHeader>
-              <div className="px-4">{content}</div>
-            </div>
-          </DrawerContent>
-        </Drawer>
-      </>
-    );
-  }
-
+  // Desktop only: the phone's Schedule button and sheet are in PhoneEditorBar.
   // Shared wrapper (modal + Escape containment) per the layered-surface
   // contract; it also keeps dismissal off Radix's outside-click detection,
   // which the canvas focus hack breaks (see mouseEvents.handleMouseDown).
@@ -1069,8 +1298,8 @@ function ScheduleTag({
           {label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={8} className="w-80 gap-0">
-        <h3 className="text-sm font-semibold mb-3">
+      <PopoverContent align="start" sideOffset={8} className="w-80 gap-0 p-3">
+        <h3 className="mb-3 font-semibold">
           {t("calendar.schedule", "Schedule")}
         </h3>
         {content}
@@ -1091,6 +1320,7 @@ function MovePageButton({
   currentParentId: string | null;
   children: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
 
   const { mutate: move } = useMovePage({
@@ -1105,6 +1335,8 @@ function MovePageButton({
       spaceId={spaceId}
       excludeIds={[pageId]}
       showNoneOption={!!currentParentId}
+      currentId={currentParentId}
+      searchPlaceholder={t("page.moveToPlaceholder", "Move page to...")}
       onChange={(page) => move({ id: pageId, parentId: page?.id ?? null })}
     >
       {children}
@@ -1118,13 +1350,32 @@ function PageActionBar({ pageId }: { pageId: string }) {
     isLoading: isPageLoading,
     isError: isPageError,
   } = useGetPage(pageId);
-  const { isSaving, activeUsers, permission } = usePageSettings();
+  const { activeUsers, permission } = usePageSettings();
+  const { isMobile } = useMobileLayout();
 
   // Effective color: page's own color, or inherit from closest ancestor that has one
   const effectiveColor =
     page?.color ??
     [...(page?.parents ?? [])].reverse().find((p) => p.color)?.color ??
     null;
+
+  // Phone: back (from the layout), then at the end the people here and the
+  // page menu. Apple floats them over the page as a pill and a round button;
+  // Material sets plain avatars and a bare icon button in its docked bar.
+  // The breadcrumb's job (move the page) is in the menu, and Schedule is in
+  // the bottom bar.
+  if (isMobile) {
+    return (
+      <div className="ms-auto flex items-center gap-2 material:gap-0">
+        <span className={clsx("surface-bar", style.navPeers)}>
+          <ActiveUsersAvatars users={activeUsers} />
+        </span>
+        {/* Draws nothing: it hands "Add cover" to the page menu. */}
+        {permission !== "view" && <AddCoverTag variant="menu" />}
+        {!isPageLoading && !isPageError && <PageSettings />}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -1134,7 +1385,7 @@ function PageActionBar({ pageId }: { pageId: string }) {
           spaceId={page.spaceId ?? null}
           currentParentId={page.parentId}
         >
-          <button className={style.breadcrumbs} style={{ cursor: "pointer" }}>
+          <button type="button" className={style.breadcrumbs}>
             {page.parents &&
               page.parents.length >= 1 &&
               (() => {
@@ -1151,11 +1402,12 @@ function PageActionBar({ pageId }: { pageId: string }) {
                     <span
                       className={clsx(
                         style.breadcrumbLink,
-                        "inline-flex! items-center gap-1.5",
+                        style.breadcrumbParent,
+                        "inline-flex! items-center",
                       )}
                     >
                       <span
-                        className="shrink-0 inline-block w-2.5 h-2.5 rounded-full"
+                        className={style.breadcrumbDot}
                         style={{
                           backgroundColor:
                             parentColor || "var(--page-color-default)",
@@ -1170,7 +1422,7 @@ function PageActionBar({ pageId }: { pageId: string }) {
                       </span>
                     </span>
                     <span className={style.breadcrumbSeparator}>
-                      <ChevronRight size={12} />
+                      <ChevronRight size={11} strokeWidth={2.4} />
                     </span>
                   </>
                 );
@@ -1178,11 +1430,11 @@ function PageActionBar({ pageId }: { pageId: string }) {
             <span
               className={clsx(
                 style.breadcrumbLink,
-                "inline-flex! items-center gap-1.5",
+                "inline-flex! items-center",
               )}
             >
               <span
-                className="shrink-0 inline-block w-2.5 h-2.5 rounded-full"
+                className={style.breadcrumbDot}
                 style={{
                   backgroundColor:
                     effectiveColor || "var(--page-color-default)",
@@ -1193,7 +1445,13 @@ function PageActionBar({ pageId }: { pageId: string }) {
                 <TitlePreview title={page.title} titleMd={page.titleMd} />
               </span>
             </span>
-            <ChevronDown size={10} className="shrink-0 opacity-40" />
+            {/* The breadcrumb opens the move-page picker. */}
+            <ChevronDown
+              aria-hidden="true"
+              size={11}
+              strokeWidth={2.4}
+              className={style.breadcrumbSeparator}
+            />
           </button>
         </MovePageButton>
       ) : (
@@ -1214,11 +1472,12 @@ function PageActionBar({ pageId }: { pageId: string }) {
                   <span
                     className={clsx(
                       style.breadcrumbLink,
-                      "inline-flex! items-center gap-2",
+                      style.breadcrumbParent,
+                      "inline-flex! items-center",
                     )}
                   >
                     <span
-                      className="shrink-0 inline-block w-2.5 h-2.5 rounded-full"
+                      className={style.breadcrumbDot}
                       style={{
                         backgroundColor:
                           parentColor || "var(--page-color-default)",
@@ -1231,7 +1490,7 @@ function PageActionBar({ pageId }: { pageId: string }) {
                     />
                   </span>
                   <span className={style.breadcrumbSeparator}>
-                    <ChevronRight size={16} />
+                    <ChevronRight size={11} strokeWidth={2.4} />
                   </span>
                 </>
               );
@@ -1239,11 +1498,11 @@ function PageActionBar({ pageId }: { pageId: string }) {
           <span
             className={clsx(
               style.breadcrumbLink,
-              "inline-flex! items-center gap-2",
+              "inline-flex! items-center",
             )}
           >
             <span
-              className="shrink-0 inline-block w-2.5 h-2.5 rounded-full"
+              className={style.breadcrumbDot}
               style={{
                 backgroundColor: effectiveColor || "var(--page-color-default)",
                 opacity: effectiveColor ? 1 : 0.3,
@@ -1254,11 +1513,316 @@ function PageActionBar({ pageId }: { pageId: string }) {
         </div>
       )}
 
-      <div className="ms-auto flex items-center gap-2">
+      <div className="ms-auto flex items-center gap-1.5">
         <ActiveUsersAvatars users={activeUsers} />
-        {permission !== "view" && <SavingIndicator isSaving={isSaving} />}
         {!isPageLoading && !isPageError && <PageSettings />}
       </div>
+    </>
+  );
+}
+
+/** A block the phone's Insert menu can add to the end of the page. */
+type InsertBlockType =
+  | "todo_list"
+  | "bullet_list"
+  | "numbered_list"
+  | "image"
+  | "table"
+  | "code"
+  | "math"
+  | "quote"
+  | "line";
+
+/** The Insert menu's rows, in the order drawn. Labels reuse the block names. */
+const INSERT_BLOCKS: ReadonlyArray<{
+  type: InsertBlockType;
+  Icon: LucideIcon;
+  labelKey: string;
+  fallback: string;
+}> = [
+  { type: "todo_list", Icon: ListTodo, labelKey: "blocks.todoList", fallback: "To-do List" },
+  { type: "bullet_list", Icon: List, labelKey: "blocks.bulletList", fallback: "Bullet List" },
+  { type: "numbered_list", Icon: ListOrdered, labelKey: "blocks.numberedList", fallback: "Numbered List" },
+  { type: "image", Icon: ImageIcon, labelKey: "blocks.image", fallback: "Image" },
+  { type: "table", Icon: Table, labelKey: "blocks.table", fallback: "Table" },
+  { type: "code", Icon: Code2, labelKey: "blocks.code", fallback: "Code" },
+  { type: "math", Icon: Sigma, labelKey: "blocks.math", fallback: "Math Equation" },
+  { type: "quote", Icon: Quote, labelKey: "blocks.quote", fallback: "Quote" },
+  { type: "line", Icon: Minus, labelKey: "blocks.divider", fallback: "Divider" },
+];
+
+/**
+ * Phone: the page's bottom controls while the keyboard is closed. Find and
+ * Schedule at the start, and Insert at the end, which offers the blocks to
+ * add at the end of the page. The keyboard toolbar takes their place while
+ * typing.
+ *
+ * Apple: a capsule and a round button floating over a fade, so the text does
+ * not run into them; Insert opens a menu. Material: a bottom app bar docked
+ * under the page, with Insert as its action button, which opens a bottom
+ * sheet.
+ */
+function PhoneEditorBar({
+  pageId,
+  readonly,
+  onVisibleChange,
+}: {
+  pageId: string;
+  readonly: boolean;
+  /** Told when the bar shows or steps aside, and `false` when it goes away. */
+  onVisibleChange?: (visible: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const { editor } = useActiveEditor();
+  const { onOpenFind, isFindOpen } = usePageSettings();
+  const keyboardInset = useKeyboardInset();
+  const material = usePhoneLook() === "material";
+  // Re-render when this person changes a date or time setting on any device.
+  useDateTimePrefs();
+  const { data: page } = useGetPage(pageId);
+  // The sheets are kept here, outside the bar, so they stay up when the bar
+  // steps aside for a keyboard one of their fields opens.
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [insertOpen, setInsertOpen] = useState(false);
+
+  // Some browsers resize the window for the keyboard and report no inset, so a
+  // focused editor counts as "typing" too.
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!editor) return;
+    const offFocus = editor.on("focus", () => setFocused(true));
+    const offBlur = editor.on("blur", () => setFocused(false));
+    return () => {
+      offFocus();
+      offBlur();
+      setFocused(false);
+    };
+  }, [editor]);
+
+  // The find bar sits in the same spot, so it replaces this bar while open.
+  const visible = !focused && keyboardInset === 0 && !isFindOpen;
+
+  // Other bottom chrome (the word count in BottomToolDock, toasts) stacks
+  // above the bar. Apple: its 48px plus the 10px it floats above the screen
+  // edge. Material: the docked bar's 80px. The safe area is added by readers.
+  useEffect(() => {
+    if (!visible) return;
+    const root = document.documentElement;
+    root.style.setProperty(
+      "--editor-bottom-bar-height",
+      material ? "80px" : "58px",
+    );
+    return () => {
+      root.style.removeProperty("--editor-bottom-bar-height");
+    };
+  }, [visible, material]);
+
+  useEffect(() => {
+    onVisibleChange?.(visible);
+    return () => onVisibleChange?.(false);
+  }, [visible, onVisibleChange]);
+
+  // Set when a pick should leave the caret in the new block: the menu would
+  // otherwise hand focus back to the + button as it closes.
+  const focusEditorOnClose = useRef(false);
+  const focusEditorAfterInsert = (e: Event) => {
+    if (!focusEditorOnClose.current) return;
+    focusEditorOnClose.current = false;
+    e.preventDefault();
+    editor?.focus();
+  };
+
+  // Add the block at the end of the page, the way the slash menu makes one:
+  // an empty line turned into the block. A page that already ends in an empty
+  // line reuses it, so no blank line is left above the new block.
+  const insert = (type: InsertBlockType) => {
+    if (!editor) return;
+    const last = editor.query.block("end");
+    const reuseLast = last?.type === "paragraph" && last.text === "";
+    const wholePage = { from: "start", to: "end" } as const;
+    const before = new Set(editor.query.blocks(wholePage).map((b) => b.id));
+    editor.change((c) => {
+      if (!reuseLast) c.insertBlock({ type: "paragraph" }, "end");
+      c.select("end").setBlock({ type });
+    });
+    if (type === "image") {
+      // An image is followed by a fresh empty line, so it is not the last
+      // block: it is the one that was not an image before.
+      const image = editor.query
+        .blocks(wholePage)
+        .find(
+          (b) => b.type === "image" && (!before.has(b.id) || b.id === last?.id),
+        );
+      // The phone opens the upload picker as a sheet, so it needs no anchor.
+      if (image) openImageUploadMenu(editor, image.id, 0, 0);
+      return;
+    }
+    // A divider has nothing to type into; everything else is ready for text.
+    if (type !== "line") {
+      focusEditorOnClose.current = true;
+      // The Apple menu lets go of focus at once. The Material sheet holds it
+      // until it has closed, so there the caret is placed as it closes.
+      if (!material) editor.focus();
+    }
+  };
+
+  const isScheduled = !!page?.scheduledAt;
+  // Nothing to offer a viewer on an unscheduled page: the button only earns
+  // its slot once it has a date to report.
+  const showSchedule = !readonly || isScheduled;
+  const scheduleTitle = t("calendar.schedule", "Schedule");
+  const insertButtonClass = clsx("bar-button fab", style.phoneBarButton);
+  const insertLabel = t("page.insert", "Insert");
+
+  return (
+    <>
+      {visible && (
+        <>
+          <div aria-hidden="true" className={style.phoneBarFade} />
+          <div className={style.phoneBar}>
+            {/* Apple: one capsule holding both. Material: two bare icon
+                buttons. */}
+            <span className={clsx("surface-bar", style.phoneBarTools)}>
+              <button
+                type="button"
+                className="bar-button"
+                onClick={() => onOpenFind?.()}
+                aria-label={t("page.find", "Find")}
+              >
+                <Search aria-hidden="true" />
+              </button>
+              {showSchedule && (
+                // The date itself is in the sheet; a scheduled page shows the
+                // icon in green.
+                <button
+                  type="button"
+                  className="bar-button"
+                  onClick={() => setScheduleOpen(true)}
+                  aria-label={
+                    isScheduled
+                      ? formatScheduleLabel(
+                          page.scheduledAt!,
+                          page.duration || null,
+                          t,
+                        )
+                      : scheduleTitle
+                  }
+                  aria-haspopup="dialog"
+                  data-on={isScheduled ? "" : undefined}
+                >
+                  <Calendar aria-hidden="true" />
+                </button>
+              )}
+            </span>
+            <span className="flex-1" />
+            {!readonly &&
+              (material ? (
+                <button
+                  type="button"
+                  className={insertButtonClass}
+                  onClick={() => setInsertOpen(true)}
+                  aria-label={insertLabel}
+                  aria-haspopup="dialog"
+                >
+                  <Plus aria-hidden="true" />
+                </button>
+              ) : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className={insertButtonClass}
+                      aria-label={insertLabel}
+                    >
+                      <Plus aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    side="top"
+                    align="end"
+                    sideOffset={12}
+                    collisionPadding={16}
+                    className="surface-bar w-[232px] p-0"
+                    onCloseAutoFocus={focusEditorAfterInsert}
+                  >
+                    <DropdownMenuLabel className="sr-only">
+                      {insertLabel}
+                    </DropdownMenuLabel>
+                    {INSERT_BLOCKS.map(({ type, Icon, labelKey, fallback }) => (
+                      <DropdownMenuItem
+                        key={type}
+                        onSelect={() => insert(type)}
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          {t(labelKey, fallback)}
+                        </span>
+                        {/* Green, like the block type menu above the keyboard. */}
+                        <Icon aria-hidden="true" className="text-primary" />
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ))}
+          </div>
+        </>
+      )}
+
+      {/* Changes save as they are made, so Done only closes the sheet. The
+          sheet draws it as the pill in its header on Apple, and as a text
+          button at its end, under the rows, on Material. */}
+      {showSchedule && (
+        <PhoneSheet
+          open={scheduleOpen}
+          onOpenChange={setScheduleOpen}
+          title={scheduleTitle}
+          action={
+            <Button onClick={() => setScheduleOpen(false)}>
+              {t("common.done", "Done")}
+            </Button>
+          }
+        >
+          <ScheduleContent
+            pageId={pageId}
+            scheduledAt={page?.scheduledAt ?? null}
+            duration={page?.duration ?? null}
+            readonly={readonly}
+          />
+        </PhoneSheet>
+      )}
+
+      {/* Material: Insert is a docked bottom sheet of rows, each led by its
+          icon. The sheet has no title to show, only one to read out. */}
+      {material && !readonly && (
+        <Drawer open={insertOpen} onOpenChange={setInsertOpen}>
+          <DrawerContent
+            fit
+            aria-describedby={undefined}
+            onCloseAutoFocus={focusEditorAfterInsert}
+          >
+            <DrawerTitle className="sr-only">{insertLabel}</DrawerTitle>
+            {/* The drawer's grabber leaves the room above; rows sit 24px in. */}
+            <div className="list-card rounded-none px-2 pb-2">
+              {INSERT_BLOCKS.map(({ type, Icon, labelKey, fallback }) => (
+                <button
+                  key={type}
+                  type="button"
+                  data-icon
+                  className="list-row"
+                  onClick={() => {
+                    insert(type);
+                    setInsertOpen(false);
+                  }}
+                >
+                  <Icon aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {t(labelKey, fallback)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </DrawerContent>
+        </Drawer>
+      )}
     </>
   );
 }
@@ -1285,13 +1849,19 @@ function NewPageDeepLink() {
   if (isError) {
     return (
       <div className={style.appErrorState}>
-        <TriangleAlert className="mx-auto mb-2 size-24 text-red-300 dark:text-red-600" />
+        <TriangleAlert
+          aria-hidden="true"
+          strokeWidth={1.5}
+          className="size-12 text-muted-foreground"
+        />
         <div className={style.appError}>
           {t("error.failedToCreatePage", "Failed to create new page")}
         </div>
-        <Button onClick={() => window.location.reload()}>
-          {t("error.boundary.reload", "Reload")}
-        </Button>
+        <div className={style.buttonContainer}>
+          <Button onClick={() => window.location.reload()}>
+            {t("error.boundary.reload", "Reload")}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -1329,9 +1899,17 @@ export function EditorLoadingState({ padding = true }: { padding?: boolean }) {
 
 function EditorEmptyState() {
   const { t } = useTranslation();
+  const { sidebarOpen, openSidebar } = useSidebar();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { firstSpaceId } = useSpaces();
+  const { spaces, firstSpaceId, lastSpaceId } = useSpaces();
+  // Where the person was, not wherever happens to be listed first.
+  const spaceId = lastSpaceId ?? firstSpaceId;
+  const { data: pages } = useGetPages(spaceId, null);
+  const hasPages = !!pages && pages.length > 0;
+  // With several spaces a new page has no obvious home, so creating is left
+  // to each space's own add button in the sidebar.
+  const canCreate = spaces.length === 1;
   const { mutate: createPage, isPending: isCreating } = useCreatePage({
     onSuccess: (newPage, variables) => {
       queryClient.invalidateQueries({
@@ -1343,39 +1921,68 @@ function EditorEmptyState() {
   });
 
   function handleAdd() {
-    if (!firstSpaceId) return;
-    createPage({
-      title: "",
-      parentId: null,
-      spaceId: firstSpaceId,
-    });
+    if (!spaceId) return;
+    createPage({ title: "", parentId: null, spaceId });
   }
+  // With the sidebar already showing, the pages are right there.
+  const showGoToPages = (hasPages || !canCreate) && !sidebarOpen;
   return (
     <div className={style.appErrorState}>
       <EmptyStateIllustration />
       <div className={style.appError}>
-        {t("page.noPagesFound", "No pages found")}
+        {hasPages || !canCreate
+          ? t("page.noPageOpen", "No page open")
+          : t("page.noPagesFound", "No pages found")}
       </div>
       <p className={style.appErrorDescription}>
-        {t(
-          "page.noWorriesCreate",
-          "No worries. You can create your first page right away",
-        )}
+        {!canCreate
+          ? t(
+              "page.noPageOpenBodySpaces",
+              "Choose a page from the sidebar, or add one to a space there.",
+            )
+          : hasPages
+            ? t(
+                "page.noPageOpenBody",
+                "Choose one of your pages, or create a new one.",
+              )
+            : t(
+                "page.noWorriesCreate",
+                "No worries. You can create your first page right away",
+              )}
       </p>
-      <Button onClick={() => handleAdd()} disabled={isCreating}>
-        {t("page.createNewPage", "Create new page")}
-      </Button>
+      {(canCreate || showGoToPages) && (
+        <div className={style.buttonContainer}>
+          {canCreate && (
+            <Button onClick={() => handleAdd()} disabled={isCreating}>
+              {t("page.createNewPage", "Create new page")}
+            </Button>
+          )}
+          {showGoToPages && (
+            <Button
+              variant={canCreate ? "outline" : undefined}
+              onClick={openSidebar}
+            >
+              {t("error.goToMyPages", "Go to my pages")}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
 function EditorNotFoundState() {
   const { t } = useTranslation();
+  const { sidebarOpen, openSidebar } = useSidebar();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { firstSpaceId } = useSpaces();
-  const { data: pages } = useGetPages(firstSpaceId, null);
-  const hasPages = !!pages && pages.length > 0;
+  const { spaces, firstSpaceId, lastSpaceId } = useSpaces();
+  // Where the person was, not wherever happens to be listed first.
+  const spaceId = lastSpaceId ?? firstSpaceId;
+  const { data: pages } = useGetPages(spaceId, null);
+  // With several spaces a new page has no obvious home, so the sidebar is
+  // the way out even when the last space is empty.
+  const hasPages = (!!pages && pages.length > 0) || spaces.length > 1;
   const { mutate: createPage, isPending: isCreating } = useCreatePage({
     onSuccess: (newPage, variables) => {
       queryClient.invalidateQueries({
@@ -1386,8 +1993,8 @@ function EditorNotFoundState() {
   });
 
   function handleAdd() {
-    if (!firstSpaceId) return;
-    createPage({ title: "", parentId: null, spaceId: firstSpaceId });
+    if (!spaceId) return;
+    createPage({ title: "", parentId: null, spaceId });
   }
 
   return (
@@ -1407,15 +2014,20 @@ function EditorNotFoundState() {
               "It may have been deleted, or the link may be wrong. Create a new page to get started.",
             )}
       </p>
-      {hasPages ? (
-        <Button onClick={() => navigate("/")}>
-          {t("error.goToMyPages", "Go to my pages")}
-        </Button>
-      ) : (
-        <Button onClick={() => handleAdd()} disabled={isCreating}>
-          {t("page.createNewPage", "Create new page")}
-        </Button>
-      )}
+      <div className={style.buttonContainer}>
+        {hasPages ? (
+          // With the sidebar already showing, the pages are right there.
+          !sidebarOpen && (
+            <Button onClick={openSidebar}>
+              {t("error.goToMyPages", "Go to my pages")}
+            </Button>
+          )
+        ) : (
+          <Button onClick={() => handleAdd()} disabled={isCreating}>
+            {t("page.createNewPage", "Create new page")}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -1440,7 +2052,11 @@ export function EditorErrorState() {
 
   return (
     <div className={style.appErrorState}>
-      <TriangleAlert className="mx-auto mb-2 size-24 text-red-300 dark:text-red-600" />
+      <TriangleAlert
+          aria-hidden="true"
+          strokeWidth={1.5}
+          className="size-12 text-muted-foreground"
+        />
       <div className={style.appError}>
         {t("error.pageLoadFailed", "This page couldn't load")}
       </div>
@@ -1450,13 +2066,13 @@ export function EditorErrorState() {
           "Something unexpected went wrong while opening it. Try reloading — if that doesn't help, report the issue so we can track it down.",
         )}
       </p>
-      <div className="flex gap-3">
+      <div className={style.buttonContainer}>
         <Button onClick={() => window.location.reload()}>
           {t("error.boundary.reload", "Reload")}
         </Button>
-        <Button variant="outline" asChild>
+        <Button variant="secondary" asChild>
           <a href={reportUrl} target="_blank" rel="noreferrer noopener">
-            <Github className="h-4 w-4 mr-2" />
+            <Github />
             {t("error.boundary.reportIssue", "Report issue")}
           </a>
         </Button>
@@ -1496,14 +2112,14 @@ function EditorCorruptedState() {
           "Its saved content can't be read, but your earlier versions are safe — open version history to bring one back as a new page.",
         )}
       </p>
-      <div className="flex gap-3">
+      <div className={style.buttonContainer}>
         <Button onClick={() => setShowVersionHistory(true)}>
-          <History className="h-4 w-4 mr-2" />
+          <History />
           {t("snapshot.versionHistory", "Version history")}
         </Button>
-        <Button variant="outline" asChild>
+        <Button variant="secondary" asChild>
           <a href={reportUrl} target="_blank" rel="noreferrer noopener">
-            <Github className="h-4 w-4 mr-2" />
+            <Github />
             {t("error.boundary.reportIssue", "Report issue")}
           </a>
         </Button>

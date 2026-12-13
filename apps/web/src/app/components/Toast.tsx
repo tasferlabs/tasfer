@@ -11,6 +11,7 @@ import { Check, CircleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import clsx from "clsx";
 import { invariant } from "@shared/invariant";
+import { useKeyboardMotion } from "../hooks/useKeyboardInset";
 
 /**
  * Platform-wide toasts. Call `useToast()` from anywhere under the provider to
@@ -213,10 +214,18 @@ function ToastViewport({
   toasts: ToastItem[];
   onDismiss: (id: string) => void;
 }) {
+  const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   if (toasts.length === 0) return null;
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] z-[70] flex flex-col items-center gap-2 px-4"
+      className="pointer-events-none fixed inset-x-0 z-[70] flex flex-col items-center gap-2 px-4 [--toast-gap:0.75rem] desktop:[--toast-gap:1.25rem]"
+      style={{
+        // Sit above whatever holds the bottom edge, the same way BottomToolDock
+        // does: the keyboard or the home bar plus a phone page's bottom bar,
+        // then the keyboard toolbar. Each is 0 when it is not on screen.
+        bottom: `calc(var(--toast-gap) + max(${keyboardInset}px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--editor-bottom-bar-height, 0px)) + var(--keyboard-toolbar-height, 0px))`,
+        transition: keyboardTiming && `bottom ${keyboardTiming}`,
+      }}
       role="region"
       aria-live="polite"
     >
@@ -244,25 +253,30 @@ function ToastRow({
     <div
       data-state={toast.open ? "open" : "closed"}
       className={clsx(
-        // Match the app's floating-surface language: popover fill, a hairline
-        // foreground ring rather than a solid border, and soft elevation.
-        "pointer-events-auto flex max-w-[min(92vw,26rem)] items-center gap-2.5 rounded-lg px-4 py-2.5 text-sm shadow-lg ring-1 duration-150",
+        // A floating panel with no scrim: panel fill, hairline, soft drop.
+        // Always grey; an error is told by its icon and its words.
+        "surface-popup chrome-text pointer-events-auto flex min-h-(--control-h-lg) max-w-[min(92vw,26rem)] items-center gap-2.5 rounded-popup py-1.5 ps-3.5 pe-2.5 text-foreground duration-150 mobile:ps-5 mobile:pe-1.5",
+        // Material: a snackbar. It runs the width of the screen 16px in from
+        // the sides (the viewport's own padding), 48px tall with 4px corners,
+        // the message 14/20 at the start and its buttons at the end.
+        "material:min-h-12 material:w-full material:max-w-[600px] material:gap-3 material:rounded-[4px] material:py-0 material:ps-4 material:pe-1 material:text-[14px] material:leading-5 material:shadow-raised-3",
         "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2",
         "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-2",
         "motion-reduce:animate-none",
-        isError
-          ? "bg-card text-destructive ring-destructive/25"
-          : "bg-popover text-popover-foreground ring-foreground/10",
       )}
     >
       {toast.variant === "loading" && (
-        <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none" />
+        <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent motion-reduce:animate-none material:size-5" />
       )}
       {toast.variant === "success" && (
-        <Check className="size-4 shrink-0 text-primary" />
+        <Check className="size-4 shrink-0 text-muted-foreground material:size-5" />
       )}
-      {isError && <CircleAlert className="size-4 shrink-0 text-current" />}
-      <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
+      {isError && (
+        <CircleAlert className="size-4 shrink-0 text-destructive material:size-5" />
+      )}
+      <span className="min-w-0 flex-1 py-1 material:py-3.5">
+        {toast.message}
+      </span>
       {toast.action && (
         <button
           type="button"
@@ -271,8 +285,10 @@ function ToastRow({
             onDismiss();
           }}
           className={clsx(
-            "shrink-0 rounded-md px-2 py-1 text-sm font-medium text-primary transition-colors",
-            "hover:bg-accent focus-visible:ring-ring/50 outline-hidden focus-visible:ring-2",
+            "h-(--control-h-sm) shrink-0 cursor-pointer rounded-(--radius-button-sm) px-2.5 font-semibold text-foreground transition-colors mobile:h-11 mobile:px-3.5",
+            // Material: a text button.
+            "material:h-12 material:px-3 material:font-medium material:text-accent-text",
+            "hover:bg-hover press-fill outline-hidden focus-visible:ring-3 focus-visible:ring-ring",
           )}
         >
           {toast.action.label}
@@ -283,15 +299,14 @@ function ToastRow({
           type="button"
           onClick={onDismiss}
           className={clsx(
-            "-mr-1.5 grid size-6 shrink-0 place-items-center rounded-md transition-colors",
-            "focus-visible:ring-ring/50 outline-hidden focus-visible:ring-2",
-            isError
-              ? "text-destructive/70 hover:bg-destructive/10 hover:text-destructive"
-              : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+            "grid size-(--control-h-sm) shrink-0 cursor-pointer place-items-center rounded-(--radius-button-sm) text-muted-foreground transition-colors mobile:size-11",
+            // Material: a bare 48px icon button.
+            "material:size-12",
+            "hover:bg-hover hover:text-foreground press-fill outline-hidden focus-visible:ring-3 focus-visible:ring-ring",
           )}
           aria-label={t("common.dismiss", "Dismiss")}
         >
-          <X className="size-4" />
+          <X className="size-4 material:size-6" />
         </button>
       )}
     </div>

@@ -1082,15 +1082,15 @@ const CodeLanguageOverlay: ComponentType<NodeOverlayProps> = ({
             }}
           >
             <div className="mx-auto flex h-full w-full max-w-lg flex-col">
-              <DrawerHeader className="pb-2">
+              <DrawerHeader>
                 <DrawerTitle>
                   {t("code.selectLanguage", "Select language")}
                 </DrawerTitle>
               </DrawerHeader>
-              <div className="relative px-4 pb-3">
+              <div className="relative px-3 pb-3">
                 <Search
                   aria-hidden="true"
-                  className="absolute start-7 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  className="pointer-events-none absolute start-7 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
                 />
                 <Input
                   ref={searchInputRef}
@@ -1098,35 +1098,39 @@ const CodeLanguageOverlay: ComponentType<NodeOverlayProps> = ({
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder={t("editor.search", "Search...")}
                   aria-label={t("editor.search", "Search...")}
-                  className="h-11 ps-10"
+                  className="ps-12"
                 />
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto border-t border-border/50 p-2">
+              {/* A pick list: the check marks the choice and the row stays
+                  plain (a radio, not a pressed button, so it takes no fill). */}
+              <div
+                role="radiogroup"
+                aria-label={t("code.selectLanguage", "Select language")}
+                className="min-h-0 flex-1 overflow-y-auto border-t border-hairline"
+              >
                 {filteredLanguages.length > 0 ? (
                   filteredLanguages.map((option) => (
-                    <Button
+                    <button
                       key={option.id}
                       type="button"
-                      variant="ghost"
-                      className="h-11 w-full justify-start gap-3 px-3"
+                      role="radio"
+                      className="list-row"
+                      aria-checked={currentLabel === optionLabel(option)}
                       onClick={() => {
                         handleChange(optionLabel(option));
                         closeDrawer();
                       }}
                     >
-                      <Check
-                        className={cn(
-                          "size-4 shrink-0",
-                          currentLabel === optionLabel(option)
-                            ? "opacity-100"
-                            : "opacity-0",
-                        )}
-                      />
-                      <span>{optionLabel(option)}</span>
-                    </Button>
+                      <span className="min-w-0 flex-1 truncate">
+                        {optionLabel(option)}
+                      </span>
+                      {currentLabel === optionLabel(option) && (
+                        <Check aria-hidden="true" className="text-primary" />
+                      )}
+                    </button>
                   ))
                 ) : (
-                  <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  <div className="chrome-text-sm px-4 py-10 text-center text-muted-foreground">
                     {t("common.noResults", "No results")}
                   </div>
                 )}
@@ -1449,6 +1453,20 @@ interface MountedEditorProps {
    * column. Fired on mount and whenever the padding changes.
    */
   onHorizontalPaddingChange?: (paddingPx: number) => void;
+  /**
+   * How much of the canvas top (px) the host hides once the page scrolls, e.g.
+   * a strip tucked under the top bar. The badge for a collaborator further up
+   * the page is drawn below it, so its arrow is not cut off.
+   */
+  peerIndicatorInsetTop?: number;
+  /**
+   * How far above the screen's bottom edge (px) the badge for a collaborator
+   * further down the page should stop, while the canvas reaches that edge.
+   * Set it when host chrome sits there: the height a floating bar covers, or
+   * 0 when a docked bar already ends the canvas above the home indicator.
+   * Left out, the badge clears the home indicator.
+   */
+  peerIndicatorInsetBottom?: number;
 }
 
 // Find-in-document highlight colors (host-owned now that the engine paints
@@ -1677,8 +1695,11 @@ function PageEditor({
   placeholderOverrides,
   onScroll,
   onHorizontalPaddingChange,
+  peerIndicatorInsetTop = 0,
+  peerIndicatorInsetBottom,
 }: PageEditorProps) {
-  const { setOnOpenFind, fontStyle, editorWidth, density } = usePageSettings();
+  const { setOnOpenFind, setIsFindOpen, fontStyle, editorWidth, density } =
+    usePageSettings();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
   const mountedRef = useRef<MountedEditorInstance | null>(null);
@@ -1814,6 +1835,22 @@ function PageEditor({
     return () => setOnOpenFind(null);
   }, [setOnOpenFind]);
 
+  // Phone: the find bar rides the keyboard, so the page's bottom bar and the
+  // formatting toolbar step aside while it is open.
+  const { isMobile: isPhoneLayout } = useMobileLayout();
+  useEffect(() => {
+    if (!findBarOpen) return;
+    setIsFindOpen(true);
+    return () => setIsFindOpen(false);
+  }, [findBarOpen, setIsFindOpen]);
+  // What the phone find bar covers at the bottom of the page: the keyboard
+  // under it (which the editor's own keyboard inset misses on the web, where
+  // it only counts a keyboard the editor raised), or null while the bar is not
+  // docked there.
+  const [findBarKeyboardInset, setFindBarKeyboardInset] = useState<
+    number | null
+  >(null);
+
   const lastContextMenuStateRef = useRef<typeof contextMenuState>(null);
   // Spinner overlay: hidden once we've confirmed local storage state (ops
   // loaded or snapshot has content). Keyed by pageId rather than a boolean so
@@ -1836,6 +1873,7 @@ function PageEditor({
     table: null as MobileToolbarTableContext | null,
     isStrikethrough: false,
     blockType: "paragraph" as MobileToolbarBlockType,
+    codeLanguage: "",
     listIndent: 0,
     todoChecked: false,
     math: null as MobileToolbarMathContext | null,
@@ -2441,20 +2479,33 @@ function PageEditor({
   // indicator visibly down the viewport (most obvious on mobile). The bottom and
   // leading edges get their insets because the canvas does reach the screen
   // bottom (home indicator) and leading edge.
+  //
+  // What does go into the top inset is `peerIndicatorInsetTop`: canvas the host
+  // itself hides at the top (the phone page tucks a strip under the top bar).
+  //
+  // The bottom inset only applies while the canvas reaches the screen bottom.
+  // With the keyboard up, or the find bar docked, the canvas already stops
+  // above them (see the wrapper's height below), so the home-indicator gap
+  // would only float the badge that much too high.
   const safeArea = useSafeAreaInsets();
+  const canvasReachesScreenBottom =
+    keyboardHeight === 0 && !keyboardOpen && findBarKeyboardInset === null;
+  const indicatorInsetBottom = canvasReachesScreenBottom
+    ? (peerIndicatorInsetBottom ?? safeArea.bottom)
+    : 0;
   useEffect(() => {
     editor?.setTheme({
       styles: {
         remoteCursor: {
           outOfViewIndicator: {
-            insetTop: 0,
-            insetBottom: safeArea.bottom,
+            insetTop: peerIndicatorInsetTop,
+            insetBottom: indicatorInsetBottom,
             insetInlineStart: safeArea.left,
           },
         },
       },
     });
-  }, [editor, safeArea.bottom, safeArea.left]);
+  }, [editor, indicatorInsetBottom, safeArea.left, peerIndicatorInsetTop]);
 
   // Push the selected editor width (wide/narrow page setting) into the live
   // editor as canvas padding. The canvas is headless (no CSS max-width), so a
@@ -2493,7 +2544,14 @@ function PageEditor({
   // and reflows text without a re-mount.
   useEffect(() => {
     if (!editor) return;
-    editor.setTheme(editorThemeForDensity(density));
+    // The document's type differs between the phone and desktop layouts, so
+    // re-apply it when the window crosses that width while a page is open.
+    const narrow = window.matchMedia("(max-width: 768px)");
+    const apply = () =>
+      editor.setTheme(editorThemeForDensity(density, narrow.matches));
+    apply();
+    narrow.addEventListener("change", apply);
+    return () => narrow.removeEventListener("change", apply);
   }, [editor, density]);
 
   // The existing native iOS accessory and the Android React toolbar consume the
@@ -3016,24 +3074,85 @@ function PageEditor({
     // which scrolls itself and so exposes no `scrollTop` for vaul to read. When
     // the editor is at the top we leave the surface draggable so a downward drag
     // still closes the drawer; once scrolled we set `data-vaul-no-drag` so the
-    // swipe scrolls the canvas instead of dragging the drawer. (vaul caches its
-    // decision per gesture, so a drag that starts mid-document keeps scrolling
-    // even after it reaches the top — matching a real scroll container.) Inert
-    // outside a drawer; only written when the at-top state actually flips.
+    // swipe scrolls the canvas instead of dragging the drawer. Inert outside a
+    // drawer; only written when the state actually flips.
+    //
+    // One finger moves one thing. vaul remembers "drag the drawer" until the
+    // finger lifts, but asks again on every move after a "no". So a swipe that
+    // began as a scroll keeps the guard until the finger lifts: taking it off
+    // the moment the page reached the top let the drawer grab that same swipe
+    // and jump by the distance the finger had already travelled.
+    //
+    // At the top the finger could mean either, and vaul takes the drawer on the
+    // first pixel of downward wobble, which made a scroll hard to start. So a
+    // touch at the top starts guarded too, and the drawer only gets it once the
+    // finger has pulled down a clear distance without the page scrolling.
+    const DRAWER_PULL_SLOP = 10;
+    let touching = false;
+    let yielded = false;
+    let touchStartY = 0;
+    let lastScrollY = 0;
     const syncDrawerDragGuard = (scrollY: number) => {
+      lastScrollY = scrollY;
       const el = wrapperRef.current;
       if (!el) return;
-      const suppressDrag = scrollY > 0;
-      if (el.hasAttribute("data-vaul-no-drag") !== suppressDrag) {
+      const guarded = el.hasAttribute("data-vaul-no-drag");
+      const suppressDrag = scrollY > 0 || (touching && guarded && !yielded);
+      if (guarded !== suppressDrag) {
         el.toggleAttribute("data-vaul-no-drag", suppressDrag);
       }
     };
+    const dragGuardTouches = new AbortController();
+    const guardEl = wrapperRef.current;
+    if (guardEl) {
+      const touchOptions = { passive: true, signal: dragGuardTouches.signal };
+      const onTouchEnd = (event: TouchEvent) => {
+        if (event.touches.length > 0) return;
+        touching = false;
+        syncDrawerDragGuard(lastScrollY);
+      };
+      guardEl.addEventListener(
+        "touchstart",
+        (event) => {
+          if (event.touches.length !== 1) return;
+          touching = true;
+          yielded = false;
+          touchStartY = event.touches[0].clientY;
+          if (guardEl.closest("[data-vaul-drawer]")) {
+            guardEl.toggleAttribute("data-vaul-no-drag", true);
+          }
+        },
+        touchOptions,
+      );
+      guardEl.addEventListener(
+        "touchmove",
+        (event) => {
+          if (yielded || lastScrollY > 0) return;
+          const pulled = event.touches[0].clientY - touchStartY;
+          if (pulled < DRAWER_PULL_SLOP) return;
+          yielded = true;
+          syncDrawerDragGuard(lastScrollY);
+        },
+        touchOptions,
+      );
+      guardEl.addEventListener("touchend", onTouchEnd, touchOptions);
+      guardEl.addEventListener("touchcancel", onTouchEnd, touchOptions);
+    }
+    // The other half: while the finger is dragging the drawer, the page stays
+    // put. Scrolling it too would raise the guard mid-drag, and vaul then skips
+    // its release step and leaves the drawer parked where the finger left it.
+    const drawerIsDragging = () =>
+      wrapperRef.current
+        ?.closest("[data-vaul-drawer]")
+        ?.classList.contains("vaul-dragging") ?? false;
 
     // Observe scroll position (a node could claim SCROLL to override page
     // scrolling; the host just tracks the offset to position floating UI).
-    mounted.editor.registerAction(SCROLL, ({ scrollY }) => {
+    mounted.editor.registerAction(SCROLL, ({ scrollY, source }) => {
+      if (source === "user" && drawerIsDragging()) return true;
       onScrollRef.current?.(scrollY);
       syncDrawerDragGuard(scrollY);
+      return false;
     });
 
     // Skip offline store and sync setup in readonly mode
@@ -3061,6 +3180,7 @@ function PageEditor({
       return () => {
         unsubscribe();
         disposeActions();
+        dragGuardTouches.abort();
         // The loupe only hides on CURSOR_DRAG_END; dropping the handler with a
         // drag in flight would pin it on screen.
         setMagnifierActive(false);
@@ -3477,6 +3597,10 @@ function PageEditor({
         typeof contextAttrs.indent === "number" ? contextAttrs.indent : 0;
       const todoChecked =
         rawBlockType === "todo_list" && Boolean(contextAttrs.checked);
+      const codeLanguage =
+        rawBlockType === "code" && typeof contextAttrs.language === "string"
+          ? contextAttrs.language
+          : "";
 
       // A non-empty text selection in a textual block can be turned into a link;
       // this enables the drawer's link control even when no link exists yet.
@@ -3532,6 +3656,7 @@ function PageEditor({
           : null,
         isStrikethrough: snapshot.activeMarks.has("strike"),
         blockType,
+        codeLanguage,
         listIndent,
         todoChecked,
         math,
@@ -3600,6 +3725,7 @@ function PageEditor({
       offContent();
       offUi();
       disposeActions();
+      dragGuardTouches.abort();
       setMagnifierActive(false);
       offSelectionChange();
       offChangeAwareness();
@@ -4190,8 +4316,10 @@ function PageEditor({
         // pin bottom chrome (out-of-view peer indicators, the caret) above the
         // toolbar instead of behind it. Both terms collapse to 0 when the keyboard
         // and toolbar are gone, leaving the plain `h-full` height.
+        // The phone find bar docks in the same place and stays up after the
+        // keyboard closes, where it floats above the home bar instead.
         style={{
-          height: `max(100px, calc(100% - ${keyboardHeight}px - var(--keyboard-toolbar-height, 0px)))`,
+          height: `max(100px, calc(100% - max(${Math.max(keyboardHeight, findBarKeyboardInset ?? 0)}px, ${findBarKeyboardInset === null ? "0px" : "var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))"}) - var(--keyboard-toolbar-height, 0px)))`,
         }}
         // The editable surface and its ARIA semantics (role="textbox",
         // aria-label, aria-multiline) now live on the engine's contenteditable
@@ -4337,6 +4465,7 @@ function PageEditor({
             onClose={handleFindClose}
             currentMatch={findActiveIndex}
             totalMatches={findMatches.length}
+            onDockedInsetChange={setFindBarKeyboardInset}
           />
         )}
 
@@ -4358,7 +4487,12 @@ function PageEditor({
           Android uses the reported IME inset; iOS resizes the native WebView.
           On iOS this is replaced by the native inputAccessoryView toolbar, so the
           React bar renders on Android/web only. */}
-        {mobileToolbarModel.visible && isTouchDevice() && !IS_IOS_NATIVE && (
+        {mobileToolbarModel.visible &&
+          isTouchDevice() &&
+          !IS_IOS_NATIVE &&
+          // Decided from the same render that mounts the find bar, so this
+          // bar's cleanup runs before the find bar publishes its own height.
+          !(findBarOpen && isPhoneLayout) && (
           <MobileKeyboardToolbar
             model={mobileToolbarModel}
             onAction={handleMobileToolbarAction}

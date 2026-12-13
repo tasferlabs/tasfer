@@ -5,6 +5,17 @@ import type {
   Html5Qrcode as Html5QrcodeInstance,
 } from "html5-qrcode";
 import { Camera, SwitchCamera, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+/**
+ * A round button over the camera picture. Apple devices: dark and
+ * see-through, blurring the picture behind it. Material: nothing is
+ * see-through, so it is an opaque 48px button in the raised surface colour.
+ */
+const OVERLAY_BUTTON =
+  "absolute end-3 z-10 grid size-8 place-items-center rounded-full bg-black/50 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-ring apple:backdrop-blur-sm mobile:size-11 material:size-12 material:bg-surface-high material:text-foreground material:shadow-raised-1 material:hover:bg-surface-high";
+const OVERLAY_ICON = "size-4 mobile:size-[22px] material:size-6";
 
 interface QRScannerViewProps {
   onScan: (data: string) => void;
@@ -207,27 +218,28 @@ export function QRScannerView({
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 py-8">
-        <div className="flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10">
-          <Camera className="h-6 w-6 text-destructive" />
+      <div className="flex flex-col items-center justify-center gap-3 py-6 text-center">
+        <div className="grid size-12 place-items-center rounded-full bg-pressed text-muted-foreground">
+          <Camera className="size-5" />
         </div>
-        <p className="text-sm text-destructive text-center px-4">{error}</p>
-        <button
+        <p className="chrome-text px-4 text-destructive">{error}</p>
+        <Button
           type="button"
+          variant="secondary"
+          className="mt-1"
           onClick={onClose}
-          className="text-sm font-medium text-primary hover:text-primary/80 transition-colors"
         >
           {t("common.back", "Back")}
-        </button>
+        </Button>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className="flex flex-col items-center gap-3">
       {/* Scanner container */}
       <div
-        className="relative w-full overflow-hidden rounded-xl"
+        className="relative w-full overflow-hidden rounded-(--radius-control) bg-pressed mobile:rounded-(--radius-card) material:rounded-2xl"
         ref={containerRef}
       >
         {/* Camera feed — html5-qrcode renders into this div */}
@@ -247,7 +259,7 @@ export function QRScannerView({
             <div className="relative h-[250px] w-[250px]">
               {/* Cutout (clear area) */}
               <div
-                className="absolute inset-0 rounded-2xl bg-black/40 ring-2 ring-white/20"
+                className="absolute inset-0 rounded-[18px] bg-black/40 ring-2 ring-white/20"
                 style={{
                   boxShadow: "0 0 0 9999px rgba(0,0,0,0.4)",
                   background: "transparent",
@@ -263,14 +275,16 @@ export function QRScannerView({
           </div>
         )}
 
-        {/* Close button */}
+        {/* Close button. Only Apple devices blur what is behind it; on
+            Material it is an opaque 48px round button. */}
         {!hideClose && (
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-3 end-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
+            aria-label={t("common.close", "Close")}
+            className={cn(OVERLAY_BUTTON, "top-3")}
           >
-            <X className="h-4 w-4" />
+            <X className={OVERLAY_ICON} />
           </button>
         )}
 
@@ -281,15 +295,18 @@ export function QRScannerView({
             disabled={switching}
             aria-label={t("scanner.switchCamera", "Switch camera")}
             title={t("scanner.switchCamera", "Switch camera")}
-            className="absolute bottom-3 end-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70 disabled:cursor-wait disabled:opacity-60"
+            className={cn(
+              OVERLAY_BUTTON,
+              "bottom-3 disabled:cursor-wait disabled:opacity-60",
+            )}
           >
-            <SwitchCamera className="h-4 w-4" />
+            <SwitchCamera className={OVERLAY_ICON} />
           </button>
         )}
       </div>
 
       {/* Hint text */}
-      <p className="text-xs text-muted-foreground text-center">
+      <p className="chrome-text-xs text-center text-muted-foreground">
         {t("scanner.pointAtQR", "Point your camera at a QR code")}
       </p>
     </div>
@@ -317,7 +334,7 @@ function Corner({
     >
       {/* Horizontal bar */}
       <div
-        className="absolute h-[3px] w-6 rounded-full bg-primary"
+        className="absolute h-[3px] w-6 rounded-full bg-white"
         style={{
           top: isTop ? 0 : undefined,
           bottom: !isTop ? 0 : undefined,
@@ -325,7 +342,7 @@ function Corner({
       />
       {/* Vertical bar */}
       <div
-        className="absolute h-6 w-[3px] rounded-full bg-primary"
+        className="absolute h-6 w-[3px] rounded-full bg-white"
         style={{
           top: isTop ? 0 : undefined,
           bottom: !isTop ? 0 : undefined,

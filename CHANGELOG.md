@@ -1,3 +1,16 @@
+# 2026-12-13
+
+- Tasfer has a new look: new type and colours, a new logo and app icon, and a redesigned sidebar, top bar, editor page, calendar, timeline, settings, dialogs and onboarding
+- On phones, spaces open in a drawer, Settings has its own layout, and the drawer reopens on the screen you left it on
+- On iPhone, menus, alerts, date pickers and sheets are the system's own
+- Search runs actions too: the open page's actions, plus space, device, import, export and view actions
+- Archiving a page with no subpages happens right away, with an Undo
+- Tap a person's avatar to see it large, with their devices listed
+- Backspace removes an empty first block
+- A collaborator's caret is rounded, and its name sits beside it on the first line
+- The website has a new home page with a live note you can type in, and redesigned docs
+- Bug fixes and other UI changes
+
 # 2026-11-29
 
 - The page menu in the sidebar has single-key shortcuts: press the letter beside a row to run it

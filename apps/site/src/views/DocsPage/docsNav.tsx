@@ -1,16 +1,16 @@
 import { type ComponentType, type ReactElement } from "react";
 
+import type { MDXProps } from "mdx/types";
+
 import type { DictKey } from "@/lib/i18n/locales";
 import { Icons } from "./docsIcons";
 import {
   AppGettingStarted,
   AppHeadlessHost,
   AppMarkdown,
-  AppPrivacy,
   AppSelfHosting,
   AppSupport,
   AppSyncRelay,
-  AppTroubleshooting,
   EditorCollaboration,
   EditorConcepts,
   EditorCustomNodes,
@@ -36,7 +36,9 @@ export interface NavItem {
   /** Meta description for the article's own URL. Kept next to the title so a
    *  new page cannot ship without one. */
   descKey: DictKey;
-  Comp: ComponentType;
+  /** An MDX article. `components` is MDX's own prop; the article page passes
+   *  a `wrapper` through it to lay the article out. */
+  Comp: ComponentType<MDXProps>;
   kw: string;
 }
 export interface NavGroup {
@@ -50,7 +52,7 @@ export interface NavSection {
   labelKey?: string;
   icon: ReactElement;
   mono?: boolean;
-  /** Version of the packages the section documents, shown beside its label. */
+  /** Version of the app or packages the section documents, shown beside its label. */
   version?: string;
   groups: NavGroup[];
 }
@@ -58,20 +60,30 @@ export interface NavSection {
 export const NAV: NavSection[] = [
   {
     id: "app",
-    label: "Tasfer App",
+    label: "The app",
     labelKey: "docs.navModel.section.app",
     icon: <Icons.Shield />,
+    // Written by scripts/generate-api.mjs from the repo's version.json.
+    version: apiMeta.appVersion,
     groups: [
       {
         label: null,
         items: [
           {
             route: "app/getting-started",
-            title: "Getting started",
+            title: "Get started",
             titleKey: "docs.navModel.app.gettingStarted",
             descKey: "docs.navModel.app.gettingStarted.desc",
             Comp: AppGettingStarted,
             kw: "install build space desktop first document setup export markdown",
+          },
+          {
+            route: "app/sync-relay",
+            title: "Collaboration and sync",
+            titleKey: "docs.navModel.app.syncRelay",
+            descKey: "docs.navModel.app.syncRelay.desc",
+            Comp: AppSyncRelay,
+            kw: "sync collaboration share invite personal space pair devices peer to peer encrypted relay",
           },
           {
             route: "app/markdown",
@@ -79,47 +91,15 @@ export const NAV: NavSection[] = [
             titleKey: "docs.navModel.app.markdown",
             descKey: "docs.navModel.app.markdown.desc",
             Comp: AppMarkdown,
-            kw: "markdown guide syntax shortcuts headings lists tasks code math latex images links import export",
-          },
-          {
-            route: "app/sync-relay",
-            title: "Sync & relay setup",
-            titleKey: "docs.navModel.app.syncRelay",
-            descKey: "docs.navModel.app.syncRelay.desc",
-            Comp: AppSyncRelay,
-            kw: "sync pair devices peer to peer encrypted relay",
-          },
-          {
-            route: "app/privacy",
-            title: "Privacy & data",
-            titleKey: "docs.navModel.app.privacy",
-            descKey: "docs.navModel.app.privacy.desc",
-            Comp: AppPrivacy,
-            kw: "privacy telemetry tracking keys encryption data ledger",
-          },
-          {
-            route: "app/troubleshooting",
-            title: "Troubleshooting & FAQ",
-            titleKey: "docs.navModel.app.troubleshooting",
-            descKey: "docs.navModel.app.troubleshooting.desc",
-            Comp: AppTroubleshooting,
-            kw: "faq help fix problem backup export import account questions",
+            kw: "markdown guide history practice tutorial lessons cheat sheet syntax shortcuts headings lists tasks code math latex images links import export",
           },
           {
             route: "app/support",
-            title: "Support",
+            title: "Get in touch & support",
             titleKey: "docs.navModel.app.support",
             descKey: "docs.navModel.app.support.desc",
             Comp: AppSupport,
             kw: "support contact email help report bug feedback app store",
-          },
-          {
-            route: "app/self-hosting",
-            title: "Self-hosting the relay",
-            titleKey: "docs.navModel.app.selfHosting",
-            descKey: "docs.navModel.app.selfHosting.desc",
-            Comp: AppSelfHosting,
-            kw: "self host relay signaling cloudflare worker wrangler deploy turn config server",
           },
           {
             route: "app/headless-host",
@@ -128,6 +108,14 @@ export const NAV: NavSection[] = [
             descKey: "docs.navModel.app.headlessHost.desc",
             Comp: AppHeadlessHost,
             kw: "headless host cli always on server node daemon systemd link device backup replica self host install update uninstall remove delete binary download release",
+          },
+          {
+            route: "app/self-hosting",
+            title: "Self-hosting the relay",
+            titleKey: "docs.navModel.app.selfHosting",
+            descKey: "docs.navModel.app.selfHosting.desc",
+            Comp: AppSelfHosting,
+            kw: "self host relay signaling cloudflare worker wrangler deploy turn config server",
           },
         ],
       },

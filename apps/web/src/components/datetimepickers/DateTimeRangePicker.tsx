@@ -258,9 +258,9 @@ const DateTimeRangePicker = React.forwardRef(
       <div className={cn(fullWidth ? 'w-full' : 'w-fit', className)} ref={ref as React.Ref<HTMLDivElement>}>
         <div
           className={cn(
-            'flex items-center gap-2 border rounded-md px-3 cursor-text relative',
-            error ? 'border-destructive' : 'border-border',
-            'hover:border-foreground/50',
+            'flex items-center gap-2 border rounded-(--radius-field) bg-background px-(--field-px) cursor-text relative',
+            error ? 'border-destructive' : 'border-input',
+            'transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring',
             size === 'small' ? 'py-1.5' : 'py-3'
           )}
           onClick={() => startInputRef.current?.focus()}

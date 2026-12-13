@@ -3,6 +3,12 @@ import React, { useRef, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOpenExternalUrl } from "../app/components/ExternalLinkDialog";
 import { cn } from "../lib/utils";
+import { DRAWN_POPUP_PANEL as POPUP_PANEL } from "./menuStyles";
+
+// The tooltip's two text buttons: the ghost button of the link popover this
+// card turns into (30px tall, 14px icon).
+const ACTION_BUTTON =
+  "chrome-text flex h-(--control-h) items-center gap-1.5 rounded-(--radius-button) px-2 font-medium outline-none transition-colors hover:bg-hover press-fill focus-visible:ring-3 focus-visible:ring-ring [&>svg]:size-3.5 [&>svg]:text-muted-foreground [&>svg]:[stroke-width:var(--icon-stroke)]";
 
 interface LinkTooltipProps {
   url: string;
@@ -90,50 +96,52 @@ export const LinkTooltip: React.FC<LinkTooltipProps> = ({
         onDismiss?.();
       }}
     >
-      <div className="bg-popover border border-border rounded-lg shadow-lg overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150 pointer-events-auto">
+      <div
+        className={cn(
+          POPUP_PANEL,
+          // Laid out like the link popover: 12px of padding, the heading
+          // ruled off from what is under it.
+          "flex flex-col gap-1.5 overflow-hidden px-3 pt-3 pb-1.5 animate-in fade-in-0 zoom-in-95 duration-150 pointer-events-auto",
+        )}
+      >
         {/* Link Preview */}
-        <div className="px-3 py-2 border-b border-border bg-muted/30">
-          <div className="flex items-center gap-2 text-sm">
-            <ExternalLink className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
-            <span className="text-foreground/80 truncate max-w-[280px] font-medium">
+        <div className="border-b border-hairline pb-2.5">
+          <div className="flex items-center gap-2">
+            <ExternalLink
+              aria-hidden="true"
+              className="size-[15px] shrink-0 text-muted-foreground [stroke-width:var(--icon-stroke)]"
+            />
+            <span className="max-w-[280px] truncate font-medium">
               {linkText}
             </span>
           </div>
-          <div className="mt-1 text-xs text-muted-foreground truncate max-w-[280px]">
+          <div className="chrome-text-sm mt-0.5 max-w-[280px] truncate text-muted-foreground">
             {url}
           </div>
         </div>
 
         {/* Actions */}
-        <div className="flex items-center p-1">
+        <div className="-mx-1.5 flex items-center gap-0.5">
           <button
+            type="button"
             onClick={handleOpen}
             onMouseDown={(e) => e.preventDefault()}
-            className={cn(
-              "flex items-center gap-2 px-3 py-1.5 text-sm rounded-md",
-              "hover:bg-accent hover:text-accent-foreground",
-              "transition-colors duration-150",
-              "focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1"
-            )}
+            className={ACTION_BUTTON}
             title={t("editor.link.openLink", "Open link")}
           >
-            <ExternalLink className="w-4 h-4" />
+            <ExternalLink aria-hidden="true" />
             <span>{t("common.open", "Open")}</span>
           </button>
 
           {onEdit && (
             <button
+              type="button"
               onClick={onEdit}
               onMouseDown={(e) => e.preventDefault()}
-              className={cn(
-                "flex items-center gap-2 px-3 py-1.5 text-sm rounded-md",
-                "hover:bg-accent hover:text-accent-foreground",
-                "transition-colors duration-150",
-                "focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1"
-              )}
+              className={ACTION_BUTTON}
               title={t("editor.link.editLink", "Edit link")}
             >
-              <Edit2 className="w-4 h-4" />
+              <Edit2 aria-hidden="true" />
               <span>{t("common.edit", "Edit")}</span>
             </button>
           )}

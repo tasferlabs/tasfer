@@ -1,991 +1,1066 @@
 "use client";
 
-import { useEffect, useState, useRef, type SVGProps } from "react";
-import { AiDash, withAiDash } from "@/components/AiDash";
-import { Link } from "@/components/Link";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  type SVGProps,
+} from "react";
+import { Trans, useTranslation } from "react-i18next";
+
 import BrandMark from "@/components/BrandMark";
-import { REPO_URL, SiteHeader } from "@/components/SiteHeader";
-import { DISCORD_URL } from "@/lib/seo";
-import { useTranslation } from "react-i18next";
+import { Link } from "@/components/Link";
+import { SiteFooter } from "@/components/SiteFooter";
+import { REPO_URL } from "@/components/SiteHeader";
+import { APP_LICENSE_URL, ENGINE_LICENSE_URL } from "@/lib/licenseUrls";
 import { APP_OPEN_URL } from "@/lib/appUrl";
+
+import type { DocUpdate } from "@tasfer/editor";
+import {
+  DesktopMock,
+  MockTodo,
+  PhoneMock,
+  useVisitorOs,
+  type Os,
+} from "./AppMock";
+import { LiveNote, type LiveNoteApi } from "./LiveNote";
 import "./HomePage.css";
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+/* ── Icons ── */
 
-/* ── Icons — hand-rolled Lucide-style 1.5px stroke ── */
+const stroke = (width: number): SVGProps<SVGSVGElement> => ({
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: width,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+});
 
 const Icons = {
-  Arrow: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...p}
-    >
-      <path d="M5 12h14M13 5l7 7-7 7" />
+  Download: () => (
+    <svg {...stroke(2.2)}>
+      <path d="M12 4v14" />
+      <path d="M6 12l6 6 6-6" />
     </svg>
   ),
-  ArrowDown: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...p}
-    >
-      <path d="M12 5v14M5 12l7 7 7-7" />
+  /** Points along the reading direction; mirrored under RTL by `.dir-arrow`. */
+  Forward: () => (
+    <svg {...stroke(2.2)} className="dir-arrow">
+      <path d="M5 12h14" />
+      <path d="M13 6l6 6-6 6" />
     </svg>
   ),
-  Download: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...p}
-    >
-      <path d="M12 3v12M7 11l5 5 5-5M4 20h16" />
+  GitHub: () => (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.89 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.56 9.56 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2z" />
     </svg>
   ),
-  GitHub: (p: SVGProps<SVGSVGElement>) => (
-    <svg viewBox="0 0 24 24" fill="currentColor" {...p}>
-      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.55 0-.27-.01-1.18-.02-2.14-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.18 1.18.92-.26 1.91-.39 2.89-.39.98 0 1.97.13 2.89.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.42-2.7 5.4-5.27 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.8.55C20.22 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z" />
+  Laptop: () => (
+    <svg {...stroke(1.8)}>
+      <rect x="4" y="5" width="16" height="11" rx="1.5" />
+      <path d="M2 19h20" />
     </svg>
   ),
-  Lock: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...p}
-    >
-      <rect x="4" y="11" width="16" height="10" rx="1.5" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  Phone: () => (
+    <svg {...stroke(1.8)}>
+      <rect x="7" y="3" width="10" height="18" rx="2.5" />
+      <path d="M11 18h2" />
     </svg>
   ),
-  Home: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...p}
-    >
-      <path d="M3 11l9-8 9 8" />
-      <path d="M5 10v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10" />
+  Globe: () => (
+    <svg {...stroke(1.8)}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3c3 3.2 3 14.8 0 18c-3-3.2-3-14.8 0-18" />
     </svg>
   ),
-  Link: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      {...p}
-    >
-      <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07L11.5 4.5" />
-      <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07L12.5 19.5" />
-    </svg>
-  ),
-  Asterisk: (p: SVGProps<SVGSVGElement>) => (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={24}
-      height={24}
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth={2}
-      className="lucide lucide-asterisk preview-icon"
-      {...p}
-    >
-      <path d="M12 5v14M18.065 8.496l-12.125 7M5.94 8.504l12.125 7" />
+  Server: () => (
+    <svg {...stroke(1.8)}>
+      <rect x="3" y="4" width="18" height="7" rx="2" />
+      <rect x="3" y="13" width="18" height="7" rx="2" />
+      <path d="M7 7.5h.01" />
+      <path d="M7 16.5h.01" />
     </svg>
   ),
 };
 
-/* ── Animated stateless relay diagram ── */
+/* ── Motion ── */
 
-function RelayDiagram() {
-  const { t } = useTranslation();
-  const [step, setStep] = useState(0);
-  const [auto, setAuto] = useState(true);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const steps = [
-    {
-      key: "introduce",
-      label: t("home.lp.relay.introduce.label", "introduce"),
-      caption: t(
-        "home.lp.relay.introduce.caption",
-        "The relay's only job: tell Alice and Bob how to reach each other. It does not authenticate them. It does not learn anything else.",
-      ),
-      memory: t("home.lp.relay.memory.ephemeral", "ephemeral"),
-    },
-    {
-      key: "direct",
-      label: t("home.lp.relay.direct.label", "direct (default)"),
-      caption: t(
-        "home.lp.relay.direct.caption",
-        "Alice and Bob talk peer-to-peer over an encrypted channel they alone negotiated. The relay is no longer in the path.",
-      ),
-      memory: t("home.lp.relay.memory.empty", "empty"),
-    },
-    {
-      key: "fallback",
-      label: t("home.lp.relay.fallback.label", "fallback"),
-      caption: t(
-        "home.lp.relay.fallback.caption",
-        "When a direct connection isn't possible, the relay forwards encrypted bytes it cannot decrypt. It still holds no accounts and stores no messages.",
-      ),
-      memory: t("home.lp.relay.memory.forwarding", "forwarding (encrypted)"),
-    },
-  ];
+/**
+ * A frame counter for the typed-out demos. It advances every `speed` ms while
+ * `ref` is on screen and the tab is visible. Visitors who ask for reduced
+ * motion get `still`: no counter, and the demos draw their finished state.
+ */
+function useTicker(ref: RefObject<Element | null>, speed = 60) {
+  const [n, setN] = useState(0);
+  const [still, setStill] = useState(false);
 
   useEffect(() => {
-    if (!auto) return;
-    timerRef.current = setTimeout(() => {
-      setStep((s) => (s + 1) % steps.length);
-    }, 3600);
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setStill(true);
+      return;
+    }
+    let onScreen = true;
+    let timer: number | undefined;
+    const tick = () => {
+      if (onScreen && !document.hidden) setN((v) => v + 1);
+      timer = window.setTimeout(tick, speed);
     };
-  }, [step, auto, steps.length]);
+    timer = window.setTimeout(tick, 400);
 
-  function pick(i: number) {
-    setAuto(false);
-    setStep(i);
-  }
+    const el = ref.current;
+    const observer =
+      el && "IntersectionObserver" in window
+        ? new IntersectionObserver(([entry]) => {
+            onScreen = entry.isIntersecting;
+          })
+        : null;
+    if (el) observer?.observe(el);
 
-  const cur = steps[step];
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
+  }, [ref, speed]);
 
-  const A = { x: 120, y: 220 };
-  const B = { x: 680, y: 220 };
-  const R = { x: 400, y: 80 };
+  return { n, still };
+}
 
-  const pathThroughRelay = `M ${A.x} ${A.y} Q ${R.x} ${R.y - 20} ${B.x} ${B.y}`;
-  const pathDirect = `M ${A.x} ${A.y} Q ${(A.x + B.x) / 2} ${A.y + 30} ${B.x} ${B.y}`;
+const cut = (s: string, k: number) =>
+  s.slice(0, Math.max(0, Math.min(s.length, k)));
+
+/* ── Device stage pieces ── */
+
+/** The hero's script, in frames. */
+interface HeroScript {
+  A: string;
+  B: string;
+  C: string;
+  /** Who the laptop sees typing, and who the phone sees. */
+  onPhone: string;
+  onLaptop: string;
+  T0: number;
+  T1: number;
+  T2: number;
+  T3: number;
+  TC: number;
+  T4: number;
+  LAG: number;
+}
+
+/**
+ * Plays the hero on two real notes. Each device types into its own copy;
+ * what it types crosses to the other a few frames later, the way it would
+ * over the network, and not at all while the two are offline. Offline only
+ * the laptop writes: two lines growing at once would read as sync. When they
+ * reconnect, what was held back crosses at once and the phone catches up.
+ * `to(frame)` plays every frame up to that one.
+ */
+function playHero(laptop: LiveNoteApi, phone: LiveNoteApi, s: HeroScript) {
+  let g = -1;
+  const wire: { at: number; to: LiveNoteApi; ops: DocUpdate["ops"] }[] = [];
+  const unplug = [
+    laptop.doc.on("update", (u) => {
+      if (u.local) wire.push({ at: g + s.LAG, to: phone, ops: u.ops });
+    }),
+    phone.doc.on("update", (u) => {
+      if (u.local) wire.push({ at: g + s.LAG, to: laptop, ops: u.ops });
+    }),
+  ];
+  // Both notes start with the same empty line. It was never typed, so it is
+  // not something the notes can send each other, and a merge drops it. The
+  // laptop swaps it for a line of its own, which reaches the phone like
+  // everything else.
+  const starter = laptop.blocks()[0]?.id;
+  const lineA = laptop.addBlock();
+  if (starter) laptop.removeBlock(starter);
+  let lineB = "";
+  let lineC = "";
+
+  const step = () => {
+    const offline = g >= s.T3 && g < s.T4;
+    while (!offline && wire.length > 0 && wire[0].at <= g) {
+      const sent = wire.shift()!;
+      sent.to.doc.applyUpdate(sent.ops);
+    }
+
+    if (g >= s.T1 && !lineB) lineB = phone.addBlock();
+    if (g >= s.TC && !lineC) lineC = laptop.addBlock();
+
+    laptop.typeTo(lineA, cut(s.A, g - s.T0));
+    if (lineB) phone.typeTo(lineB, cut(s.B, g - s.T1));
+    if (lineC) laptop.typeTo(lineC, cut(s.C, g - s.TC));
+
+    laptop.caret(lineC || lineA);
+    phone.caret(g < s.T1 ? null : lineB);
+    phone.peer(s.onPhone, g >= s.T0 + s.LAG && g < s.T1 ? lineA : null);
+    laptop.peer(s.onLaptop, g >= s.T1 + s.LAG && g < s.T2 ? lineB : null);
+
+    // The line that just arrived glows, then fades.
+    if (g >= s.T4 && g <= s.T4 + 26) {
+      const glow = 0.26 * Math.min(1, (s.T4 + 26 - g) / 10);
+      phone.flash(lineC, glow);
+    }
+  };
+
+  return {
+    to(frame: number) {
+      while (g < frame) {
+        g++;
+        step();
+      }
+    },
+    stop() {
+      for (const off of unplug) off();
+    },
+  };
+}
+
+/* ── Hero stage: a laptop and a phone writing the same note ── */
+
+function HeroStage({ os }: { os: Os }) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement>(null);
+  const { n, still } = useTicker(ref);
+
+  const A = t(
+    "home.lp.stage.lineA",
+    "Flights are booked. These notes go straight to your phone.",
+  );
+  const B = t("home.lp.stage.lineB", "Got them. Adding the packing list here.");
+  const C = t("home.lp.stage.lineC", "No signal on the plane. Still writing.");
+  const sara = t("home.lp.stage.peerPhone", "Sara");
+  const noor = t("home.lp.stage.peerLaptop", "Noor");
+
+  // The script, in frames: the laptop types A, the phone answers with B, both
+  // go offline and the laptop types C, which the phone does not see, then they
+  // reconnect and the line reaches the phone. LAG is how far a peer's caret
+  // trails the writer.
+  const LAG = 4;
+  const GAP = 16;
+  const T0 = 10;
+  const T1 = T0 + A.length + GAP;
+  const T2 = T1 + B.length + GAP;
+  const T3 = T2 + 12;
+  const TC = T3 + 10;
+  const T4 = TC + C.length + 24;
+  const T5 = T4 + 90;
+  const f = still ? T4 + 40 : n % T5;
+  const offline = f >= T3 && f < T4;
+
+  // A fresh pair of notes for every run of the script.
+  const run = still ? 0 : Math.floor(n / T5);
+  const [laptop, setLaptop] = useState<LiveNoteApi | null>(null);
+  const [phone, setPhone] = useState<LiveNoteApi | null>(null);
+  const play = useRef<ReturnType<typeof playHero> | null>(null);
+  useEffect(() => {
+    if (!laptop || !phone) return;
+    const playing = playHero(laptop, phone, {
+      A,
+      B,
+      C,
+      onPhone: noor,
+      onLaptop: sara,
+      T0,
+      T1,
+      T2,
+      T3,
+      TC,
+      T4,
+      LAG,
+    });
+    play.current = playing;
+    return () => {
+      playing.stop();
+      play.current = null;
+    };
+  }, [laptop, phone, A, B, C, noor, sara, T0, T1, T2, T3, TC, T4]);
+  useEffect(() => {
+    play.current?.to(f);
+  }, [f, laptop, phone]);
+
+  // Each device wears its own connection label, so it is plain that both are
+  // cut off, not just the phone.
+  const net = (
+    <div className={offline ? "net off" : "net"} aria-hidden="true">
+      <i />
+      <b>
+        {offline
+          ? t("home.lp.stage.offline", "Offline")
+          : t("home.lp.stage.online", "Online")}
+      </b>
+    </div>
+  );
 
   return (
-    <div className="lp-relay-wrap">
-      <div className="lp-relay-stage">
-        <svg
-          className="lp-relay-svg"
-          viewBox="0 0 800 340"
-          preserveAspectRatio="xMidYMid meet"
-        >
-          <defs>
-            <linearGradient id="relay-flow" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="var(--primary)" stopOpacity="0" />
-              <stop offset="50%" stopColor="var(--primary)" stopOpacity="1" />
-              <stop offset="100%" stopColor="var(--primary)" stopOpacity="0" />
-            </linearGradient>
-            <marker
-              id="relay-tip"
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto"
-            >
-              <path d="M0 0 L10 5 L0 10 z" fill="var(--primary)" />
-            </marker>
-          </defs>
-
-          {/* Background dashed paths — both possible routes, faint */}
-          <path
-            d={pathThroughRelay}
-            stroke="var(--border)"
-            strokeWidth="1.5"
-            strokeDasharray="3 5"
-            fill="none"
-          />
-          <path
-            d={pathDirect}
-            stroke="var(--border)"
-            strokeWidth="1.5"
-            strokeDasharray="3 5"
-            fill="none"
-            opacity={step === 2 ? 0 : 0.6}
-            style={{ transition: "opacity 0.4s ease" }}
-          />
-
-          {(step === 0 || step === 2) && (
-            <g style={{ transition: "opacity 0.4s ease" }}>
-              <path
-                d={pathThroughRelay}
-                stroke="var(--primary)"
-                strokeWidth="2.2"
-                fill="none"
-                strokeDasharray="12 8"
-                style={{ animation: "lp-relay-dash 1.4s linear infinite" }}
-              />
-            </g>
-          )}
-          {step === 1 && (
-            <g>
-              <path
-                d={pathDirect}
-                stroke="var(--primary)"
-                strokeWidth="2.4"
-                fill="none"
-                strokeDasharray="12 8"
-                style={{ animation: "lp-relay-dash 1.2s linear infinite" }}
-              />
-            </g>
-          )}
-
-          {/* Relay node — dimmed when peers talk directly (step 1) */}
-          <g
-            style={{
-              opacity: step === 1 ? 0.35 : 1,
-              transition: "opacity 0.5s ease",
-            }}
+    <div className="stage dark" ref={ref}>
+      <div className="wins">
+        {net}
+        <div className={`win win-a os-${os}`}>
+          <DesktopMock
+            os={os}
+            me={noor}
+            peer={sara}
+            label={
+              os === "mac"
+                ? t(
+                    "home.lp.stage.macAlt",
+                    "Tasfer in a Mac window: a sidebar of pages and the note Lisbon, in May",
+                  )
+                : t(
+                    "home.lp.stage.winAlt",
+                    "Tasfer in a Windows window: a sidebar of pages and the note Lisbon, in May",
+                  )
+            }
           >
-            <circle
-              cx={R.x}
-              cy={R.y}
-              r="36"
-              fill="var(--bg)"
-              stroke="var(--fg)"
-              strokeWidth="1.4"
+            <LiveNote
+              key={`${run}:${A}`}
+              className="ov ov-amber"
+              peerId="laptop"
+              onReady={setLaptop}
             />
-            <circle
-              cx={R.x}
-              cy={R.y}
-              r={step === 1 ? 36 : 48}
-              fill="none"
-              stroke="var(--primary)"
-              strokeOpacity={step === 1 ? 0 : 0.25}
-              strokeWidth="1"
-              style={{ transition: "all 0.5s ease" }}
-            />
-            <g
-              transform={`translate(${R.x - 9}, ${R.y - 10})`}
-              stroke="var(--fg)"
-              strokeWidth="1.4"
-              fill="none"
-              strokeLinecap="round"
-            >
-              <path d="M3 4 L9 4 L13 16 L-1 16 Z" fill="none" />
-              <path
-                d="M-3 0 Q 6 -4 15 0"
-                strokeOpacity={step === 0 ? 1 : 0.3}
-              />
-              <path
-                d="M-5 -4 Q 6 -10 17 -4"
-                strokeOpacity={step === 0 ? 0.6 : 0.15}
-              />
-            </g>
-            {step === 2 && (
-              <g transform={`translate(${R.x + 22}, ${R.y - 30})`}>
-                <circle r="11" fill="var(--primary)" />
-                <g
-                  transform="translate(-5,-5)"
-                  stroke="var(--bg)"
-                  strokeWidth="1.4"
-                  fill="none"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect
-                    x="1.5"
-                    y="5"
-                    width="7"
-                    height="5"
-                    rx="0.8"
-                    fill="var(--bg)"
-                  />
-                  <path d="M3 5 V3.5 a2 2 0 0 1 4 0 V5" />
-                </g>
-              </g>
+          </DesktopMock>
+        </div>
+
+        <div className="phone">
+          {net}
+          <PhoneMock
+            peer={noor}
+            offline={offline}
+            label={t(
+              "home.lp.stage.phoneAlt",
+              "Tasfer on an iPhone showing the same note",
             )}
-            <text
-              x={R.x}
-              y={R.y + 60}
-              textAnchor="middle"
-              className="lp-relay-node"
-            >
-              {t("home.lp.relay.node.relay", "relay")}
-            </text>
-            <text
-              x={R.x}
-              y={R.y + 78}
-              textAnchor="middle"
-              className="lp-relay-sub"
-            >
-              {t("home.lp.relay.node.memory", "memory:")} {cur.memory}
-            </text>
-          </g>
-
-          {/* Alice */}
-          <g>
-            <circle
-              cx={A.x}
-              cy={A.y}
-              r="34"
-              fill="var(--surface-raised)"
-              stroke="var(--fg)"
-              strokeWidth="1.4"
+          >
+            <LiveNote
+              key={`${run}:${A}`}
+              className="ov ov-blue"
+              peerId="handset"
+              onReady={setPhone}
             />
-            <text
-              x={A.x}
-              y={A.y + 5}
-              textAnchor="middle"
-              className="lp-relay-node"
-              style={{
-                fontFamily: "var(--font-editorial)",
-                fontStyle: "italic",
-                fontSize: 16,
-              }}
-            >
-              A
-            </text>
-            <text
-              x={A.x}
-              y={A.y + 60}
-              textAnchor="middle"
-              className="lp-relay-node"
-            >
-              {t("home.lp.relay.node.alice", "alice")}
-            </text>
-            <text
-              x={A.x}
-              y={A.y + 78}
-              textAnchor="middle"
-              className="lp-relay-sub"
-            >
-              {t("home.lp.relay.node.herDevice", "her device")}
-            </text>
-          </g>
-
-          {/* Bob */}
-          <g>
-            <circle
-              cx={B.x}
-              cy={B.y}
-              r="34"
-              fill="var(--surface-raised)"
-              stroke="var(--fg)"
-              strokeWidth="1.4"
-            />
-            <text
-              x={B.x}
-              y={B.y + 5}
-              textAnchor="middle"
-              className="lp-relay-node"
-              style={{
-                fontFamily: "var(--font-editorial)",
-                fontStyle: "italic",
-                fontSize: 16,
-              }}
-            >
-              B
-            </text>
-            <text
-              x={B.x}
-              y={B.y + 60}
-              textAnchor="middle"
-              className="lp-relay-node"
-            >
-              {t("home.lp.relay.node.bob", "bob")}
-            </text>
-            <text
-              x={B.x}
-              y={B.y + 78}
-              textAnchor="middle"
-              className="lp-relay-sub"
-            >
-              {t("home.lp.relay.node.hisDevice", "his device")}
-            </text>
-          </g>
-
-          {step === 1 && (
-            <circle r="5" fill="var(--primary)">
-              <animateMotion
-                dur="2.2s"
-                repeatCount="indefinite"
-                path={pathDirect}
-              />
-            </circle>
-          )}
-          {step === 2 && (
-            <circle r="5" fill="var(--primary)">
-              <animateMotion
-                dur="2.4s"
-                repeatCount="indefinite"
-                path={pathThroughRelay}
-              />
-            </circle>
-          )}
-        </svg>
-
-        <style>{`
-          @keyframes lp-relay-dash {
-            from { stroke-dashoffset: 20; }
-            to   { stroke-dashoffset: 0;  }
-          }
-        `}</style>
-      </div>
-
-      <div className="lp-relay-controls">
-        <p className="lp-relay-caption">
-          <strong>
-            {step + 1}/3 <AiDash /> {cur.label}.
-          </strong>{" "}
-          {cur.caption}
-        </p>
-        <div className="lp-relay-steps" role="tablist">
-          {steps.map((s, i) => (
-            <button
-              key={s.key}
-              role="tab"
-              aria-selected={i === step}
-              className={"lp-relay-step" + (i === step ? " is-active" : "")}
-              onClick={() => pick(i)}
-            >
-              {s.label}
-            </button>
-          ))}
+          </PhoneMock>
         </div>
       </div>
     </div>
   );
 }
 
-export default function HomePage() {
+/* ── Finale stage: the app in its light theme, one line being typed ── */
+
+function FinaleStage({ os }: { os: Os }) {
   const { t } = useTranslation();
-  const deferredPrompt = useRef<BeforeInstallPromptEvent | null>(null);
-  const [installable, setInstallable] = useState(false);
-  const [installed, setInstalled] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const { n, still } = useTicker(ref);
+
+  const F = t("home.lp.finale.line", "Landed. Where to next?");
+  // Type the line, hold it, then wipe it three times as fast.
+  const period = F.length + 130;
+  const f = still ? 60 : n % period;
+  const text = cut(F, Math.min(f - 14, (period - f) * 3));
+  const lap = still ? 0 : Math.floor(n / period);
+
+  const lineA = t(
+    "home.lp.stage.lineA",
+    "Flights are booked. These notes go straight to your phone.",
+  );
+  const lineB = t("home.lp.stage.lineB", "Got them. Adding the packing list here.");
+  const pack1 = t("home.lp.mock.pack1", "Passport and tickets");
+  const pack2 = t("home.lp.mock.pack2", "Chargers, all three");
+  const pack3 = t("home.lp.mock.pack3", "Sunscreen");
+  const markdown = [
+    lineA,
+    lineB,
+    `- [x] ${pack1}`,
+    `- [x] ${pack2}`,
+    `- [ ] ${pack3}`,
+  ].join("\n");
+
+  // The line being typed is the note's last block: a new one each lap, so the
+  // note does not pile up what was wiped.
+  const [note, setNote] = useState<LiveNoteApi | null>(null);
+  const typing = useRef<{ note: LiveNoteApi; lap: number; id: string } | null>(
+    null,
+  );
   useEffect(() => {
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      deferredPrompt.current = e as BeforeInstallPromptEvent;
-      setInstallable(true);
-    };
-    const onAppInstalled = () => {
-      setInstalled(true);
-      setInstallable(false);
-      deferredPrompt.current = null;
-    };
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onAppInstalled);
-    if (window.matchMedia("(display-mode: standalone)").matches) {
-      setInstalled(true);
+    if (!note) return;
+    let line = typing.current;
+    if (line?.note !== note) line = null;
+    if (line && line.lap !== lap) {
+      note.removeBlock(line.id);
+      line = null;
     }
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onAppInstalled);
-    };
-  }, []);
-
-  const handleInstall = async () => {
-    if (!deferredPrompt.current) return;
-    await deferredPrompt.current.prompt();
-    const { outcome } = await deferredPrompt.current.userChoice;
-    if (outcome === "accepted") {
-      setInstalled(true);
-      setInstallable(false);
-    }
-    deferredPrompt.current = null;
-  };
-
-  const showInstall = installable && !installed;
-
-  const scrollTo = (id: string) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    document
-      .getElementById(id)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-
-  const pillars = [
-    {
-      icon: <Icons.Home />,
-      name: t("home.lp.pillar.local.name", "local-first"),
-      body: t(
-        "home.lp.pillar.local.body",
-        "Every keystroke lands in your storage. Not 'syncs to your storage.' Lands. The network is a choice, not a dependency. Pull the plug and Tasfer keeps working.",
-      ),
-    },
-    {
-      icon: <Icons.Lock />,
-      name: t("home.lp.pillar.e2e.name", "end-to-end encrypted"),
-      body: t(
-        "home.lp.pillar.e2e.body",
-        "Documents are encrypted on your device before they ever cross a wire. Only the people you share with hold the keys. The relay is structurally unable to read your work — not 'promises not to.' Cannot.",
-      ),
-    },
-    {
-      icon: <Icons.Link />,
-      name: t("home.lp.pillar.relay.name", "stateless relay"),
-      body: t(
-        "home.lp.pillar.relay.body",
-        "A postman with no inbox. It introduces peers, then forgets they met. No account database. No message log. No surface for a subpoena, a leak, or a curious engineer to land on.",
-      ),
-    },
-  ];
-
-  const refusals: [string, string, string][] = [
-    [
-      "i.",
-      t("home.lp.refusal.keys.name", "your keys"),
-      t(
-        "home.lp.refusal.keys.detail",
-        "End-to-end encryption with keys generated on your device. They never leave it. We could not read your notes if a court ordered us to.",
-      ),
-    ],
-    [
-      "ii.",
-      t("home.lp.refusal.sync.name", "your sync"),
-      t(
-        "home.lp.refusal.sync.detail",
-        "Direct, peer-to-peer, on your timing. Off by default. With the people you pick — and no one else in the room.",
-      ),
-    ],
-    [
-      "iii.",
-      t("home.lp.refusal.backups.name", "your backups"),
-      t(
-        "home.lp.refusal.backups.detail",
-        "Copy the folder. Email it to yourself. Print it. Bury it in a tin. Tasfer does not own a single byte you write.",
-      ),
-    ],
-    [
-      "iv.",
-      t("home.lp.refusal.fork.name", "your fork"),
-      t(
-        "home.lp.refusal.fork.detail",
-        "AGPL-3.0 or MIT. Take the code. Swap the relay for your own. Ship your own build. The license is the point: the refusal is in the code, and the code is yours to keep.",
-      ),
-    ],
-    [
-      "v.",
-      t("home.lp.refusal.leave.name", "your right to leave"),
-      t(
-        "home.lp.refusal.leave.detail",
-        "There is no account to delete because there was never one to begin with. You walk away by making an export and closing the tab.",
-      ),
-    ],
-    [
-      "vi.",
-      t("home.lp.refusal.attention.name", "your attention"),
-      t(
-        "home.lp.refusal.attention.detail",
-        "No ads. No analytics. No engagement loops. The page you are reading is the last one we will ever ask you to sit through.",
-      ),
-    ],
-  ];
-
-  const knows: string[] = [
-    t("home.lp.knows.email.key", "your email address"),
-    t("home.lp.knows.name.key", "your name"),
-    t("home.lp.knows.docs.key", "your documents"),
-    t("home.lp.knows.sync.key", "who you sync with"),
-    t("home.lp.knows.habits.key", "your editing habits"),
-    t("home.lp.knows.fingerprint.key", "device fingerprint"),
-  ];
+    if (!line) line = typing.current = { note, lap, id: note.addBlock() };
+    note.typeTo(line.id, text);
+    note.caret(line.id);
+  }, [note, lap, text]);
 
   return (
-    <div className="lp-page">
-      <SiteHeader />
+    <div className="fin-stage am-light" ref={ref}>
+      <div className={`win win-f os-${os}`}>
+        <DesktopMock
+          os={os}
+          me={t("home.lp.stage.peerLaptop", "Noor")}
+          label={
+            os === "mac"
+              ? t(
+                  "home.lp.finale.macAlt",
+                  "Tasfer in a Mac window, in its light theme: the note Lisbon, in May, with a packing list",
+                )
+              : t(
+                  "home.lp.finale.winAlt",
+                  "Tasfer in a Windows window, in its light theme: the note Lisbon, in May, with a packing list",
+                )
+          }
+        >
+          <LiveNote
+            className="ov"
+            peerId="finale"
+            markdown={markdown}
+            onReady={setNote}
+          >
+            <p>{lineA}</p>
+            <p>{lineB}</p>
+            <MockTodo done>{pack1}</MockTodo>
+            <MockTodo done>{pack2}</MockTodo>
+            <MockTodo>{pack3}</MockTodo>
+          </LiveNote>
+        </DesktopMock>
+      </div>
+    </div>
+  );
+}
 
-      <main>
-        {/* ── Hero ── */}
-        <section className="lp-hero">
-          <div className="lp-hero-grid" aria-hidden="true" />
-          <div className="column-wide" style={{ position: "relative" }}>
-            <h1 className="lp-hero-title">
-              {t(
-                "home.lp.hero.titleA",
-                "Tasfer keeps every note on your machine.",
-              )}
-              <br />
-              <em>{t("home.lp.hero.titleEm", "No server")}</em>{" "}
-              {t("home.lp.hero.titleC", "can read a word.")}
-            </h1>
-            <p className="lp-hero-lede">
-              {t(
-                "home.lp.hero.lede1",
-                "Open a tab. Open a notes app. Type a half-formed idea, a draft email, a thing you would not say out loud. It lands on a server you do not own, in a city you have never been to, governed by a fourteen-page agreement you did not read. ",
-              )}
-              <strong>
-                {t("home.lp.hero.ledeStrong", "Tasfer refuses that trade.")}
-              </strong>
-            </p>
-            <div className="lp-hero-actions">
-              <a className="lp-btn lp-btn-accent" href={APP_OPEN_URL}>
-                {t("home.lp.hero.open", "open tasfer")}
-                <Icons.Arrow />
-              </a>
-              {showInstall && (
-                <button className="lp-btn lp-btn-ghost" onClick={handleInstall}>
-                  <Icons.Download />
-                  {t("home.lp.hero.install", "install app")}
-                </button>
-              )}
-              <a
-                className="lp-btn lp-btn-ghost"
-                href={REPO_URL}
-                target="_blank"
-                rel="noreferrer"
+/* ── Relay: who talks to whom, in three steps ── */
+
+function RelaySection() {
+  const { t } = useTranslation();
+  const [step, setStep] = useState(0);
+  const [auto, setAuto] = useState(true);
+
+  // Visitors who ask for reduced motion get the default route, standing still.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setAuto(false);
+      setStep(1);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!auto) return;
+    const timer = window.setInterval(() => setStep((s) => (s + 1) % 3), 3600);
+    return () => window.clearInterval(timer);
+  }, [auto]);
+
+  const steps = [
+    {
+      key: "introduce",
+      label: t("home.lp.relay.introduce.label", "Introduce"),
+      heading: t("home.lp.relay.introduce.heading", "1/3 · Introduce."),
+      caption: t(
+        "home.lp.relay.introduce.caption",
+        "The relay's only job: tell Alice and Bob how to reach each other. What it carries for them is already encrypted.",
+      ),
+      memory: t("home.lp.relay.memory.ephemeral", "ephemeral"),
+    },
+    {
+      key: "direct",
+      label: t("home.lp.relay.direct.label", "Direct"),
+      heading: t("home.lp.relay.direct.heading", "2/3 · Direct."),
+      caption: t(
+        "home.lp.relay.direct.caption",
+        "By default, Alice and Bob talk peer-to-peer over an encrypted channel they alone negotiated. The relay is no longer in the path.",
+      ),
+      memory: t("home.lp.relay.memory.empty", "empty"),
+    },
+    {
+      key: "fallback",
+      label: t("home.lp.relay.fallback.label", "Fallback"),
+      heading: t("home.lp.relay.fallback.heading", "3/3 · Fallback."),
+      caption: t(
+        "home.lp.relay.fallback.caption",
+        "When a direct connection isn't possible, the relay forwards encrypted bytes it cannot decrypt. It holds no accounts and stores no messages.",
+      ),
+      memory: t("home.lp.relay.memory.forwarding", "forwarding (encrypted)"),
+    },
+  ];
+  const cur = steps[step];
+  const viaRelay = "M 120 220 Q 400 60 680 220";
+  const direct = "M 120 220 Q 400 250 680 220";
+  const on = (shown: boolean, dim = 0) => ({ opacity: shown ? 1 : dim });
+
+  return (
+    <section id="mechanism" className="box relay-row">
+      <div className="relay-copy">
+        <h2 className="h2">
+          {t("home.lp.mechanism.titleA", "One introduction.")}{" "}
+          <em>{t("home.lp.mechanism.titleEm", "Then it forgets.")}</em>
+        </h2>
+        <p className="lede">
+          {t(
+            "home.lp.mechanism.lede",
+            "A relay helps your devices find each other, then steps aside.",
+          )}
+        </p>
+      </div>
+
+      <div className="relay-ctl">
+        <p className="relay-cap" aria-live={auto ? "off" : "polite"}>
+          <strong>{cur.heading}</strong> {cur.caption}
+        </p>
+        <div
+          className="steps"
+          role="group"
+          aria-label={t("home.lp.relay.stepsLabel", "Connection step")}
+        >
+          {steps.map((s, i) => (
+            <button
+              key={s.key}
+              type="button"
+              aria-pressed={i === step}
+              onClick={() => {
+                setAuto(false);
+                setStep(i);
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="relay">
+        <svg
+          viewBox="0 0 800 340"
+          role="img"
+          aria-label={t(
+            "home.lp.relay.diagramLabel",
+            "Alice and Bob connect through a relay, then talk directly",
+          )}
+        >
+          {/* both possible routes, faint */}
+          <path
+            d={viaRelay}
+            stroke="var(--border)"
+            strokeWidth="1.5"
+            strokeDasharray="3 5"
+            fill="none"
+          />
+          <path
+            d={direct}
+            stroke="var(--border)"
+            strokeWidth="1.5"
+            strokeDasharray="3 5"
+            fill="none"
+            style={{ opacity: step === 2 ? 0 : 0.6 }}
+          />
+          {/* the route in use */}
+          <path
+            className="rdash"
+            d={viaRelay}
+            stroke="var(--primary)"
+            strokeWidth="2.2"
+            strokeDasharray="12 8"
+            fill="none"
+            style={on(step !== 1)}
+          />
+          <path
+            className="rdash"
+            d={direct}
+            stroke="var(--primary)"
+            strokeWidth="2.4"
+            strokeDasharray="12 8"
+            fill="none"
+            style={on(step === 1)}
+          />
+
+          {/* the relay, dimmed while the peers talk directly */}
+          <g style={on(step !== 1, 0.35)}>
+            <circle
+              cx="400"
+              cy="80"
+              r="36"
+              fill="var(--background)"
+              stroke="var(--foreground)"
+              strokeWidth="1.4"
+            />
+            <circle
+              cx="400"
+              cy="80"
+              r="48"
+              fill="none"
+              stroke="var(--primary)"
+              strokeOpacity="0.25"
+              strokeWidth="1"
+              style={on(step !== 1)}
+            />
+            <g
+              transform="translate(391, 70)"
+              stroke="var(--foreground)"
+              strokeWidth="1.4"
+              fill="none"
+              strokeLinecap="round"
+            >
+              <path d="M3 4 L9 4 L13 16 L-1 16 Z" />
+              <path d="M-3 0 Q 6 -4 15 0" style={on(step === 0, 0.3)} />
+              <path
+                d="M-5 -4 Q 6 -10 17 -4"
+                style={{ opacity: step === 0 ? 0.6 : 0.15 }}
+              />
+            </g>
+            <g transform="translate(422, 50)" style={on(step === 2)}>
+              <circle r="11" fill="var(--primary)" />
+              <g
+                transform="translate(-5,-5)"
+                stroke="var(--background)"
+                strokeWidth="1.4"
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               >
-                <Icons.GitHub />
-                {t("home.lp.hero.readSource", "read the source")}
-              </a>
+                <rect
+                  x="1.5"
+                  y="5"
+                  width="7"
+                  height="5"
+                  rx="0.8"
+                  fill="var(--background)"
+                />
+                <path d="M3 5 V3.5 a2 2 0 0 1 4 0 V5" />
+              </g>
+            </g>
+            <text x="452" y="77" className="rn">
+              {t("home.lp.relay.node.relay", "Relay")}
+            </text>
+            <text x="452" y="95" className="rs">
+              {t("home.lp.relay.node.memory", "Memory:")}{" "}
+              <tspan>{cur.memory}</tspan>
+            </text>
+          </g>
+
+          <circle
+            cx="120"
+            cy="220"
+            r="34"
+            fill="var(--box)"
+            stroke="var(--foreground)"
+            strokeWidth="1.4"
+          />
+          <text x="120" y="225" textAnchor="middle" className="ri">
+            A
+          </text>
+          <text x="120" y="280" textAnchor="middle" className="rn">
+            {t("home.lp.relay.node.alice", "Alice")}
+          </text>
+          <text x="120" y="298" textAnchor="middle" className="rs">
+            {t("home.lp.relay.node.herDevice", "Her device")}
+          </text>
+
+          <circle
+            cx="680"
+            cy="220"
+            r="34"
+            fill="var(--box)"
+            stroke="var(--foreground)"
+            strokeWidth="1.4"
+          />
+          <text x="680" y="225" textAnchor="middle" className="ri">
+            B
+          </text>
+          <text x="680" y="280" textAnchor="middle" className="rn">
+            {t("home.lp.relay.node.bob", "Bob")}
+          </text>
+          <text x="680" y="298" textAnchor="middle" className="rs">
+            {t("home.lp.relay.node.hisDevice", "His device")}
+          </text>
+        </svg>
+      </div>
+    </section>
+  );
+}
+
+/* ── Feature tiles ── */
+
+interface Tile {
+  key: string;
+  /** Accent hue for the label and the little picture. */
+  hue: number;
+  /** Extra layout classes: `f` goes full width on a tablet, `w` is half the
+   *  desktop row instead of a third. */
+  layout?: string;
+  label: string;
+  title: string;
+  body: string;
+  /** The little picture at the foot of the tile. */
+  viz: ReactNode;
+  vizClass?: string;
+}
+
+/** A value and its label. With `to` it links to a page on the site; with
+ *  `href` to somewhere else, such as a licence file in the repo. */
+function Pill({
+  value,
+  label,
+  to,
+  href,
+}: {
+  value: string;
+  label: string;
+  to?: string;
+  href?: string;
+}) {
+  const inner = (
+    <>
+      <b>{value}</b>
+      {label}
+    </>
+  );
+  if (to) {
+    return (
+      <Link className="pill pill-link" to={to}>
+        {inner}
+      </Link>
+    );
+  }
+  if (href) {
+    return (
+      <a className="pill pill-link" href={href} target="_blank" rel="noreferrer">
+        {inner}
+      </a>
+    );
+  }
+  return <span className="pill">{inner}</span>;
+}
+
+function useTiles(): Tile[] {
+  const { t } = useTranslation();
+  const noteTitle = t("home.lp.tile.local.noteTitle", "Lisbon, in May");
+  const zero = t("home.lp.tile.landlords.zero", "Zero");
+
+  return [
+    {
+      key: "local",
+      hue: 145,
+      label: t("home.lp.tile.local.label", "Local-first"),
+      title: t("home.lp.tile.local.title", "Your notes live on your device."),
+      body: t(
+        "home.lp.tile.local.body",
+        "Every keystroke lands in your own storage first. Pull the plug and Tasfer keeps working.",
+      ),
+      vizClass: "lf",
+      viz: (
+        <div className="lf-store" aria-hidden="true">
+          <div className="lf-row on">
+            <div className="lf-line">
+              <Icons.Phone />
+              <b>{t("home.lp.tile.local.onDevice", "On this device")}</b>
+              <small>
+                {t("home.lp.tile.local.deviceSize", "3 notes · 48 KB")}
+              </small>
             </div>
-
-            <p className="lp-hero-beta">
-              <Icons.Asterisk className="lp-hero-beta-dot" aria-hidden="true" />
-              <span>
-                <strong>{t("home.lp.hero.betaTitle", "Public beta.")}</strong>{" "}
-                {t(
-                  "home.lp.hero.betaBody",
-                  "It runs, it syncs, and it will break. Nothing you write here is guaranteed to survive an update.",
-                )}{" "}
-                <a
-                  className="lp-title-link"
-                  href={DISCORD_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t("home.lp.hero.betaDiscord", "Hit a bug? Tell us on Discord.")}
-                </a>
-              </span>
-            </p>
+            <i className="lf-meter" />
           </div>
-        </section>
-
-        {/* ── Definition — what Tasfer is, plainly ── */}
-        <section id="definition" className="lp-section lp-define">
-          <div className="column">
-            <h2 className="lp-section-title">
-              {t("home.lp.define.titleA", "Tasfer is a ")}
-              <em>
-                {t("home.lp.define.titleBeforeMarkdown", "")}
-                <Link className="lp-title-link" to="/docs/app/markdown">
-                  {t("home.lp.define.titleMarkdown", "markdown")}
-                </Link>
-              </em>
-              {t("home.lp.define.titleAfterMarkdown", "-based editor")}
-              {t("home.lp.define.titleB", ".")}
-            </h2>
-            <p className="lp-define-lede">
-              {t(
-                "home.lp.define.lede",
-                "An app you write in. Notes, drafts, journals stored on your device, encrypted end-to-end in transit, synced device-to-device with no central server and no account.",
-              )}
-            </p>
-            <dl className="lp-define-facts">
-              <div className="lp-define-fact">
-                <dt>{t("home.lp.define.fact.storageK", "storage")}</dt>
-                <dd>{t("home.lp.define.fact.storageV", "your device")}</dd>
-              </div>
-              <div className="lp-define-fact">
-                <dt>{t("home.lp.define.fact.syncK", "sync")}</dt>
-                <dd>{t("home.lp.define.fact.syncV", "peer to peer")}</dd>
-              </div>
-            </dl>
-            <div className="lp-define-actions">
-              <a
-                className="lp-btn lp-btn-primary"
-                href="#premise"
-                onClick={scrollTo("premise")}
-              >
-                {t("home.lp.define.readCase", "read more")}
-                <Icons.ArrowDown />
-              </a>
+          <div className="lf-row">
+            <div className="lf-line">
+              <Icons.Server />
+              <b>{t("home.lp.tile.local.servers", "On our servers")}</b>
+              <small>{t("home.lp.tile.local.serversSize", "0 KB")}</small>
             </div>
-          </div>
-        </section>
-
-        {/* ── I — Premise ── */}
-        <section id="premise" className="lp-section lp-premise">
-          <div className="column-wide">
-            <div className="lp-premise-grid">
-              <aside className="lp-margin-note">
-                {t(
-                  "home.lp.premise.note",
-                  "You would not mail your diary to a stranger. You type it into one, every morning, for free.",
-                )}
-              </aside>
-              <div className="lp-prose">
-                <h2 className="lp-section-title">
-                  {t("home.lp.premise.titleA", "You wouldn't mail it.")}
-                  <br />
-                  <em>{t("home.lp.premise.titleEm", "You type it.")}</em>
-                </h2>
-                <p>
-                  {t(
-                    "home.lp.premise.p1",
-                    "You would not hand a notebook to someone in the street. You would not read your medical history into a stranger's phone. You would not shout your half-drafted resignation letter into a crowd.",
-                  )}
-                </p>
-                <p>
-                  {withAiDash(t(
-                    "home.lp.premise.p2",
-                    "And yet — every free notes app, every free document, every free AI assistant is a trade. Your thoughts, in plain text, on a machine you will never see, indexed by software you will never read, owned by a company that will outlive you or be outlived by you. The bargain is so quiet you forget you took it.",
-                  ))}
-                </p>
-                <blockquote className="lp-pullquote">
-                  {t(
-                    "home.lp.premise.pull",
-                    "A grocery list deserves the same dignity as a manifesto.",
-                  )}
-                </blockquote>
-                <p>
-                  {t("home.lp.premise.p3a", "Tasfer does not take the trade. ")}
-                  <strong>
-                    {t(
-                      "home.lp.premise.p3strong",
-                      "Not the storage. Not the keys. Not the protocol. Not the permission to leave.",
-                    )}
-                  </strong>
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ── II — Mechanism ── */}
-        <section id="mechanism" className="lp-section">
-          <div className="column">
-            <h2 className="lp-section-title">
-              {t("home.lp.mechanism.titleA", "Three places.")}{" "}
-              <em>{t("home.lp.mechanism.titleEm", "None of them ours.")}</em>
-            </h2>
-            <div className="lp-prose">
-              <p>
-                <strong>
-                  {t("home.lp.mechanism.p1strong", "On your device.")}
-                </strong>
-                {withAiDash(t(
-                  "home.lp.mechanism.p1",
-                  " Every keystroke lands in your own storage, instantly — no round-trip to a server somewhere. Tasfer works on a plane, in a basement, in a Faraday cage.",
-                ))}
-              </p>
-              <p>
-                <strong>
-                  {t("home.lp.mechanism.p2strong", "Between your devices.")}
-                </strong>
-                {withAiDash(t(
-                  "home.lp.mechanism.p2",
-                  " When you sync, traffic flows peer-to-peer, encrypted with keys that never leave your hardware. Your laptop talks to your phone the way two friends meet — in person, with no third party in the room.",
-                ))}
-              </p>
-              <p>
-                <strong>
-                  {withAiDash(t(
-                    "home.lp.mechanism.p3strong",
-                    "Through a stateless relay — only when a direct path can't be made.",
-                  ))}
-                </strong>
-                {withAiDash(t(
-                  "home.lp.mechanism.p3",
-                  " It forwards bytes it cannot decrypt. No accounts. No logs. No memory of who connected to whom. It introduces, then forgets. And if you don't trust ours, point Tasfer at your own — it's a config field.",
-                ))}
-              </p>
-            </div>
-          </div>
-
-          <div className="column-wide">
-            <RelayDiagram />
-          </div>
-        </section>
-
-        {/* ── Pillars ── */}
-        <div className="column-wide">
-          <div className="lp-pillars">
-            {pillars.map((p) => (
-              <div className="lp-pillar" key={p.name}>
-                <div className="lp-pillar-icon">{p.icon}</div>
-                <h3 className="lp-pillar-name">{p.name}</h3>
-                <p className="lp-pillar-body">{withAiDash(p.body)}</p>
-              </div>
-            ))}
+            <i className="lf-meter" />
           </div>
         </div>
+      ),
+    },
+    {
+      key: "e2e",
+      hue: 300,
+      label: t("home.lp.tile.e2e.label", "Encrypted in transit"),
+      title: t("home.lp.tile.e2e.title", "Only your devices hold the keys."),
+      body: t(
+        "home.lp.tile.e2e.body",
+        "Everything that leaves your device is encrypted, end to end. The relay never receives a key.",
+      ),
+      viz: (
+        <div className="cipher" aria-hidden="true">
+          {/* Easter egg: ASCII for "hello, curious one. the keys stay with you". */}
+          6865 6c6c 6f2c 2063 7572 696f 7573
+          <br />
+          206f 6e65 2e20 7468 6520 6b65 7973
+          <br />
+          2073 7461 7920 7769 7468 2079 6f75
+        </div>
+      ),
+    },
+    {
+      key: "offline",
+      hue: 200,
+      layout: "w",
+      label: t("home.lp.tile.offline.label", "Offline is the default"),
+      title: t("home.lp.tile.offline.title", "Go offline. Come back. It merges."),
+      body: t(
+        "home.lp.tile.offline.body",
+        "Edit on several devices for days. Your edits merge the next time they see each other.",
+      ),
+      viz: (
+        <svg
+          className="merge"
+          aria-hidden="true"
+          viewBox="0 0 300 92"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        >
+          <path d="M6 46h54" />
+          <path d="M60 46C96 46 96 16 132 16h36c36 0 36 30 72 30" />
+          <path
+            d="M60 46c36 0 36 30 72 30h36c36 0 36-30 72-30"
+            strokeDasharray="1 7"
+          />
+          <path d="M240 46h54" />
+          <circle cx="60" cy="46" r="5" fill="currentColor" />
+          <circle cx="150" cy="16" r="5" fill="var(--box)" />
+          <circle cx="150" cy="76" r="5" fill="var(--box)" />
+          <circle cx="240" cy="46" r="5" fill="currentColor" />
+        </svg>
+      ),
+    },
+    {
+      key: "markdown",
+      hue: 250,
+      layout: "w",
+      label: t("home.lp.tile.markdown.label", "Markdown at heart"),
+      title: t("home.lp.tile.markdown.title", "Maths, code and tables included."),
+      body: t(
+        "home.lp.tile.markdown.body",
+        "LaTeX, highlighted code blocks and tables in the same page. Import and export .md any time.",
+      ),
+      viz: (
+        <div className="md" aria-hidden="true">
+          <b>#</b> <span>{noteTitle}</span>
+          <br />
+          <b>- [x]</b> {t("home.lp.tile.markdown.task", "Book flights")}
+          <br />
+          <b>$</b>
+          {"e^{i\\pi} + 1 = 0"}
+          <b>$</b>
+        </div>
+      ),
+    },
+    {
+      key: "landlords",
+      hue: 15,
+      layout: "w f",
+      label: t("home.lp.tile.landlords.label", "No landlords"),
+      title: t(
+        "home.lp.tile.landlords.title",
+        "No account. No analytics. No ads.",
+      ),
+      body: t(
+        "home.lp.tile.landlords.body",
+        "No email, no sign-in, nothing to delete when you leave. The only requests Tasfer makes on its own are update checks and, when you sync, the relay.",
+      ),
+      viz: (
+        <>
+          <Pill
+            value={zero}
+            label={t("home.lp.tile.landlords.accounts", "accounts")}
+            to="/privacy#no-data-collection"
+          />
+          <Pill
+            value={zero}
+            label={t("home.lp.tile.landlords.trackers", "trackers")}
+            to="/privacy#no-tracking"
+          />
+          <Pill
+            value={zero}
+            label={t("home.lp.tile.landlords.ads", "ads")}
+            to="/privacy#no-third-parties"
+          />
+        </>
+      ),
+    },
+    {
+      key: "open",
+      hue: 165,
+      layout: "w f",
+      label: t("home.lp.tile.open.label", "In the open"),
+      title: t("home.lp.tile.open.title", "Don't trust us. Read the code."),
+      body: t(
+        "home.lp.tile.open.body",
+        "The encryption, the relay and the protocol are all in the repo. Audit them, fork them, or run a relay of your own.",
+      ),
+      viz: (
+        <>
+          <Pill
+            value="AGPL-3.0"
+            label={t("home.lp.tile.open.app", "the app")}
+            href={APP_LICENSE_URL}
+          />
+          <Pill
+            value="MIT"
+            label={t("home.lp.tile.open.engine", "the editor engine")}
+            href={ENGINE_LICENSE_URL}
+          />
+        </>
+      ),
+    },
+  ];
+}
 
-        {/* ── III — What is yours ── */}
-        <section id="refusal" className="lp-section lp-refusal">
-          <div className="column">
-            <h2 className="lp-section-title">
-              {t("home.lp.refusal.titleA", "A short inventory of ")}
-              <em>{t("home.lp.refusal.titleEm", "what stays yours.")}</em>
-            </h2>
-            <ul className="lp-refusal-list">
-              {refusals.map(([n, name, detail]) => (
-                <li className="lp-refusal-item" key={name}>
-                  <span className="lp-refusal-name">{name}</span>
-                  <span className="lp-refusal-detail">{withAiDash(detail)}</span>
-                </li>
-              ))}
-            </ul>
+/* ── Page ── */
+
+/** Tags the rich locale strings may use; each maps to one element below. */
+const RICH: Record<string, ReactElement> = {
+  br: <br />,
+  em: <em />,
+  soft: <span />,
+};
+
+export default function HomePage() {
+  const { t } = useTranslation();
+  const os = useVisitorOs();
+  const tiles = useTiles();
+
+  return (
+    <div className="lp">
+      <header className="hero hero-fit">
+        <div className="hero-copy">
+          <div className="foot-brand hero-brand">
+            <BrandMark />
+            <b>{t("brand.wordmark", "Tasfer")}</b>
           </div>
+          <h1>
+            <Trans
+              t={t}
+              i18nKey="home.lp.hero.headline"
+              defaults="Meet Tasfer.<br/><soft>Private notes, <em>device to device.</em></soft>"
+              components={RICH}
+            />
+          </h1>
+          <div className="cta">
+            <Link className="btn btn-primary" to="/download">
+              <Icons.Download />
+              {t("home.lp.hero.download", "Download")}
+            </Link>
+            <Link className="btn btn-ghost" to="/docs">
+              {t("home.lp.hero.docs", "Docs")}
+            </Link>
+          </div>
+          <ul
+            className="plat"
+            aria-label={t("home.lp.hero.platformsLabel", "Runs on")}
+          >
+            {/* Each one opens its own card on the download page; the hash
+                matches the card's id there. */}
+            <li>
+              <Link to="/download#mac">
+                <Icons.Laptop />
+                {t("home.lp.hero.platform.mac", "macOS")}
+              </Link>
+            </li>
+            <li>
+              <Link to="/download#ios">
+                <Icons.Phone />
+                {t("home.lp.hero.platform.ios", "iOS")}
+              </Link>
+            </li>
+            <li>
+              <Link to="/download#web">
+                <Icons.Globe />
+                {t("home.lp.hero.platform.web", "Web")}
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        <HeroStage os={os} />
+      </header>
+
+      <main className="boxes">
+        <section id="definition" className="box say">
+          <p>
+            <Trans
+              t={t}
+              i18nKey="home.lp.say"
+              defaults="Tasfer is a <md>markdown</md> editor. Your notes live <here>on your device</here>, sync <peer>peer to peer</peer>, stay encrypted on the way, and ask for <none>no cloud</none> and <none>no account</none>."
+              components={{
+                md: <Link className="kw-link" to="/docs/app/markdown" />,
+                here: <mark className="kw-here" />,
+                peer: <em className="kw-peer" />,
+                none: <span className="kw-none" />,
+              }}
+            />
+          </p>
         </section>
 
-        {/* ── IV — In the open ── */}
-        <section id="repo" className="lp-section">
-          <div className="column">
-            <h2 className="lp-section-title">
-              {t("home.lp.repo.titleA", "Don't trust us.")}{" "}
-              <em>{t("home.lp.repo.titleEm", "Read the code.")}</em>
-            </h2>
-            <div className="lp-prose">
+        <RelaySection />
+
+        <section id="refusal" className="box tile head">
+          <h2 className="h2">
+            {t("home.lp.refusal.titleA", "A short inventory of ")}
+            <em>{t("home.lp.refusal.titleEm", "what stays yours.")}</em>
+          </h2>
+        </section>
+        {tiles.map((tile) => (
+          <article
+            key={tile.key}
+            className={["box tile", tile.layout].filter(Boolean).join(" ")}
+            style={{ "--h": tile.hue } as CSSProperties}
+          >
+            <span className="k">{tile.label}</span>
+            <h3>{tile.title}</h3>
+            <p>{tile.body}</p>
+            <div className={tile.vizClass ? `viz ${tile.vizClass}` : "viz"}>
+              {tile.viz}
+            </div>
+          </article>
+        ))}
+
+        <section className="box finale">
+          <div className="finale-copy">
+            <div>
+              <h2>
+                <Trans
+                  t={t}
+                  i18nKey="home.lp.finale.headline"
+                  defaults="If your notes were a house, <em>who else holds a key?</em>"
+                  components={RICH}
+                />
+              </h2>
               <p>
                 {t(
-                  "home.lp.repo.p",
-                  "Every privacy promise on the internet is a sentence on a webpage. Ours is a directory of source files. The encryption is in the repo. The relay is in the repo. The protocol is in the repo. Every line that runs between you and the words you wrote is something you can audit, fork, or replace with a build of your own.",
+                  "home.lp.finale.sub",
+                  "Install it. Fork it. Take it offline for a year. Then ask again.",
                 )}
               </p>
             </div>
-
-            <div className="lp-repo">
-              <div>
-                <h3 className="lp-repo-title">github.com/tasferlabs/tasfer</h3>
-                <p className="lp-repo-sub">
-                  {t(
-                    "home.lp.repo.repoSub",
-                    "Every commit. Every dependency. Yours to read, yours to change, yours to keep.",
-                  )}
-                </p>
-                <div className="lp-repo-actions">
-                  <a
-                    className="lp-btn lp-btn-primary"
-                    href={REPO_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Icons.GitHub />
-                    {t("home.lp.repo.browse", "browse the source")}
-                  </a>
-                </div>
-              </div>
-              {/* <div className="lp-repo-stats">
-                <div className="lp-repo-stat">
-                  <span className="v">AGPL-3.0</span>
-                  <span className="k">
-                    {t("home.lp.repo.stat.copyleft", "copyleft")}
-                  </span>
-                </div>
-                <div className="lp-repo-stat">
-                  <span className="v">0</span>
-                  <span className="k">
-                    {t("home.lp.repo.stat.trackers", "trackers")}
-                  </span>
-                </div>
-                <div className="lp-repo-stat">
-                  <span className="v">0</span>
-                  <span className="k">
-                    {t("home.lp.repo.stat.accounts", "accounts")}
-                  </span>
-                </div>
-                <div className="lp-repo-stat">
-                  <span className="v">
-                    {t("home.lp.repo.stat.swapV", "swap")}
-                  </span>
-                  <span className="k">
-                    {t("home.lp.repo.stat.swapK", "the relay")}
-                  </span>
-                </div>
-              </div> */}
-            </div>
-          </div>
-        </section>
-
-        {/* ── V — Begin ── */}
-        <section className="lp-finale">
-          <div className="lp-hero-grid lp-finale-grid" aria-hidden="true" />
-          <div className="column" style={{ position: "relative" }}>
-            <h2 className="lp-finale-title">
-              {t("home.lp.finale.titleA", "Your words.")}
-              <br />
-              {t("home.lp.finale.titleB", "Your machine.")}
-              <br />
-              <em>{t("home.lp.finale.titleEm", "Your rules.")}</em>
-            </h2>
-            <p className="lp-finale-sub">
-              {withAiDash(t(
-                "home.lp.finale.sub",
-                "Install it. Fork it. Swap the relay. Take it offline for a year. Hand it to a friend. Bury it. Walk away. The choice was always supposed to be yours — Tasfer is the editor that finally agrees.",
-              ))}
-            </p>
-            <div className="lp-finale-actions">
-              <a className="lp-btn lp-btn-primary" href={APP_OPEN_URL}>
-                {t("home.lp.finale.open", "open tasfer")}
-                <Icons.Arrow />
+            <div className="cta">
+              <a className="btn btn-primary" href={APP_OPEN_URL}>
+                {t("home.lp.finale.open", "Open Tasfer")}
+                <Icons.Forward />
               </a>
-              {showInstall && (
-                <button className="lp-btn lp-btn-ghost" onClick={handleInstall}>
-                  <Icons.Download />
-                  {t("home.lp.hero.install", "install app")}
-                </button>
-              )}
               <a
-                className="lp-btn lp-btn-ghost"
+                className="btn btn-ghost"
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
               >
                 <Icons.GitHub />
-                {t("home.lp.finale.github", "github")}
+                {t("home.lp.finale.github", "GitHub")}
               </a>
             </div>
           </div>
+          <FinaleStage os={os} />
         </section>
       </main>
 
-      <footer className="lp-footer">
-        <div className="lp-footer-inner">
-          <div className="lp-footer-brand">
-            <BrandMark style={{ width: 18, height: 18 }} />
-            <span className="lp-footer-word">
-              {t("brand.wordmark", "tasfer")}
-            </span>
-          </div>
-          <div className="lp-footer-links">
-            <Link to="/docs/internals/manifest">
-              {t("home.lp.footer.manifesto", "manifesto")}
-            </Link>
-            <Link to="/docs">{t("home.lp.footer.docs", "docs")}</Link>
-            <Link to="/download">{t("home.lp.nav.download", "download")}</Link>
-            <a href={REPO_URL} target="_blank" rel="noreferrer">
-              {t("home.lp.footer.source", "source")}
-            </a>
-            <a href={DISCORD_URL} target="_blank" rel="noreferrer">
-              {t("home.lp.footer.discord", "discord")}
-            </a>
-            <a
-              href={`${REPO_URL}/blob/main/LICENSE`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t("home.lp.footer.license", "license")}
-            </a>
-            <Link to="/privacy">{t("home.lp.footer.privacy", "privacy")}</Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter brandLink={false} />
     </div>
   );
 }

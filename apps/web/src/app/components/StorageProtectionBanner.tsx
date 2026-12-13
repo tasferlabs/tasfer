@@ -12,9 +12,13 @@ import {
 import { detectAdapter } from "@/platform";
 import { getPages } from "../api/pages.api";
 import { useSpaces } from "../contexts/SpaceContext";
-import useResponsive from "../hooks/useResponsive";
 import { InstallAppDialog } from "./InstallAppDialog";
-import { NudgeCard } from "./NudgeCard";
+import {
+  NudgeCard,
+  NudgePanel,
+  nudgeCollapsedRowClass,
+  nudgeTrailingButtonClass,
+} from "./NudgeCard";
 
 const STANDALONE_QUERY = "(display-mode: standalone)";
 
@@ -78,7 +82,6 @@ export function StorageProtectionBanner() {
   const [protection, setProtection] = useState<PersistentStorageStatus | null>(
     null,
   );
-  const isMobile = useResponsive("(max-width: 768px)");
 
   // Same query keys as the sidebar page trees, so this shares their cache and
   // flips live when the first page is created (["pages"] invalidation).
@@ -167,7 +170,7 @@ export function StorageProtectionBanner() {
 
   return (
     <>
-      <div className="shrink-0 overflow-hidden border-t border-border">
+      <NudgePanel>
         <AnimatePresence initial={false} mode="wait">
           {collapsed ? (
             <motion.div
@@ -184,13 +187,13 @@ export function StorageProtectionBanner() {
                 aria-expanded={false}
                 aria-label={t("common.expand", "Expand")}
                 onClick={expand}
-                className="w-full justify-start gap-2 px-3.5 py-2.5 text-[11.5px] font-normal text-muted-foreground hover:text-foreground"
+                className={nudgeCollapsedRowClass}
               >
-                <Shield className="size-3.5 shrink-0" />
+                <Shield className="size-4 shrink-0" />
                 <span>
                   {t("storage.bannerCollapsedCta", "Notes in browser storage")}
                 </span>
-                <ChevronUp className="ms-auto size-3.5 shrink-0" />
+                <ChevronUp className="ms-auto size-4 shrink-0" />
               </Button>
             </motion.div>
           ) : (
@@ -200,11 +203,6 @@ export function StorageProtectionBanner() {
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.18, ease: "easeInOut" }}
-              // The primary tint reads as a highlight next to the desktop
-              // sidebar's panel color; on the mobile full-screen sidebar it
-              // just looks like a stray gray block, so the banner stays
-              // flush there.
-              className="md:bg-[color-mix(in_oklab,var(--primary)_7%,var(--sidebar))]"
             >
               <NudgeCard
                 role="status"
@@ -214,7 +212,9 @@ export function StorageProtectionBanner() {
                 // (same collapse).
                 onClick={collapse}
                 className="cursor-pointer select-none"
-                icon={<Shield className="size-4 text-primary" />}
+                icon={
+                  <Shield className="size-4 text-muted-foreground mobile:size-5" />
+                }
                 title={t(
                   "storage.bannerTitle",
                   "Your notes are in browser storage",
@@ -225,9 +225,9 @@ export function StorageProtectionBanner() {
                 )}
                 action={
                   <Button
-                    // Full touch-target size on mobile, compact inside the desktop sidebar.
-                    size={isMobile ? "default" : "xs"}
-                    className="mt-[5px] cursor-pointer self-start rounded-[7px]"
+                    // The shared button is 30px on desktop and a 44px pill on
+                    // phone by itself.
+                    className="mt-2 self-start"
                     onClick={(event) => {
                       event.stopPropagation();
                       setDialogOpen(true);
@@ -239,21 +239,21 @@ export function StorageProtectionBanner() {
                 trailing={
                   <Button
                     type="button"
-                    variant="unstyled"
-                    size="unstyled"
+                    variant="ghost"
+                    size="icon"
                     aria-expanded
                     aria-label={t("common.collapse", "Collapse")}
                     onClick={collapse}
-                    className="-me-1.5 -mt-1 rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                    className={nudgeTrailingButtonClass}
                   >
-                    <ChevronDown className="size-3.5" />
+                    <ChevronDown className="size-4" />
                   </Button>
                 }
               />
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </NudgePanel>
       <InstallAppDialog open={dialogOpen} onOpenChange={setDialogOpen} />
     </>
   );

@@ -75,9 +75,10 @@ export const TimeFields = ({
 
   const fieldClass = (active: boolean) =>
     cn(
-      'h-11 w-14 rounded-md border text-center text-lg tabular-nums outline-none',
-      'transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
-      active ? 'border-primary bg-primary/10 text-primary' : 'border-input bg-transparent text-foreground'
+      'h-11 w-14 rounded-(--radius-field) border text-center text-lg text-foreground tabular-nums outline-none',
+      'transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring',
+      // The field the dial is editing is a darker grey, in heavier type.
+      active ? 'border-transparent bg-selected font-semibold' : 'border-input bg-background'
     );
 
   // Times always read hour:minute left-to-right, also in RTL locales.
@@ -121,7 +122,7 @@ export const TimeFields = ({
         onBlur={() => setMinuteText(null)}
       />
       {is12h && (
-        <div className="ms-3 flex items-center gap-1 text-sm font-medium">
+        <div className="chrome-text-sm ms-3 flex items-center gap-1 font-medium">
           {[false, true].map((pm) => (
             <button
               key={pm ? 'pm' : 'am'}
@@ -129,8 +130,8 @@ export const TimeFields = ({
               aria-pressed={isPM === pm}
               onClick={() => setPeriod(pm)}
               className={cn(
-                'cursor-pointer rounded-md px-1.5 py-1',
-                isPM === pm ? 'font-semibold text-primary' : 'text-muted-foreground hover:text-foreground'
+                'min-h-(--control-h-sm) cursor-pointer rounded-(--radius-button) px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring mobile:min-h-11 mobile:px-3',
+                isPM === pm ? 'bg-selected font-semibold text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground'
               )}
             >
               {getLocalizedDayPeriod(!pm, i18n.language)}

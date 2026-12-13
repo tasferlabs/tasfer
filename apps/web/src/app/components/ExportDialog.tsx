@@ -1,24 +1,13 @@
 import { useState } from "react";
 import JSZip from "jszip";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { ArrowLeft, Download, FileCode, FileType, Loader2 } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ArrowLeft, Download } from "lucide-react";
+import { ResponsiveDialog, SheetButtons } from "./PageDialogShell";
 import { useTranslation } from "react-i18next";
 import { usePageSettings } from "../contexts/PageSettingsContext";
 import useMobileLayout from "../hooks/useMobileLayout";
+import usePhoneLook from "../hooks/usePhoneLook";
 import { serializeToMarkdown } from "@tasfer/editor";
 import { serializeToHTML } from "@tasfer/editor";
 import { collectAssetRefs } from "@tasfer/editor";
@@ -53,12 +42,17 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
   const { t } = useTranslation();
   const { currentBlocks, pageId } = usePageSettings();
   const { isMobile } = useMobileLayout();
+  // Material shows the PDF preview as a full-screen dialog, which moves the
+  // download into its top bar, so this reads the look.
+  const material = usePhoneLook() === "material";
   const [isExporting, setIsExporting] = useState(false);
   // Mobile only: the self-contained export HTML held for on-screen preview
   // before the user commits to generating/sharing the PDF. Null = show the
   // format picker; a string = show the preview step. The PDF is generated from
   // this exact HTML, so previewing it is a faithful preview of the export.
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+  // Which format the main button will export. PDF first, as before.
+  const [format, setFormat] = useState<"pdf" | "markdown">("pdf");
 
   const handleOpenChange = (next: boolean) => {
     if (!next) setPreviewHtml(null);
@@ -336,189 +330,150 @@ export function ExportDialog({ open, onOpenChange }: ExportDialogProps) {
     }
   };
 
-  if (isMobile) {
+  // Preview step: show the document as it will be exported, then let the user
+  // confirm the download or go back to the format picker.
+  if (previewHtml !== null) {
+    const back = (
+      <Button
+        variant="secondary"
+        size={isMobile ? "lg" : "default"}
+        onClick={() => setPreviewHtml(null)}
+        disabled={isExporting}
+      >
+        <ArrowLeft className="rtl:rotate-180" />
+        {t("common.back", "Back")}
+      </Button>
+    );
+    const download = (
+      <Button
+        size={isMobile ? "lg" : "default"}
+        onClick={handleConfirmPdf}
+        loading={isExporting}
+      >
+        {/* Material: a text button in the top bar, which carries no icon. */}
+        {!isExporting && <Download className="material:hidden" />}
+        {t("export.downloadPdf", "Download PDF")}
+      </Button>
+    );
+
     return (
-      <Drawer open={open} onOpenChange={handleOpenChange}>
-        <DrawerContent>
-          {previewHtml !== null ? (
-            // Preview step: show the document as it will be exported, then let
-            // the user confirm the download or go back to the format picker.
-            <div className="flex flex-1 flex-col min-h-0">
-              <DrawerHeader>
-                <DrawerTitle>
-                  {t("export.previewPdf", "Preview PDF")}
-                </DrawerTitle>
-              </DrawerHeader>
-              <div className="flex-1 min-h-0 px-4">
-                <iframe
-                  title={t("export.previewPdf", "Preview PDF")}
-                  srcDoc={previewHtml}
-                  sandbox=""
-                  className="h-full min-h-[50vh] w-full rounded-lg border border-border bg-white"
-                />
-              </div>
-              <div className="flex gap-2 p-4">
-                <Button
-                  variant="outline"
-                  className="flex-1 gap-2"
-                  onClick={() => setPreviewHtml(null)}
-                  disabled={isExporting}
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  {t("common.back", "Back")}
-                </Button>
-                <Button
-                  className="flex-1 gap-2"
-                  onClick={handleConfirmPdf}
-                  disabled={isExporting}
-                >
-                  {isExporting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Download className="h-4 w-4" />
-                  )}
-                  {t("export.downloadPdf", "Download PDF")}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="mx-auto w-full max-w-sm pb-6">
-              <DrawerHeader>
-                <DrawerTitle>
-                  {t("export.document", "Export document")}
-                </DrawerTitle>
-              </DrawerHeader>
-              <div className="px-4 space-y-2">
-                <Button
-                  variant="outline"
-                  className="w-full justify-start gap-3 h-auto py-3"
-                  onClick={handlePreviewPdf}
-                  disabled={isExporting}
-                >
-                  {isExporting ? (
-                    <Loader2 className="h-5 w-5 text-muted-foreground animate-spin" />
-                  ) : (
-                    <FileType className="h-5 w-5 text-muted-foreground" />
-                  )}
-                  <div className="flex flex-col items-start">
-                    <span className="font-medium">
-                      {t("export.pdf", "PDF")}
-                    </span>
-                    <span className="text-xs text-muted-foreground">.pdf</span>
-                  </div>
-                </Button>
-                <Button
-                  variant="outline"
-                  className="w-full justify-start gap-3 h-auto py-3"
-                  onClick={handleExportMarkdown}
-                  disabled={isExporting}
-                >
-                  {isExporting ? (
-                    <Loader2 className="h-5 w-5 text-muted-foreground animate-spin" />
-                  ) : (
-                    <FileCode className="h-5 w-5 text-muted-foreground" />
-                  )}
-                  <div className="flex flex-col items-start">
-                    <span className="font-medium">
-                      {isExporting
-                        ? t("export.exporting", "Exporting...")
-                        : t("common.markdown", "Markdown")}
-                    </span>
-                    <span className="text-xs text-muted-foreground">.md</span>
-                  </div>
-                </Button>
-              </div>
-            </div>
-          )}
-        </DrawerContent>
-      </Drawer>
+      <ResponsiveDialog
+        open={open}
+        onOpenChange={handleOpenChange}
+        title={t("export.previewPdf", "Preview PDF")}
+        dialogClassName="sm:max-w-2xl"
+        tall
+        footer={
+          <>
+            {back}
+            {download}
+          </>
+        }
+        // Apple: Back and Download as two pills under the preview.
+        // Material: a full-screen dialog over the export sheet. Its X goes
+        // back to that sheet, and Download is the text button in its bar.
+        onClose={
+          material
+            ? () => {
+                if (!isExporting) setPreviewHtml(null);
+              }
+            : undefined
+        }
+        sheetAction={material ? download : undefined}
+        sheetFooter={
+          material ? undefined : (
+            <SheetButtons>
+              {back}
+              {download}
+            </SheetButtons>
+          )
+        }
+      >
+        <iframe
+          title={t("export.previewPdf", "Preview PDF")}
+          srcDoc={previewHtml}
+          sandbox=""
+          // The page is always white paper, whatever the app's theme.
+          className="h-[65vh] w-full rounded-(--radius-control) border border-hairline bg-white mobile:h-auto mobile:min-h-[50vh] mobile:flex-1 mobile:rounded-[22px] material:rounded-xl"
+        />
+      </ResponsiveDialog>
     );
   }
 
+  // Format picker: choose, then one main button does it.
+  const isPdf = format === "pdf";
+  const run = (
+    <Button
+      size={isMobile ? "lg" : "default"}
+      onClick={isPdf ? handlePreviewPdf : handleExportMarkdown}
+      loading={isExporting}
+      // Material: the sheet's content sits 24px in from its edges.
+      className="material:mx-3 material:w-auto"
+    >
+      {isExporting
+        ? t("export.exporting", "Exporting...")
+        : isPdf
+          ? t("export.previewPdf", "Preview PDF")
+          : t("export.title", "Export")}
+    </Button>
+  );
+
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      {previewHtml !== null ? (
-        // Preview step: show the document as it will be exported, then let the
-        // user confirm the download or go back to the format picker.
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{t("export.previewPdf", "Preview PDF")}</DialogTitle>
-          </DialogHeader>
-          <iframe
-            title={t("export.previewPdf", "Preview PDF")}
-            srcDoc={previewHtml}
-            sandbox=""
-            className="h-[65vh] w-full rounded-lg border border-border bg-white"
-          />
-          <DialogFooter>
-            <Button
-              variant="outline"
-              className="gap-2"
-              onClick={() => setPreviewHtml(null)}
-              disabled={isExporting}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              {t("common.back", "Back")}
-            </Button>
-            <Button
-              className="gap-2"
-              onClick={handleConfirmPdf}
-              disabled={isExporting}
-            >
-              {isExporting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
-              {t("export.downloadPdf", "Download PDF")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      ) : (
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("export.document", "Export document")}</DialogTitle>
-            <DialogDescription>
-              {t(
-                "export.chooseFormat",
-                "Choose a format to export your document",
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid grid-cols-3 gap-3">
-            <button
-              onClick={handlePreviewPdf}
-              disabled={isExporting}
-              className="flex flex-col items-center justify-center p-4 rounded-lg border-2 border-border hover:border-primary hover:bg-accent transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isExporting ? (
-                <Loader2 className="h-8 w-8 mb-2 text-muted-foreground animate-spin" />
-              ) : (
-                <FileType className="h-8 w-8 mb-2 text-muted-foreground" />
-              )}
-              <span className="font-medium">{t("export.pdf", "PDF")}</span>
-              <span className="text-xs text-muted-foreground">.pdf</span>
-            </button>
-            <button
-              onClick={handleExportMarkdown}
-              disabled={isExporting}
-              className="flex flex-col items-center justify-center p-4 rounded-lg border-2 border-border hover:border-primary hover:bg-accent transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isExporting ? (
-                <Loader2 className="h-8 w-8 mb-2 text-muted-foreground animate-spin" />
-              ) : (
-                <FileCode className="h-8 w-8 mb-2 text-muted-foreground" />
-              )}
-              <span className="font-medium">
-                {isExporting
-                  ? t("export.exporting", "Exporting...")
-                  : t("common.markdown", "Markdown")}
-              </span>
-              <span className="text-xs text-muted-foreground">.md</span>
-            </button>
-          </div>
-        </DialogContent>
-      )}
-    </Dialog>
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={
+        isMobile
+          ? t("export.title", "Export")
+          : t("export.document", "Export document")
+      }
+      description={
+        isMobile
+          ? undefined
+          : t("export.chooseFormat", "Choose a format to export your document")
+      }
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            onClick={() => handleOpenChange(false)}
+            disabled={isExporting}
+          >
+            {t("common.cancel", "Cancel")}
+          </Button>
+          {run}
+        </>
+      }
+      sheetFooter={run}
+    >
+      <Tabs
+        value={format}
+        onValueChange={(next) => setFormat(next as "pdf" | "markdown")}
+        className="material:mx-3"
+      >
+        <TabsList
+          className="w-full"
+          aria-label={t(
+            "export.chooseFormat",
+            "Choose a format to export your document",
+          )}
+        >
+          <TabsTrigger
+            value="markdown"
+            className="mobile:text-foreground"
+            disabled={isExporting}
+          >
+            {t("common.markdown", "Markdown")}
+          </TabsTrigger>
+          <TabsTrigger
+            value="pdf"
+            className="mobile:text-foreground"
+            disabled={isExporting}
+          >
+            {t("export.pdf", "PDF")}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+    </ResponsiveDialog>
   );
 }

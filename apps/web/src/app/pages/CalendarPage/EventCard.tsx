@@ -22,6 +22,7 @@ import {
   type CalendarEventLayout,
 } from "./utils";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
+import useMobileLayout from "../../hooks/useMobileLayout";
 import style from "./CalendarPage.module.css";
 
 // Below this the card can't fit a legible line of text, so it collapses to a
@@ -41,6 +42,7 @@ export function EventCard({
   layout,
   compact,
   isDraft,
+  selected,
   hourHeight = DEFAULT_HOUR_HEIGHT,
 }: {
   page: ICalendarPage;
@@ -51,11 +53,19 @@ export function EventCard({
   layout?: CalendarEventLayout;
   compact?: boolean;
   isDraft?: boolean;
+  /** The event whose preview is open: it gets a ring in its own colour. */
+  selected?: boolean;
   hourHeight?: number;
 }) {
   const { t } = useTranslation();
   // Re-render when this person changes a date or time setting on any device.
   useDateTimePrefs();
+  // Phone day view: bigger type, and the parent page beside the time instead
+  // of a breadcrumb line of its own.
+  const { isMobile } = useMobileLayout();
+  const phoneDay = isMobile && !compact;
+  // A phone's week columns are too narrow for the block's normal type.
+  const phoneWeek = isMobile && !!compact;
   const startMin = pageToStartMin(page);
   const duration = page.duration || 60;
   const top = (startMin / 60) * hourHeight;
@@ -70,9 +80,12 @@ export function EventCard({
   const dotOnly = height < DOT_ONLY_HEIGHT;
   const showEllipsis = dotOnly && height >= ELLIPSIS_MIN_HEIGHT;
   const tight = !dotOnly && height < TIGHT_HEIGHT;
-  const showTimeSeparate = height > 40;
+  const showTimeSeparate = height > (phoneDay ? 46 : 40);
   const showTimeInline = !showTimeSeparate && height > 25;
-  const showPath = page.path && height > 55;
+  const showPath = page.path && height > 55 && !phoneDay;
+  const parentTitle = phoneDay
+    ? page.path?.[page.path.length - 1]?.title?.trim()
+    : undefined;
 
   const accent =
     page.color ??
@@ -80,8 +93,8 @@ export function EventCard({
     null;
   const accentColor =
     accent && !isDraft ? accent : "var(--page-color-default)";
-  const titleFontSize = tight ? "0.65rem" : compact ? "0.7rem" : undefined;
-  const titleMathSize = tight ? 10 : compact ? 11 : 12;
+  const titleFontSize = tight ? "0.65rem" : phoneWeek ? "0.7rem" : undefined;
+  const titleMathSize = tight ? 10 : phoneWeek ? 11 : 12;
 
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -117,20 +130,25 @@ export function EventCard({
         isDraft && style.eventCardDraft,
         tight && style.eventCardTight,
         dotOnly && style.eventCardDot,
+        selected && style.eventCardSelected,
       )}
       {...(isDraft ? { "data-draft-card": "" } : {})}
+      {...(showTimeSeparate ? { "data-roomy": "" } : {})}
       {...(dotOnly
         ? {
             "aria-label": `${page.title || t("common.untitled", "Untitled")} — ${timeStr}`,
           }
         : {})}
       style={{
-        top,
-        height,
+        // One pixel of air above and below, so back-to-back blocks stay apart.
+        // A block with barely room for its title keeps its true height.
+        top: dotOnly || tight ? top : top + 1,
+        height: dotOnly || tight ? height : height - 2,
         opacity: isDragging ? 0.3 : 1,
-        borderInlineStartColor: accentColor,
+        // The block is painted in the event's own colour (see `.eventCard`).
+        ["--event-color" as string]: accentColor,
         ...getEventLaneInsets(layout, !!compact),
-        ...(compact && !dotOnly
+        ...(phoneWeek && !dotOnly
           ? { padding: tight ? "0 6px" : "2px 6px" }
           : {}),
       }}
@@ -221,12 +239,13 @@ export function EventCard({
           {showTimeSeparate && (
             <div
               className={style.eventTime}
-              style={compact ? { fontSize: "0.6rem" } : undefined}
+              style={phoneWeek ? { fontSize: "0.6rem" } : undefined}
             >
               {timeStr}
+              {parentTitle ? ` · ${parentTitle}` : null}
             </div>
           )}
-          {showPath && <PathBreadcrumb path={page.path!} compact={compact} />}
+          {showPath && <PathBreadcrumb path={page.path!} compact={phoneWeek} />}
         </>
       )}
       {/* A handle taller than the card would swallow the tap target, so it

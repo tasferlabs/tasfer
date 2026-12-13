@@ -3,16 +3,39 @@ import { ShortcutKeys } from "./ShortcutKeys";
 import { Command } from "cmdk";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Archive,
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowUpFromLine,
   Calendar,
-  ChevronLeft,
+  CalendarCheck,
+  Folder,
+  FoldHorizontal,
+  History,
+  LetterText,
+  MonitorSmartphone,
   Moon,
+  PanelLeft,
+  Pencil,
   Plus,
   RefreshCw,
+  Search,
   Settings,
+  Share,
   SpellCheck,
+  SquarePen,
   Sun,
+  SunMoon,
+  TextSearch,
+  Type,
+  UnfoldHorizontal,
+  UserPlus,
+  X,
 } from "lucide-react";
 import { TimelineIcon } from "./TimelineIcon";
+import { AddSpaceIcon } from "./AddSpaceIcon";
+import { useExportDialog } from "./ExportDialogProvider";
+import { useImportDialog } from "./ImportDialogProvider";
 import {
   Fragment,
   useCallback,
@@ -27,14 +50,19 @@ import { useTranslation } from "react-i18next";
 import { useCreatePage, useSearchPages, type ISearchPage } from "../api/pages.api";
 import { TitlePreview } from "../TitlePreview";
 import { useActionCenter } from "../contexts/ActionCenterContext";
+import { usePageSettings } from "../contexts/PageSettingsContext";
 import { useSpaces } from "../contexts/SpaceContext";
-import { useNewPageSpaceId } from "../hooks/useNewPageSpaceId";
+import {
+  useNewPageSpaceId,
+  useOpenPageSpaceId,
+} from "../hooks/useNewPageSpaceId";
 import { useVersion } from "../contexts/VersionContext";
 import { useToast } from "./Toast";
 import { useTheme } from "../hooks/useTheme";
 import { useQueryClient } from "@tanstack/react-query";
 import useMobileLayout from "../hooks/useMobileLayout";
-import useKeyboardInset from "../hooks/useKeyboardInset";
+import usePhoneLook from "../hooks/usePhoneLook";
+import { useKeyboardMotion } from "../hooks/useKeyboardInset";
 import { frecencyBoost, frecencyValue, scoreMatch } from "@/lib/actionRanking";
 import {
   PALETTE_USAGE_PREF_PREFIX,
@@ -46,28 +74,43 @@ import { useOwnPrefsStore } from "../contexts/OwnPrefsContext";
 import { SPELL_PREF_KEYS } from "@/spell/personalDictionary";
 import { useSpellService, useSpellSetting } from "@/spell/SpellProvider";
 import { Button } from "@/components/ui/button";
-import { fullscreenChromeBarStyle, NO_DRAG } from "@/lib/fullscreenChrome";
+import { fullscreenChromeBarStyle } from "@/lib/fullscreenChrome";
 import { detectAdapter } from "@/platform";
 
-const groupHeadingClass =
-  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground/70 [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wide";
+/** Desktop group: a small quiet label over plain rows. */
+const groupClass =
+  "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[length:var(--chrome-size-xs)] [&_[cmdk-group-heading]]:leading-(--chrome-leading-xs) [&_[cmdk-group-heading]]:text-muted-foreground";
 
-const itemClass =
-  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm cursor-pointer select-none data-[selected=true]:bg-accent";
+/** Material: the rows are tiles 2px apart with no card behind them, under a
+    small grey label that lines up with the tiles' text. */
+const materialCardClass =
+  "material:[&_[cmdk-group-items]]:gap-0.5 material:[&_[cmdk-group-items]]:bg-transparent material:[&_[cmdk-group-items]]:shadow-none material:[&_[cmdk-group-heading]]:px-4 material:[&_[cmdk-group-heading]]:text-[length:var(--chrome-size-sm)] material:[&_[cmdk-group-heading]]:leading-(--chrome-leading-sm) material:[&_[cmdk-group-heading]]:font-medium material:[&_[cmdk-group-heading]]:text-muted-foreground";
 
-const mobileItemClass =
-  "flex items-center gap-3 rounded-xl px-3 py-3 text-base cursor-pointer select-none data-[selected=true]:bg-accent active:bg-accent";
+/** What every phone group shares: its rows sit in one curved card. */
+const mobileCardClass = `[&_[cmdk-group-items]]:flex [&_[cmdk-group-items]]:flex-col [&_[cmdk-group-items]]:overflow-hidden [&_[cmdk-group-items]]:rounded-card [&_[cmdk-group-items]]:bg-panel [&_[cmdk-group-items]]:shadow-edge ${materialCardClass}`;
+
+/** Phone group: a bold section title over the card. On Material the label is
+    a 48px band and the groups follow each other with no extra gap. */
+const mobileGroupClass = `${mobileCardClass} [&+[cmdk-group]]:mt-[22px] [&_[cmdk-group-heading]]:px-1 [&_[cmdk-group-heading]]:pb-2 [&_[cmdk-group-heading]]:text-[20px] [&_[cmdk-group-heading]]:leading-[25px] [&_[cmdk-group-heading]]:font-bold material:[&+[cmdk-group]]:mt-0 material:[&_[cmdk-group-heading]]:pt-[18px] material:[&_[cmdk-group-heading]]:pb-[10px]`;
+
+/** Phone group on a short (landscape) viewport: the small grey section label. */
+const compactMobileGroupClass = `${mobileCardClass} [&+[cmdk-group]]:mt-3 [&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[13px] [&_[cmdk-group-heading]]:leading-[18px] [&_[cmdk-group-heading]]:text-muted-foreground`;
+
+/** A result row. cmdk marks the active one with `data-selected`, which the
+    shared `list-row` already paints as the selected fill. */
+const itemClass = "list-row cursor-pointer select-none";
+
+/** Phone, nothing typed yet: the lists are drawn with no row picked out, so
+    the keyboard's current row keeps the plain look until it is pressed. On
+    Material the plain look is the tile's own fill. */
+const mobileIdleItemClass = `${itemClass} mobile:data-[selected=true]:not-active:bg-transparent material:data-[selected=true]:not-active:bg-tile mobile:data-[selected=true]:font-normal`;
+
+/** Mobile rows on a short (landscape) viewport, where the keyboard eats the list. */
+const compactMobileItemClass = `${itemClass} mobile:min-h-11 mobile:py-1.5 material:min-h-12`;
 
 /** Top offset of the desktop dialog — 20% of the viewport, bounded on both ends. */
 const DIALOG_TOP = "clamp(1rem, 20dvh, 10rem)";
 const DIALOG_TOP_CLASS = "top-[clamp(1rem,20dvh,10rem)]";
-
-/** Mobile rows on a short (landscape) viewport, where the keyboard eats the list. */
-const compactMobileItemClass =
-  "flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm cursor-pointer select-none data-[selected=true]:bg-accent active:bg-accent";
-
-const iconBoxClass =
-  "flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center bg-muted/60 text-muted-foreground";
 
 /** Most recent pages to surface when the palette opens with no query. */
 const RECENT_LIMIT = 7;
@@ -80,6 +123,14 @@ interface ActionItem {
   keywords: string[];
   icon: ReactNode;
   run: () => void;
+  /**
+   * The action shows something over the screen it was asked from (a sheet),
+   * so the phone's sidebar stays where it is underneath.
+   */
+  keepSidebar?: boolean;
+  /** Set on an action that works on the open page; it is listed under
+      "This Page" instead of with the app-wide actions. */
+  onPage?: boolean;
 }
 
 /** A page or action with its computed relevance score for the current query. */
@@ -147,21 +198,60 @@ function MatchSnippet({ snippet, query }: { snippet: string; query: string }) {
     parts.push(snippet);
   }
   return (
-    <div className="mt-0.5 truncate text-xs text-muted-foreground">{parts}</div>
+    <div className="chrome-text-sm truncate text-muted-foreground">{parts}</div>
   );
 }
 
-export function ActionCenter() {
-  const { open, setOpen } = useActionCenter();
+export function ActionCenter({
+  onRun,
+  onOpenSettings,
+  onNewPage,
+  onNewSpace,
+  onLinkDevice,
+  onInviteMembers,
+  sidebar,
+}: {
+  /** Called when a page or action is picked, before it runs. */
+  onRun?: () => void;
+  /** Where Settings is not a page (a phone), how to show it instead. */
+  onOpenSettings?: () => void;
+  /**
+   * Where a new page first asks where it goes (a phone), how to ask. Without
+   * it the page is made right away, next to the one on screen.
+   */
+  onNewPage?: () => void;
+  /** Opens the dialog that makes a space. */
+  onNewSpace?: () => void;
+  /** Opens the dialog that links another of the person's devices. */
+  onLinkDevice?: () => void;
+  /** Opens the invite dialog for a shared space. */
+  onInviteMembers?: (spaceId: string) => void;
+  /** The sidebar and how to flip it. Left out where there is none to hide. */
+  sidebar?: { open: boolean; toggle: () => void };
+}) {
+  const { open, setOpen, pageCommands } = useActionCenter();
+  const {
+    fontStyle,
+    setFontStyle,
+    editorWidth,
+    setEditorWidth,
+    showWordCount,
+    setShowWordCount,
+  } = usePageSettings();
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { spaces } = useSpaces();
   const newPageSpaceId = useNewPageSpaceId();
-  const { setTheme, effectiveTheme } = useTheme();
+  const { theme, setTheme, effectiveTheme } = useTheme();
+  const { openImport } = useImportDialog();
+  const { openExportAll } = useExportDialog();
   const queryClient = useQueryClient();
   const { isMobile, isShort } = useMobileLayout();
-  const keyboardInset = useKeyboardInset();
+  // Material docks the field to the top as the app bar; Apple floats it at
+  // the bottom. The rest of the difference is CSS.
+  const material = usePhoneLook() === "material";
+  const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   const { checkForUpdate } = useVersion();
   const { toast } = useToast();
 
@@ -210,18 +300,28 @@ export function ActionCenter() {
     },
   });
 
+  // With no space there is nowhere to ask about.
+  const askWhereNewPageGoes = !!onNewPage && spaces.length > 0;
+  // Where nothing asks, the page is made next to the one on screen. With
+  // several spaces and no page open it has no obvious home, so the action is
+  // left out and each space's own add button in the sidebar does it.
+  const openPageSpaceId = useOpenPageSpaceId();
+  const canMakeNewPage =
+    askWhereNewPageGoes || spaces.length === 1 || !!openPageSpaceId;
+
   const bumpFrecency = useCallback(
     (id: string) => recordPaletteUse(ownPrefs, id),
     [ownPrefs],
   );
 
   const runAction = useCallback(
-    (id: string, fn: () => void) => {
+    (id: string, fn: () => void, keepSidebar = false) => {
       bumpFrecency(id);
       setOpen(false);
+      if (!keepSidebar) onRun?.();
       fn();
     },
-    [bumpFrecency],
+    [bumpFrecency, onRun],
   );
 
   // One toast carries the whole check: it opens as "checking" and is updated in
@@ -283,30 +383,43 @@ export function ActionCenter() {
   }, [toast, t, checkForUpdate]);
 
   const actions = useMemo<ActionItem[]>(() => {
-    const items: ActionItem[] = [
-      {
-        id: "new-page",
-        label: t("page.newPageTitle", "New Page"),
-        keywords: [
-          "create",
-          t("common.createKw", "create"),
-          "new",
-          t("common.newKw", "new"),
-          "page",
-          t("common.pageKw", "page"),
-          "add",
-          t("common.add", "add"),
-        ],
-        icon: <Plus size={16} />,
-        run: () => {
-          if (newPageSpaceId)
-            createPage.mutate({
-              title: "",
-              parentId: null,
-              spaceId: newPageSpaceId,
-            });
-        },
+    const newPage: ActionItem = {
+      id: "new-page",
+      label: t("page.newPageTitle", "New Page"),
+      keywords: [
+        "create",
+        t("common.createKw", "create"),
+        "new",
+        t("common.newKw", "new"),
+        "page",
+        t("common.pageKw", "page"),
+        "add",
+        t("common.add", "add"),
+      ],
+      // Phone draws the compose glyph (Material's is the pencil); desktop
+      // keeps the plus.
+      icon: material ? (
+        <Pencil size={16} />
+      ) : isMobile ? (
+        <SquarePen size={16} />
+      ) : (
+        <Plus size={16} />
+      ),
+      // On a phone the same sheet as the sidebar's new-page button, over
+      // whatever the palette was opened from.
+      keepSidebar: askWhereNewPageGoes,
+      run: () => {
+        if (askWhereNewPageGoes) onNewPage();
+        else if (newPageSpaceId)
+          createPage.mutate({
+            title: "",
+            parentId: null,
+            spaceId: newPageSpaceId,
+          });
       },
+    };
+    const items: ActionItem[] = [
+      ...(canMakeNewPage ? [newPage] : []),
       {
         id: "calendar",
         label: t("nav.goToCalendar", "Go to Calendar"),
@@ -320,6 +433,21 @@ export function ActionCenter() {
         ],
         icon: <Calendar size={16} />,
         run: () => navigate("/calendar"),
+      },
+      {
+        id: "calendar-today",
+        label: t("palette.goToToday", "Go to Today"),
+        keywords: [
+          "today",
+          t("palette.todayKw", "today"),
+          "calendar",
+          t("calendar.calendarKw", "calendar"),
+          "now",
+        ],
+        icon: <CalendarCheck size={16} />,
+        // The calendar reads the request and moves to today, also when it is
+        // already open on another day.
+        run: () => navigate("/calendar", { state: { today: Date.now() } }),
       },
       {
         id: "timeline",
@@ -359,7 +487,8 @@ export function ActionCenter() {
           t("settings.spelling.typoKw", "typo"),
         ],
         icon: <Settings size={16} />,
-        run: () => navigate("/settings"),
+        run: () =>
+          onOpenSettings ? onOpenSettings() : navigate("/settings"),
       },
       {
         id: "toggle-theme",
@@ -383,6 +512,26 @@ export function ActionCenter() {
         run: () => setTheme(effectiveTheme === "dark" ? "light" : "dark"),
       },
     ];
+
+    if (theme !== "system") {
+      items.push({
+        id: "system-theme",
+        label: t("palette.useSystemTheme", "Use System Theme"),
+        keywords: [
+          "theme",
+          t("settings.theme.themeKw", "theme"),
+          "system",
+          t("palette.systemKw", "system"),
+          "auto",
+          "automatic",
+          t("palette.automaticKw", "automatic"),
+          "appearance",
+          t("settings.appearanceKw", "appearance"),
+        ],
+        icon: <SunMoon size={16} />,
+        run: () => setTheme("system"),
+      });
+    }
 
     if (spellService) {
       items.push({
@@ -431,11 +580,310 @@ export function ActionCenter() {
       });
     }
 
+    if (sidebar) {
+      items.push({
+        id: "toggle-sidebar",
+        label: sidebar.open
+          ? t("palette.hideSidebar", "Hide Sidebar")
+          : t("palette.showSidebar", "Show Sidebar"),
+        keywords: [
+          "sidebar",
+          t("palette.sidebarKw", "sidebar"),
+          "panel",
+          "show",
+          t("palette.showKw", "show"),
+          "hide",
+          t("palette.hideKw", "hide"),
+          "toggle",
+          t("common.toggleKw", "toggle"),
+        ],
+        icon: <PanelLeft size={16} className="rtl:-scale-x-100" />,
+        run: sidebar.toggle,
+      });
+    }
+
+    // These open a dialog over whatever is on screen, so a phone's sidebar
+    // stays where it is underneath.
+    if (onNewSpace) {
+      items.push({
+        id: "new-space",
+        keepSidebar: true,
+        label: t("palette.newSpace", "New Space"),
+        keywords: [
+          "space",
+          t("common.spaceKw", "space"),
+          "workspace",
+          "create",
+          t("common.createKw", "create"),
+          "new",
+          t("common.newKw", "new"),
+          "add",
+          t("common.add", "add"),
+        ],
+        icon: <AddSpaceIcon size={16} />,
+        run: onNewSpace,
+      });
+    }
+    if (onLinkDevice) {
+      items.push({
+        id: "link-device",
+        keepSidebar: true,
+        label: t("palette.linkDevice", "Link a Device"),
+        keywords: [
+          "device",
+          t("palette.deviceKw", "device"),
+          "link",
+          t("palette.linkKw", "link"),
+          "sync",
+          t("palette.syncKw", "sync"),
+          "pair",
+          "phone",
+          "connect",
+        ],
+        icon: <MonitorSmartphone size={16} />,
+        run: onLinkDevice,
+      });
+    }
+    if (onInviteMembers) {
+      // Only a shared space has members to invite. With several, each gets
+      // its own row, named, so searching a space's name finds it.
+      const shared = spaces.filter((space) => !space.personal);
+      for (const space of shared) {
+        items.push({
+          id: `invite-members:${space.id}`,
+          keepSidebar: true,
+          label:
+            shared.length === 1
+              ? t("palette.inviteMembers", "Invite Members")
+              : t("palette.inviteMembersTo", "Invite Members to {{space}}", {
+                  space: space.name || t("common.untitled", "Untitled"),
+                  // React escapes the label; escaping it here too would show
+                  // a name's "&" as "&amp;".
+                  interpolation: { escapeValue: false },
+                }),
+          keywords: [
+            "invite",
+            t("palette.inviteKw", "invite"),
+            "members",
+            t("palette.membersKw", "members"),
+            "share",
+            t("palette.shareKw", "share"),
+            "people",
+            "collaborate",
+          ],
+          icon: <UserPlus size={16} />,
+          run: () => onInviteMembers(space.id),
+        });
+      }
+    }
+    items.push({
+      id: "import",
+      keepSidebar: true,
+      label: t("palette.importPages", "Import Pages"),
+      keywords: [
+        "import",
+        t("palette.importKw", "import"),
+        "upload",
+        t("blocks.uploadKw", "upload"),
+        "markdown",
+        "zip",
+        "files",
+      ],
+      icon: <ArrowDownToLine size={16} />,
+      // No space is picked for them: the dialog asks where the pages go.
+      run: () => openImport(),
+    });
+    items.push({
+      id: "export-all",
+      keepSidebar: true,
+      label: t("palette.exportAllPages", "Export All Pages"),
+      keywords: [
+        "export",
+        t("palette.exportKw", "export"),
+        "download",
+        t("palette.downloadKw", "download"),
+        "backup",
+        t("palette.backupKw", "backup"),
+        "zip",
+        "all",
+      ],
+      icon: <ArrowUpFromLine size={16} />,
+      run: openExportAll,
+    });
+
+    // The open page's own actions: the same ones its menu has, so they run
+    // the menu's dialogs and follow its rules. A view-only page hands over
+    // fewer of them.
+    if (pageCommands) {
+      const { find, move, exportPage, rename, versionHistory, archive } =
+        pageCommands;
+      const pageKw = ["page", t("common.pageKw", "page")];
+      if (find) {
+        items.push({
+          id: "this-page:find",
+          onPage: true,
+          label: t("palette.findInPage", "Find in Page"),
+          keywords: [
+            ...pageKw,
+            "find",
+            t("palette.findKw", "find"),
+            "search",
+            t("palette.searchKw", "search"),
+          ],
+          icon: <TextSearch size={16} />,
+          run: find,
+        });
+      }
+      if (move) {
+        items.push({
+          id: "this-page:move",
+          onPage: true,
+          label: t("palette.movePage", "Move Page"),
+          keywords: [...pageKw, "move", t("palette.moveKw", "move")],
+          icon: <Folder size={16} />,
+          run: move,
+        });
+      }
+      items.push({
+        id: "this-page:export",
+        onPage: true,
+        label: t("palette.exportPage", "Export Page"),
+        keywords: [
+          ...pageKw,
+          "export",
+          t("palette.exportKw", "export"),
+          "download",
+          t("palette.downloadKw", "download"),
+          "pdf",
+          "markdown",
+        ],
+        icon: <Share size={16} />,
+        run: exportPage,
+      });
+      if (rename) {
+        items.push({
+          id: "this-page:rename",
+          onPage: true,
+          label: t("palette.renamePage", "Rename Page"),
+          keywords: [
+            ...pageKw,
+            "rename",
+            t("palette.renameKw", "rename"),
+            "title",
+            t("palette.titleKw", "title"),
+          ],
+          icon: <Pencil size={16} />,
+          run: rename,
+        });
+      }
+      items.push({
+        id: "this-page:version-history",
+        onPage: true,
+        label: t("palette.versionHistory", "Version History"),
+        keywords: [
+          ...pageKw,
+          "version",
+          t("update.versionKw", "version"),
+          "history",
+          t("timeline.historyKw", "history"),
+          "restore",
+          t("palette.restoreKw", "restore"),
+        ],
+        icon: <History size={16} />,
+        run: versionHistory,
+      });
+      // A phone's page already fills the screen, so it has no width to pick.
+      if (!isMobile) {
+        const wide = editorWidth === "wide";
+        items.push({
+          id: "this-page:toggle-width",
+          onPage: true,
+          label: wide
+            ? t("palette.switchToNarrowWidth", "Switch to Narrow Width")
+            : t("palette.switchToFullWidth", "Switch to Full Width"),
+          keywords: [
+            ...pageKw,
+            "width",
+            t("palette.widthKw", "width"),
+            "wide",
+            t("palette.wideKw", "wide"),
+            "full",
+            "narrow",
+            t("palette.narrowKw", "narrow"),
+          ],
+          icon: wide ? (
+            <FoldHorizontal size={16} />
+          ) : (
+            <UnfoldHorizontal size={16} />
+          ),
+          run: () => setEditorWidth(wide ? "narrow" : "wide"),
+        });
+      }
+      const serif = fontStyle === "serif";
+      items.push({
+        id: "this-page:toggle-font",
+        onPage: true,
+        label: serif
+          ? t("palette.switchToDefaultFont", "Switch to Default Font")
+          : t("palette.switchToSerifFont", "Switch to Serif Font"),
+        keywords: [
+          ...pageKw,
+          "font",
+          t("palette.fontKw", "font"),
+          "serif",
+          t("palette.serifKw", "serif"),
+          "sans",
+        ],
+        icon: <Type size={16} />,
+        run: () => setFontStyle(serif ? "default" : "serif"),
+      });
+      items.push({
+        id: "this-page:toggle-word-count",
+        onPage: true,
+        label: showWordCount
+          ? t("palette.hideWordCount", "Hide Word Count")
+          : t("palette.showWordCount", "Show Word Count"),
+        keywords: [
+          ...pageKw,
+          "words",
+          t("palette.wordsKw", "words"),
+          "count",
+          t("palette.countKw", "count"),
+          "show",
+          t("palette.showKw", "show"),
+          "hide",
+          t("palette.hideKw", "hide"),
+        ],
+        icon: <LetterText size={16} />,
+        run: () => setShowWordCount(!showWordCount),
+      });
+      if (archive) {
+        items.push({
+          id: "this-page:archive",
+          onPage: true,
+          label: t("page.archivePage", "Archive Page"),
+          keywords: [
+            ...pageKw,
+            "archive",
+            t("common.archiveKw", "archive"),
+            "delete",
+            "trash",
+            t("common.trashKw", "trash"),
+          ],
+          icon: <Archive size={16} />,
+          run: archive,
+        });
+      }
+    }
+
     return items;
   }, [
     t,
     effectiveTheme,
     newPageSpaceId,
+    askWhereNewPageGoes,
+    canMakeNewPage,
+    onNewPage,
     createPage,
     navigate,
     setTheme,
@@ -443,13 +891,31 @@ export function ActionCenter() {
     runUpdateCheck,
     spellService,
     spellEnabled,
+    isMobile,
+    material,
+    pageCommands,
+    theme,
+    sidebar,
+    onNewSpace,
+    onLinkDevice,
+    onInviteMembers,
+    spaces,
+    openImport,
+    openExportAll,
+    editorWidth,
+    setEditorWidth,
+    fontStyle,
+    setFontStyle,
+    showWordCount,
+    setShowWordCount,
   ]);
 
   // Rank pages and actions for the current query. With a query, every item is
   // scored by text match plus a frecency boost and merged into one ordered
-  // list. With no query we split into "recent" pages and actions, each ordered
-  // by frecency so the palette opens on what the user reaches for most.
-  const { unified, recentPages, recentActions } = useMemo(() => {
+  // list. With no query we split into "recent" pages, the open page's actions
+  // and the app-wide actions, each ordered by frecency so the palette opens on
+  // what the user reaches for most.
+  const { unified, recentPages, pageActions, recentActions } = useMemo(() => {
     const q = search.trim();
     const hasQuery = q.length > 0;
     const now = Date.now();
@@ -478,7 +944,12 @@ export function ActionCenter() {
         ...scoredPages.map((p) => ({ kind: "page" as const, ...p })),
         ...scoredActions.map((a) => ({ kind: "action" as const, ...a })),
       ].sort((a, b) => b.score - a.score);
-      return { unified: merged, recentPages: [], recentActions: [] };
+      return {
+        unified: merged,
+        recentPages: [],
+        pageActions: [],
+        recentActions: [],
+      };
     }
 
     // Empty query: pages arrive in recency order from the engine; a stable sort
@@ -488,7 +959,8 @@ export function ActionCenter() {
     return {
       unified: [],
       recentPages: scoredPages.slice(0, RECENT_LIMIT),
-      recentActions: scoredActions,
+      pageActions: scoredActions.filter((a) => a.action.onPage),
+      recentActions: scoredActions.filter((a) => !a.action.onPage),
     };
   }, [search, pages, actions, frecency]);
 
@@ -535,6 +1007,11 @@ export function ActionCenter() {
     const spaceName = page.spaceId
       ? spaceNames?.get(page.spaceId)
       : undefined;
+    const hasPath = Boolean(spaceName || (page.path && page.path.length > 0));
+    const hasSnippet = Boolean(page.snippet && !titleMatched);
+    // Material's two-line tile is 72px; a title on its own keeps the 56px one.
+    const twoLineClass =
+      (hasPath || hasSnippet) && !isShort ? "material:min-h-[72px]" : "";
     return (
     <Command.Item
       key={`page-${page.id}`}
@@ -542,10 +1019,15 @@ export function ActionCenter() {
       onSelect={() =>
         runAction(`page-${page.id}`, () => navigate(`/page/${page.id}`))
       }
-      className={cls}
+      // Two-line rows: the dot lines up with the title, and on phone the
+      // divider starts after the dot. The divider belongs to the row after
+      // it, so the inset is set only on a row that follows another.
+      // Material centres the dot in the tile, in the 24px slot an icon takes,
+      // and has no divider: the inset above would bring it back, so hide it.
+      className={`${cls} desktop:py-1 mobile:items-start mobile:py-3 mobile:ps-[18px] mobile:[[cmdk-item]+&]:before:start-[40px] material:items-center material:py-2 material:ps-4 material:[[cmdk-item]+&]:before:hidden ${twoLineClass}`}
     >
       <span
-        className="shrink-0 inline-block w-3 h-3 rounded-full"
+        className="mt-1 inline-block size-2.5 shrink-0 rounded-full mobile:mt-[7px] material:mx-[7px] material:mt-0"
         style={{
           backgroundColor: (() => {
             const c =
@@ -560,16 +1042,16 @@ export function ActionCenter() {
               : 0.3,
         }}
       />
-      <div className="flex-1 min-w-0">
-        <div className="truncate">
+      <div className="flex-1 min-w-0 mobile:flex mobile:flex-col mobile:gap-px material:gap-0">
+        <div className="truncate mobile:font-semibold material:font-normal">
           <TitlePreview title={page.title} titleMd={page.titleMd} />
         </div>
-        {(spaceName || (page.path && page.path.length > 0)) && (
-          <div className="text-xs text-muted-foreground truncate">
+        {hasPath && (
+          <div className="chrome-text-sm truncate font-normal text-muted-foreground">
             {spaceName}
             {page.path?.map((p, i) => (
               <Fragment key={p.id}>
-                {(i > 0 || spaceName) && " / "}
+                {(i > 0 || spaceName) && (isMobile ? " · " : " / ")}
                 <TitlePreview
                   title={p.title}
                   titleMd={p.titleMd}
@@ -579,7 +1061,7 @@ export function ActionCenter() {
             ))}
           </div>
         )}
-        {page.snippet && !titleMatched && (
+        {hasSnippet && page.snippet && (
           <MatchSnippet snippet={page.snippet} query={search} />
         )}
       </div>
@@ -592,22 +1074,23 @@ export function ActionCenter() {
       key={action.id}
       value={action.id}
       keywords={action.keywords}
-      onSelect={() => runAction(action.id, action.run)}
+      onSelect={() => runAction(action.id, action.run, action.keepSidebar)}
       className={cls}
+      data-icon=""
     >
-      <div className={iconBoxClass}>{action.icon}</div>
-      <span>{action.label}</span>
+      {action.icon}
+      <span className="min-w-0 flex-1 truncate">{action.label}</span>
     </Command.Item>
   );
 
   const hasQuery = search.trim().length > 0;
 
-  const renderList = (cls: string) => {
+  const renderList = (cls: string, groupCls: string) => {
     if (hasQuery) {
       return (
         <Command.Group
           heading={t("common.results", "Results")}
-          className={groupHeadingClass}
+          className={groupCls}
         >
           {unified.map((item) =>
             item.kind === "page"
@@ -622,14 +1105,22 @@ export function ActionCenter() {
         {recentPages.length > 0 && (
           <Command.Group
             heading={t("common.recent", "Recent")}
-            className={groupHeadingClass}
+            className={groupCls}
           >
             {recentPages.map((p) => renderPageItem(p.page, cls))}
           </Command.Group>
         )}
+        {pageActions.length > 0 && (
+          <Command.Group
+            heading={t("palette.thisPage", "This Page")}
+            className={groupCls}
+          >
+            {pageActions.map((a) => renderActionItem(a.action, cls))}
+          </Command.Group>
+        )}
         <Command.Group
           heading={t("common.actions", "Actions")}
-          className={groupHeadingClass}
+          className={groupCls}
         >
           {recentActions.map((a) => renderActionItem(a.action, cls))}
         </Command.Group>
@@ -669,60 +1160,111 @@ export function ActionCenter() {
               // keyboard would cover the bottom of the list — reserve its height
               // instead, never less than the home-indicator inset.
               paddingBottom: `max(${keyboardInset}px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))`,
+              transition:
+                keyboardTiming && `padding-bottom ${keyboardTiming}`,
             }}
           >
-            <Command shouldFilter={false} className="flex flex-col flex-1 min-h-0">
-              {/* A narrow desktop window takes this touch layout, and going
-                  full-screen escapes the shell's own chrome inset — on macOS
-                  the traffic lights are drawn over this row, so it has to
-                  clear them itself. No-op off Electron. */}
-              <div
-                className={`flex items-center gap-2 px-2 shrink-0 ${isShort ? "h-11" : "h-12"}`}
-                style={fullscreenChromeBarStyle()}
-              >
-                <Button
-                  variant="unstyled"
-                  size="unstyled"
-                  onClick={() => setOpen(false)}
-                  className="size-9 shrink-0 rounded-full text-muted-foreground active:bg-accent"
-                  style={NO_DRAG}
-                >
-                  <ChevronLeft className="size-[22px]" />
-                </Button>
-                <Command.Input
-                  ref={inputRef}
-                  value={search}
-                  onValueChange={setSearch}
-                  placeholder={t(
-                    "editor.searchPagesActions",
-                    "Search pages, actions...",
+            {/* A narrow desktop window takes this touch layout, and going
+                full-screen escapes the shell's own chrome inset — on macOS the
+                traffic lights are drawn over the top of the list, so this
+                strip keeps it clear of them. No height off Electron. */}
+            <div className="shrink-0" style={fullscreenChromeBarStyle()} />
+            <Command
+              shouldFilter={false}
+              className="relative flex flex-col flex-1 min-h-0"
+            >
+              {/* Apple: the search field floats at the bottom, riding above
+                  the keyboard, with the results scrolling under it. Material:
+                  the same field is the top app bar, in the flow above the
+                  results, with the back arrow before it. It stays first in the
+                  markup so it is first in the focus order. */}
+              <div className="absolute inset-x-2.5 bottom-2 z-10 flex items-center gap-2 material:static material:h-16 material:shrink-0 material:gap-0 material:border-b material:border-hairline material:bg-background material:px-1">
+                <label className="surface-bar flex h-[46px] min-w-0 flex-1 items-center gap-2 rounded-full ps-4 pe-1 text-muted-foreground material:h-12 material:gap-0 material:rounded-none material:bg-transparent material:ps-1 material:pe-0 material:shadow-none">
+                  <Search
+                    className="size-5 shrink-0 material:hidden"
+                    aria-hidden="true"
+                  />
+                  <Command.Input
+                    ref={inputRef}
+                    value={search}
+                    onValueChange={setSearch}
+                    placeholder={t(
+                      "editor.searchPagesActions",
+                      "Search pages, actions...",
+                    )}
+                    // Material has no button for it: the keyboard's own enter
+                    // key is drawn as search.
+                    enterKeyHint={material ? "search" : undefined}
+                    className="h-full min-w-0 flex-1 bg-transparent text-foreground caret-primary outline-none placeholder:text-muted-foreground"
+                  />
+                  {material ? (
+                    search ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch("");
+                          // The keyboard stays up for the next search.
+                          inputRef.current?.focus();
+                        }}
+                        aria-label={t("common.clear", "Clear")}
+                        className="bar-button"
+                      >
+                        <X aria-hidden="true" />
+                      </button>
+                    ) : null
+                  ) : search ? (
+                    <Button
+                      variant="unstyled"
+                      size="unstyled"
+                      onClick={() => setSearch("")}
+                      className="chrome-text-sm h-11 shrink-0 rounded-full px-3 font-normal text-muted-foreground active:text-foreground"
+                    >
+                      {t("common.cancel", "Cancel")}
+                    </Button>
+                  ) : (
+                    <span className="w-3 shrink-0" />
                   )}
-                  className="flex-1 h-10 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-                  style={NO_DRAG}
-                />
-                {search && (
-                  <Button
-                    variant="unstyled"
-                    size="unstyled"
-                    onClick={() => setSearch("")}
-                    className="h-9 shrink-0 px-3 text-sm font-normal text-muted-foreground active:text-foreground"
-                    style={NO_DRAG}
-                  >
-                    {t("common.cancel", "Cancel")}
-                  </Button>
-                )}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label={
+                    material
+                      ? t("common.back", "Back")
+                      : t("common.close", "Close")
+                  }
+                  className="bar-button size-[46px] rounded-full material:order-first material:size-12"
+                >
+                  {material ? (
+                    <ArrowLeft aria-hidden="true" className="rtl:-scale-x-100" />
+                  ) : (
+                    <X aria-hidden="true" />
+                  )}
+                </button>
               </div>
-              <div className="border-b border-border" />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-24 material:hidden"
+                style={{
+                  background:
+                    "linear-gradient(transparent, var(--background) 70%)",
+                }}
+              />
               <Command.List
                 ref={listRef}
-                className={`flex-1 overflow-y-auto ${isShort ? "px-2 py-1" : "p-2"}`}
+                className={`flex-1 overflow-y-auto scroll-pb-24 px-4 pb-24 material:scroll-pb-4 material:pt-2 material:pb-4 ${isShort ? "pt-2" : "pt-2.5"}`}
               >
                 <Command.Empty
-                  className={`text-center text-sm text-muted-foreground ${isShort ? "py-6" : "py-12"}`}
+                  className={`text-center text-muted-foreground ${isShort ? "py-6" : "py-12"}`}
                 >
                   {t("common.noResultsFound", "No results found")}
                 </Command.Empty>
-                {renderList(isShort ? compactMobileItemClass : mobileItemClass)}
+                {isShort
+                  ? renderList(compactMobileItemClass, compactMobileGroupClass)
+                  : renderList(
+                      hasQuery ? itemClass : mobileIdleItemClass,
+                      mobileGroupClass,
+                    )}
               </Command.List>
             </Command>
           </motion.div>
@@ -736,19 +1278,22 @@ export function ActionCenter() {
       open={open}
       onOpenChange={setOpen}
       label={t("editor.actionCenter", "Action Center")}
-      overlayClassName="fixed inset-0 z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
-      contentClassName={`fixed ${DIALOG_TOP_CLASS} left-1/2 z-50 w-full max-w-[560px] -translate-x-1/2 bg-background ring-foreground/10 rounded-xl ring-1 shadow-lg overflow-hidden outline-none`}
+      overlayClassName="fixed inset-0 z-50 bg-scrim"
+      contentClassName={`fixed ${DIALOG_TOP_CLASS} left-1/2 z-50 w-full max-w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 surface-float chrome-text text-foreground rounded-dialog overflow-hidden outline-none`}
       shouldFilter={false}
     >
-      <Command.Input
-        value={search}
-        onValueChange={setSearch}
-        placeholder={t("editor.searchPagesActions", "Search pages, actions...")}
-        className="h-12 w-full border-b border-border bg-transparent px-4 text-sm outline-none placeholder:text-muted-foreground"
-      />
+      <label className="flex h-11 items-center gap-2 border-b border-hairline px-4 text-muted-foreground">
+        <Search className="size-4 shrink-0" aria-hidden="true" />
+        <Command.Input
+          value={search}
+          onValueChange={setSearch}
+          placeholder={t("editor.searchPagesActions", "Search pages, actions...")}
+          className="h-full min-w-0 flex-1 bg-transparent text-foreground caret-primary outline-none placeholder:text-muted-foreground"
+        />
+      </label>
       <Command.List
         ref={listRef}
-        className="overflow-y-auto p-2"
+        className="overflow-y-auto px-2 pb-2"
         // Height follows the viewport rather than a fixed 340px: on a short
         // window — or a tablet whose on-screen keyboard covers the bottom — the
         // list shrinks instead of running off-screen. 8rem covers the input row
@@ -757,23 +1302,23 @@ export function ActionCenter() {
           maxHeight: `max(6rem, min(340px, calc(100dvh - ${DIALOG_TOP} - 8rem - ${keyboardInset}px)))`,
         }}
       >
-        <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
+        <Command.Empty className="py-8 text-center text-muted-foreground">
           {t("common.noResultsFound", "No results found")}
         </Command.Empty>
-        {renderList(itemClass)}
+        {renderList(itemClass, groupClass)}
       </Command.List>
 
       {/* Footer */}
-      <div className="border-t border-border px-4 py-2 flex items-center gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1">
+      <div className="chrome-text-xs flex h-9 items-center gap-4 border-t border-hairline px-4 text-muted-foreground">
+        <span className="flex items-center gap-1.5">
           <ShortcutKeys keys={["↑", "↓"]} />
           {t("page.navigateKw", "navigate")}
         </span>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1.5">
           <ShortcutKeys keys={["↵"]} />
           {t("common.selectKw", "select")}
         </span>
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1.5">
           <ShortcutKeys keys={["esc"]} />
           {t("common.closeKw", "close")}
         </span>
@@ -781,3 +1326,4 @@ export function ActionCenter() {
     </Command.Dialog>
   );
 }
+

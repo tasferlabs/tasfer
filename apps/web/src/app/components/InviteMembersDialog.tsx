@@ -1,18 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import type React from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
   Check,
-  ChevronDown,
   Copy,
   FileDown,
-  Info,
-  Link2,
-  Loader2,
   QrCode,
+  RectangleEllipsis,
+  TriangleAlert,
   UserCheck,
 } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
+import { encode } from "uqr";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import "dayjs/locale/ar";
@@ -22,37 +28,28 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import {
   useCreateInvite,
-  useGetSpaceMembers,
   useWaitForPeer,
   cancelPairing,
   getInvite,
   getSpace,
   revokeInvite,
 } from "../api/spaces.api";
-import { useAuth } from "../contexts/AuthContext";
 import type { PairCallbacks, SpaceInvite, Peer } from "@/platform/types";
 import useMobileLayout from "../hooks/useMobileLayout";
 import { getDisplayName } from "@tasfer/provider-core/cursors";
 import { encodeInvite, mintEphemeralInvite } from "../inviteCode";
 import { pairErrorMessage } from "../pairing";
 import { downloadFile } from "@/downloadFile";
+import { SheetHeader } from "./PageDialogShell";
 
 dayjs.extend(relativeTime);
 
@@ -90,6 +87,9 @@ const INVITE_TTLS = [
 
 const DEFAULT_TTL_INDEX = 0;
 
+/** Material: the second line of a two-line row is 14/20. */
+const MATERIAL_SECOND_LINE = "material:text-[14px] material:leading-5";
+
 /** "3nH5tQZB…MaXY" style preview of an invite code */
 function shortCode(invite: SpaceInvite): string {
   const code = encodeInvite(invite);
@@ -126,7 +126,6 @@ export function InviteMembersDialog({
   const [invite, setInvite] = useState<SpaceInvite | null>(null);
   /** The space's pending invite, shown in the "Active invites" section */
   const [activeInvite, setActiveInvite] = useState<SpaceInvite | null>(null);
-  const [invitesOpen, setInvitesOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState<"idle" | "listening" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
@@ -135,21 +134,7 @@ export function InviteMembersDialog({
   const [spaceName, setSpaceName] = useState<string | null>(null);
   const [ttlIndex, setTtlIndex] = useState(DEFAULT_TTL_INDEX);
   const justJoinedRef = useRef<string | null>(null);
-
-  // An invite lives in the `invites` table of the device that minted it, and
-  // only that device listens for someone accepting it. So this list is this
-  // device's, not the person's — worth saying out loud, but only to someone who
-  // actually has somewhere else to look. Own devices are enrolled into every
-  // space, so the roster is where to count them.
-  const { user } = useAuth();
-  const { data: members } = useGetSpaceMembers(open ? spaceId : undefined);
-  const hasOtherDevices = Boolean(
-    members?.some(
-      (person) =>
-        person.devices.length > 1 &&
-        person.devices.some((device) => device.id === user?.id),
-    ),
-  );
+  const ttlLabelId = useId();
 
   const { mutate: createInvite, isPending: creating } = useCreateInvite({
     onSuccess: (inv) => {
@@ -180,7 +165,6 @@ export function InviteMembersDialog({
       setQrInvite(null);
       setInvite(null);
       setActiveInvite(null);
-      setInvitesOpen(false);
       setCopied(false);
       setStatus("idle");
       setErrorMsg("");
@@ -256,7 +240,16 @@ export function InviteMembersDialog({
   const handleRevoke = useCallback(() => {
     revokeInvite(spaceId);
     setActiveInvite(null);
-  }, [spaceId]);
+    // Revoked while it is the one on screen: nothing is left to show, so go
+    // back to where a new one is made.
+    if (phase === "share") {
+      if (qrInvite) cancelPairing(qrInvite);
+      setQrInvite(null);
+      setInvite(null);
+      setStatus("idle");
+      setPhase("setup");
+    }
+  }, [spaceId, phase, qrInvite]);
 
   const handleViewActive = useCallback(() => {
     if (!activeInvite) return;
@@ -288,274 +281,268 @@ export function InviteMembersDialog({
 
   const displayedQrInvite = qrInvite ?? invite;
 
+  const close = () => onOpenChange(false);
+
+  // Material: a section label, 14/20 medium.
   const sectionLabel =
-    "text-xs font-semibold uppercase tracking-wider text-foreground";
+    "chrome-text-xs text-muted-foreground mobile:px-4 material:text-[14px] material:leading-5 material:font-medium";
+  const hintText = "chrome-text-sm text-muted-foreground mobile:px-4";
+  const noteText = "chrome-text-xs text-muted-foreground mobile:px-4";
+  const stack = "flex min-w-0 flex-col gap-3.5 mobile:gap-[18px] material:gap-4";
+  const group = "flex min-w-0 flex-col gap-1.5 mobile:gap-2 material:gap-1";
+  // A boxed row: a well on desktop, a list card on Apple. On Material the
+  // sheet itself is the surface, so the card paints nothing and its rows are
+  // plain rows of the sheet.
+  const box = isMobile
+    ? "list-card"
+    : "surface-well overflow-hidden rounded-(--radius-control)";
+  const boxRow =
+    "flex min-h-[52px] min-w-0 items-center gap-3 px-3 py-2 mobile:px-4 material:gap-4";
+  // Material: a two-line row is 72px.
+  const twoLine = "material:min-h-[72px]";
+  // Material: what is not a row (the switcher, a field, the main button)
+  // sits 24px from the sheet's edges, in line with the title.
+  const inset = "material:px-4";
 
-  const setupPhase = (
-    <div className="flex min-w-0 flex-col gap-5">
-      {/* Expiry options */}
-      <div className="flex flex-col gap-2.5">
-        <span className={sectionLabel}>
-          {t("share.expiresAfter", "Expires after")}
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {INVITE_TTLS.map((ttl, i) => (
-            <button
-              key={ttl.key}
-              type="button"
-              onClick={() => setTtlIndex(i)}
-              className={`rounded-lg border px-3.5 py-2 text-[13px] transition-all ${
-                i === ttlIndex
-                  ? "border-primary bg-primary/10 font-semibold text-primary ring-2 ring-primary/15"
-                  : "border-border bg-card font-medium text-foreground hover:bg-accent"
-              }`}
-            >
-              {t(ttl.key, ttl.fallback)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2.5">
-        <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="text-xs leading-normal text-muted-foreground">
-          {t(
-            "share.inviteCreateNote",
-            "A new encrypted invite will be created for this space. You can revoke it at any time.",
-          )}
-        </span>
-      </div>
-
-      <div className="h-px bg-border" />
-
-      {/* Active invites */}
-      <div className="flex flex-col gap-2.5">
-        <button
-          type="button"
-          onClick={() => setInvitesOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2.5"
-        >
-          <span className="flex items-center gap-2">
-            <span className={sectionLabel}>
-              {t("share.activeInvites", "Active invites")}
-            </span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
-              {activeInvite ? 1 : 0}
-            </span>
-          </span>
-          <ChevronDown
-            className={`h-4 w-4 text-muted-foreground transition-transform ${
-              invitesOpen ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-        {invitesOpen &&
-          (activeInvite ? (
-            <div className="flex items-center gap-3 rounded-xl border border-border px-3 py-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                <Link2 className="h-4 w-4" />
-              </span>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span
-                  className="truncate font-mono text-[13px] font-medium text-foreground"
-                  dir="ltr"
-                >
-                  {shortCode(activeInvite)}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {t("share.expiresRelative", "Expires {{when}}", {
-                    when: expiresFromNow(activeInvite),
-                  })}
-                </span>
-              </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="shrink-0">
-                    {t("share.manage", "Manage")}
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={handleViewActive}>
-                    {t("common.view", "View")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={handleRevoke}
-                  >
-                    {t("share.revoke", "Revoke")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          ) : (
-            <div className="rounded-lg bg-muted px-3.5 py-3 text-xs text-muted-foreground">
-              {t("share.noActiveInvites", "No active invites.")}
-            </div>
-          ))}
-        {invitesOpen && hasOtherDevices && (
-          <div className="flex items-start gap-2 px-0.5">
-            <Info className="mt-px h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <span className="text-xs leading-normal text-muted-foreground">
-              {t(
-                "share.invitesPerDevice",
-                "Invites stay on the device that made them. This list shows the ones made here — your other devices keep their own.",
-              )}
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className="flex justify-end gap-2.5">
-        <Button variant="outline" onClick={() => onOpenChange(false)}>
+  /**
+   * The buttons that end a step. Phone: the sheet's full-width pill, with the
+   * round button in the top bar as the way out. Desktop: bottom right, Cancel
+   * first.
+   */
+  function stepActions(main?: React.ReactNode) {
+    if (isMobile) {
+      return main ? <div className={cn("flex flex-col", inset)}>{main}</div> : null;
+    }
+    return (
+      <DialogFooter>
+        <Button variant="secondary" onClick={close}>
           {t("common.cancel", "Cancel")}
         </Button>
-        <Button onClick={handleGenerate} disabled={creating}>
-          {creating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          {t("share.createInvite", "Create invite")}
-        </Button>
+        {main}
+      </DialogFooter>
+    );
+  }
+  const mainSize = isMobile ? "lg" : "default";
+  const mainClass = isMobile ? "w-full" : undefined;
+
+  const tabs: { id: Tab; label: string; icon: React.ElementType }[] = [
+    { id: "qr", label: t("share.qrCode", "QR Code"), icon: QrCode },
+    {
+      id: "code",
+      label: t("share.inviteCode", "Invite Code"),
+      icon: RectangleEllipsis,
+    },
+    { id: "file", label: t("share.fileTab", "File"), icon: FileDown },
+  ];
+  const currentTab = tabs.find(({ id }) => id === tab) ?? tabs[0];
+  const sharing = phase === "share";
+
+  // How the invite travels. Always on top, before and after one is made.
+  // Material draws it as segmented buttons with a check on the chosen one.
+  const tabSwitch = (
+    <Tabs
+      value={tab}
+      onValueChange={(value) => setTab(value as Tab)}
+      className={inset}
+    >
+      <TabsList className="grid w-full grid-cols-3">
+        {tabs.map(({ id, label }) => (
+          <TabsTrigger key={id} value={id} className="mobile:text-foreground">
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+
+  // What each way asks of the other person, and where the invite will show.
+  const waysCopy: Record<Tab, { title: string; hint: string }> = {
+    qr: {
+      title: t("share.previewQrTitle", "Scan with a phone"),
+      hint: t(
+        "share.previewCodeHint",
+        "The code shows here once you create the invite.",
+      ),
+    },
+    code: {
+      title: t("share.previewCodeTitle", "Copy and paste a code"),
+      hint: t(
+        "share.previewCodeHint",
+        "The code shows here once you create the invite.",
+      ),
+    },
+    file: {
+      title: t("share.previewFileTitle", "Send a file"),
+      hint: t(
+        "share.previewFileHint",
+        "The file is ready once you create the invite.",
+      ),
+    },
+  };
+
+  // Before an invite exists: one slim row saying what this way will give.
+  // Material draws it as the square the code will fill: 200px, 16px corners,
+  // tonal, with the way's icon and name in it and the hint under it.
+  const emptyRow = (
+    <div className={box}>
+      <div
+        className={cn(
+          boxRow,
+          "gap-3.5 py-3 mobile:py-3.5 material:flex-col material:gap-3 material:py-0 material:text-center",
+        )}
+      >
+        <div
+          aria-hidden
+          className="grid size-14 shrink-0 place-items-center rounded-[10px] border border-dashed border-foreground/25 text-muted-foreground mobile:size-[60px] mobile:rounded-[14px] material:size-[200px] material:content-center material:gap-2 material:rounded-2xl material:border-0 material:bg-surface-high"
+        >
+          <currentTab.icon
+            className="size-[26px] mobile:size-7 material:size-14"
+            strokeWidth={1.4}
+          />
+          <span className="chrome-text-xs hidden material:block">
+            {currentTab.label}
+          </span>
+        </div>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="chrome-text font-medium">{waysCopy[tab].title}</span>
+          <span className="chrome-text-sm text-muted-foreground">
+            {waysCopy[tab].hint}
+          </span>
+        </div>
       </div>
     </div>
   );
 
-  const tabs: { id: Tab; icon: typeof QrCode; label: string }[] = [
-    { id: "qr", icon: QrCode, label: t("share.qrCode", "QR Code") },
-    { id: "code", icon: Link2, label: t("share.inviteCode", "Invite Code") },
-    { id: "file", icon: FileDown, label: t("share.fileTab", "File") },
-  ];
-
-  const sharePhase = (
-    <div className="flex min-w-0 flex-col gap-5">
-      {/* Tab switcher */}
-      <div className="grid grid-cols-3 rounded-xl bg-muted p-[3px]">
-        {tabs.map(({ id, icon: Icon, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`flex items-center justify-center gap-1.5 rounded-[9px] border px-1.5 py-2 text-[13px] transition-all ${
-              tab === id
-                ? "border-border bg-card font-semibold text-foreground shadow-sm"
-                : "border-transparent font-medium text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {label}
-          </button>
-        ))}
-      </div>
-
+  // The invite itself, in the shape the tab asks for.
+  const inviteBody = (
+    <>
       {/* QR Code tab */}
-      {tab === "qr" && displayedQrInvite && (
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-col gap-0.5">
-            <span className={sectionLabel}>
-              {t("share.scanToJoin", "Scan to join")}
-            </span>
-            <span className="text-[13px] leading-normal text-muted-foreground">
+      {tab === "qr" &&
+        displayedQrInvite &&
+        (isMobile ? (
+          // Phone: the code stays big and centred, for another phone to scan.
+          <div className={group}>
+            <InviteQr
+              value={encodeInvite(displayedQrInvite)}
+              size={192}
+              label={t("share.qrCode", "QR Code")}
+              // Material: 16px corners. The tile stays white there too, so
+              // the code scans.
+              className="mx-auto my-1 rounded-(--radius-card) p-3.5 material:rounded-2xl"
+            />
+            <span className={cn(hintText, "text-center")}>
               {t(
                 "share.scanQrHint",
                 "Scan this QR code with the Tasfer mobile app to join",
               )}
             </span>
           </div>
-          <div className="flex justify-center py-1.5">
-            <div className="rounded-2xl border border-border bg-white p-3.5 shadow-sm">
-              <QRCodeSVG
+        ) : (
+          // Desktop: the row the empty state drew, now holding the code.
+          <div className={box}>
+            <div className="flex min-w-0 items-center gap-4 p-3">
+              <InviteQr
                 value={encodeInvite(displayedQrInvite)}
-                size={isMobile ? 200 : 180}
-                level="M"
-                bgColor="transparent"
-                fgColor="#09090b"
+                size={148}
+                label={t("share.qrCode", "QR Code")}
+                className="rounded-[6px] p-2.5"
               />
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="chrome-text font-medium">
+                  {waysCopy.qr.title}
+                </span>
+                <span className="chrome-text-sm text-muted-foreground">
+                  {t(
+                    "share.scanQrHint",
+                    "Scan this QR code with the Tasfer mobile app to join",
+                  )}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        ))}
 
       {/* Invite code tab */}
       {tab === "code" && invite && (
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-col gap-0.5">
-            <span className={sectionLabel}>
-              {t("share.inviteCode", "Invite Code")}
-            </span>
-            <span className="text-[13px] leading-normal text-muted-foreground">
-              {t(
-                "share.shareCodeHint",
-                'Share this code with people you want to invite. They can join using "Join space".',
-              )}
-            </span>
+        <div className={group}>
+          <span className={hintText}>
+            {t(
+              "share.shareCodeHint",
+              'Share this code with people you want to invite. They can join using "Join space".',
+            )}
+          </span>
+          {/* Material: the code sits in an outlined field, with Copy as a
+              text button inside it. */}
+          <div
+            className={cn(
+              box,
+              "material:mx-4 material:rounded-(--radius-field) material:border material:border-edge",
+            )}
+          >
+            <div className={cn(boxRow, "pe-1.5 mobile:pe-1.5")}>
+              <code
+                className="chrome-text-sm min-w-0 flex-1 truncate text-start font-mono"
+                dir="ltr"
+              >
+                {encodeInvite(invite)}
+              </code>
+              <Button
+                variant="ghost"
+                size={isMobile ? "default" : "sm"}
+                className="shrink-0 text-muted-foreground material:text-accent-text"
+                onClick={handleCopy}
+              >
+                {copied ? <Check /> : <Copy />}
+                {copied
+                  ? t("share.copied", "Copied!")
+                  : t("share.copy", "Copy")}
+              </Button>
+            </div>
           </div>
-          <div className="flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border border-border bg-muted p-1.5 ps-3.5">
-            <Link2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <code
-              className="min-w-0 flex-1 truncate font-mono text-xs text-foreground"
-              dir="ltr"
-            >
-              {encodeInvite(invite)}
-            </code>
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              onClick={handleCopy}
-            >
-              {copied ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                <Copy className="h-3.5 w-3.5" />
-              )}
-              {copied ? t("share.copied", "Copied!") : t("share.copy", "Copy")}
-            </Button>
-          </div>
-          <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2.5">
-            <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <span className="text-xs leading-normal text-muted-foreground">
-              {t(
-                "share.inviteStaysActive",
-                "Peers can keep joining until the invite expires, even if you close this dialog.",
-              )}{" "}
-              {t("share.expiresRelative", "Expires {{when}}", {
-                when: expiresFromNow(invite),
-              })}
-            </span>
-          </div>
+          <span className={noteText}>
+            {t(
+              "share.inviteStaysActive",
+              "Peers can keep joining until the invite expires, even if you close this dialog.",
+            )}{" "}
+            {t("share.expiresRelative", "Expires {{when}}", {
+              when: expiresFromNow(invite),
+            })}
+          </span>
         </div>
       )}
 
       {/* File tab */}
       {tab === "file" && invite && (
-        <div className="flex flex-col gap-2.5">
-          <div className="flex flex-col gap-0.5">
-            <span className={sectionLabel}>
-              {t("share.inviteFile", "Invite file")}
-            </span>
-            <span className="text-[13px] leading-normal text-muted-foreground">
-              {t(
-                "share.saveFileHint",
-                "Save the invite as a .tasferinvite file and send it to your peer. They can join by importing it.",
-              )}
-            </span>
-          </div>
-          <div className="flex items-center gap-3 rounded-xl border border-border bg-muted px-3.5 py-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <FileDown className="h-4 w-4" />
-            </span>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span
-                className="truncate text-[13px] font-medium text-foreground"
-                dir="ltr"
-              >
-                {inviteFileName(spaceName)}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {t("share.encryptedInvite", "Encrypted invite")}
-                {" · "}
-                {t("share.expiresRelative", "Expires {{when}}", {
-                  when: expiresFromNow(invite),
-                })}
-              </span>
+        <div className={group}>
+          <span className={hintText}>
+            {t(
+              "share.saveFileHint",
+              "Save the invite as a .tasferinvite file and send it to your peer. They can join by importing it.",
+            )}
+          </span>
+          <div className={box}>
+            <div className={cn(boxRow, twoLine)}>
+              <FileDown className="size-4 shrink-0 text-muted-foreground mobile:size-[22px] mobile:text-primary material:size-6 material:text-muted-foreground" />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span
+                  className="chrome-text truncate text-start font-medium material:font-normal"
+                  dir="ltr"
+                >
+                  {inviteFileName(spaceName)}
+                </span>
+                <span
+                  className={cn(
+                    "chrome-text-xs truncate text-muted-foreground",
+                    MATERIAL_SECOND_LINE,
+                  )}
+                >
+                  {t("share.encryptedInvite", "Encrypted invite")}
+                  {" · "}
+                  {t("share.expiresRelative", "Expires {{when}}", {
+                    when: expiresFromNow(invite),
+                  })}
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -563,11 +550,11 @@ export function InviteMembersDialog({
 
       {/* Joined peers list */}
       {joinedPeers.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <span className={sectionLabel}>
+        <div className={group}>
+          <span className={cn(sectionLabel, "tabular-nums")}>
             {t("share.joined", "Joined")} ({joinedPeers.length})
           </span>
-          <div className="flex flex-col gap-1">
+          <div className={box}>
             {joinedPeers.map((peer) => (
               <PeerRow
                 key={peer.publicKey}
@@ -578,58 +565,177 @@ export function InviteMembersDialog({
           </div>
         </div>
       )}
+    </>
+  );
 
-      <div className="flex justify-end gap-2.5">
-        <Button variant="outline" onClick={() => onOpenChange(false)}>
-          {t("common.cancel", "Cancel")}
-        </Button>
-        {tab === "code" && (
-          <Button onClick={handleCopy}>
-            {copied ? (
-              <Check className="h-3.5 w-3.5" />
+  // What the row says about the invite: its code, and when it runs out.
+  const activeInviteText = activeInvite && (
+    <>
+      <span
+        className="chrome-text truncate text-start font-mono font-medium material:font-normal"
+        dir="ltr"
+      >
+        {shortCode(activeInvite)}
+      </span>
+      <span
+        className={cn(
+          "chrome-text-xs truncate text-start text-muted-foreground",
+          MATERIAL_SECOND_LINE,
+        )}
+      >
+        {t("share.expiresRelative", "Expires {{when}}", {
+          when: expiresFromNow(activeInvite),
+        })}
+      </span>
+    </>
+  );
+
+  // The invites this device has out, each with its way to end it.
+  const activeInvites = (
+    <div className={group}>
+      <h3 className={sectionLabel}>
+        {t("share.activeInvites", "Active invites")}
+      </h3>
+      {activeInvite ? (
+        <div className={box}>
+          <div className={cn(boxRow, twoLine, "pe-1.5 mobile:pe-1.5")}>
+            {sharing ? (
+              <div className="flex min-w-0 flex-1 flex-col">
+                {activeInviteText}
+              </div>
             ) : (
-              <Copy className="h-3.5 w-3.5" />
+              // Tapping the invite opens it again, to share it once more.
+              <button
+                type="button"
+                onClick={handleViewActive}
+                aria-label={t("common.view", "View")}
+                className="flex min-w-0 flex-1 flex-col rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring"
+              >
+                {activeInviteText}
+              </button>
             )}
+            <Button
+              variant="ghost"
+              size={isMobile ? "default" : "sm"}
+              className="shrink-0 px-2.5 font-medium text-destructive hover:text-destructive mobile:px-2.5 mobile:font-medium"
+              onClick={handleRevoke}
+            >
+              {t("share.revoke", "Revoke")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p className={hintText}>
+          {t("share.noActiveInvites", "No active invites.")}
+        </p>
+      )}
+    </div>
+  );
+
+  // How long a new invite lasts. Only asked before one is made.
+  const expiry = (
+    <div className={group}>
+      <span className={sectionLabel} id={ttlLabelId}>
+        {t("share.expiresAfter", "Expires after")}
+      </span>
+      {/* Material: segmented buttons. One outline around the group, the
+          chosen one tonal with a check before its label. */}
+      <div
+        role="group"
+        aria-labelledby={ttlLabelId}
+        className="flex h-[30px] gap-0.5 rounded-(--radius-control) bg-pressed p-0.5 mobile:h-9 mobile:rounded-[18px] material:mx-4 material:my-1 material:h-11 material:gap-0 material:overflow-hidden material:rounded-full material:border material:border-edge material:bg-transparent material:p-0"
+      >
+        {INVITE_TTLS.map((ttl, i) => (
+          <button
+            key={ttl.key}
+            type="button"
+            aria-pressed={i === ttlIndex}
+            onClick={() => setTtlIndex(i)}
+            className="group/ttl chrome-text-sm min-w-0 flex-1 truncate rounded-[6px] px-1.5 font-medium text-muted-foreground tabular-nums outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring aria-pressed:bg-foreground/15 aria-pressed:text-foreground mobile:rounded-2xl mobile:text-foreground material:flex material:items-center material:justify-center material:gap-1 material:rounded-none material:px-1 material:ring-inset material:not-first:border-s material:not-first:border-edge material:aria-pressed:bg-tonal material:aria-pressed:text-on-tonal"
+          >
+            <Check
+              aria-hidden
+              className="hidden size-[18px] shrink-0 material:group-aria-pressed/ttl:block"
+            />
+            <span className="min-w-0 truncate">{t(ttl.key, ttl.fallback)}</span>
+          </button>
+        ))}
+      </div>
+      <span className={noteText}>
+        {t(
+          "share.inviteCreateNote",
+          "A new encrypted invite will be created for this space. You can revoke it at any time.",
+        )}
+      </span>
+    </div>
+  );
+
+  // One screen, as drawn: how it travels, the invite (or the row it will fill),
+  // the active invites, then the main button.
+  const inviteScreen = (
+    <div className={stack}>
+      {tabSwitch}
+      {sharing ? inviteBody : emptyRow}
+      {activeInvites}
+      {!sharing && expiry}
+      {stepActions(
+        !sharing ? (
+          <Button
+            onClick={handleGenerate}
+            loading={creating}
+            size={mainSize}
+            className={mainClass}
+          >
+            {t("share.createInvite", "Create invite")}
+          </Button>
+        ) : tab === "code" ? (
+          <Button onClick={handleCopy} size={mainSize} className={mainClass}>
+            {copied ? <Check /> : <Copy />}
             {copied
               ? t("share.copied", "Copied!")
               : t("share.copyCode", "Copy invite code")}
           </Button>
-        )}
-        {tab === "file" && (
-          <Button onClick={handleDownload}>
-            <FileDown className="h-3.5 w-3.5" />
+        ) : tab === "file" ? (
+          <Button
+            onClick={handleDownload}
+            size={mainSize}
+            className={mainClass}
+          >
+            <FileDown />
             {t("share.saveFile", "Save invite file")}
           </Button>
-        )}
-      </div>
+        ) : undefined,
+      )}
     </div>
   );
 
   const content = (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col">
       {showTutorial && (
         <P2PTutorial
           onComplete={() => setTutorialDismissed(true)}
-          onCancel={() => onOpenChange(false)}
+          onCancel={close}
           completeLabel={t("common.continue", "Continue")}
         />
       )}
 
-      {!showTutorial &&
-        status !== "error" &&
-        (phase === "setup" ? setupPhase : sharePhase)}
+      {!showTutorial && status !== "error" && inviteScreen}
 
       {!showTutorial && status === "error" && (
-        <div className="flex flex-col items-center py-6 gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-            <span className="text-lg text-destructive">!</span>
+        // Material: the step ends on a text button.
+        <div
+          data-buttons="text"
+          className="flex flex-col items-center gap-3 py-6 text-center material:px-4"
+        >
+          <div className="grid size-12 place-items-center rounded-full bg-pressed text-muted-foreground">
+            <TriangleAlert className="size-5" />
           </div>
-          <p className="text-sm text-destructive text-center">
+          <p className="chrome-text text-destructive">
             {errorMsg || t("common.error", "An error occurred")}
           </p>
           <Button
-            variant="outline"
-            size="sm"
+            variant="secondary"
+            className="mt-1"
             onClick={() => {
               setInvite(null);
               setJoinedPeers([]);
@@ -647,20 +753,30 @@ export function InviteMembersDialog({
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent>
-          <div className="mx-auto w-full max-w-sm pb-6">
-            {showTutorial ? (
-              <DrawerTitle className="sr-only">
-                {t("share.inviteMembers", "Invite members")}
-              </DrawerTitle>
-            ) : (
-              <DrawerHeader>
-                <DrawerTitle>
-                  {t("share.inviteMembers", "Invite members")}
-                </DrawerTitle>
-              </DrawerHeader>
+        <DrawerContent fit>
+          {showTutorial ? (
+            // The walkthrough brings its own heading and its own way out.
+            <DrawerTitle className="sr-only">
+              {t("share.inviteMembers", "Invite members")}
+            </DrawerTitle>
+          ) : (
+            <SheetHeader
+              title={t("share.inviteMembers", "Invite members")}
+              onLeading={close}
+            />
+          )}
+          {/* Material: rows bring 16px of their own, so 8px here puts them
+              24px in, under the title. */}
+          <div
+            className={cn(
+              "px-3 pb-[30px]",
+              "material:pb-4",
+              showTutorial
+                ? "px-5 pt-5 material:px-6 material:pt-0"
+                : "pt-1.5 material:px-2 material:pt-2",
             )}
-            <div className="px-4">{content}</div>
+          >
+            {content}
           </div>
         </DrawerContent>
       </Drawer>
@@ -669,7 +785,7 @@ export function InviteMembersDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[440px]">
+      <DialogContent>
         {showTutorial ? (
           <DialogTitle className="sr-only">
             {t("share.inviteMembers", "Invite members")}
@@ -694,6 +810,106 @@ export function InviteMembersDialog({
 }
 
 // -----------------------------------------------------------------------------
+// The invite's QR code
+// -----------------------------------------------------------------------------
+
+// The code is drawn in the same colours in both themes: a QR needs dark marks
+// on a light ground to scan reliably, so the tile is white, the dots near
+// black and the corners and mark the light theme's brand green.
+const QR_INK = "#09090b";
+const QR_GREEN = "#43a047";
+const TASFER_MARK =
+  "M 63.7 9.87 Q 90.61 33.27 97.68 65.09 A 7.61 7.61 0 0 1 95.63 72.12 Q 66.54 101.21 43.95 129.17 A 7.61 7.61 0 0 1 31.34 128.02 Q 17.14 101.8 2.94 73.41 A 7.61 7.61 0 0 1 3.85 65.19 Q 28.02 35.52 53.31 10.23 A 7.61 7.61 0 0 1 63.7 9.87 Z";
+
+/**
+ * The invite as a QR code in Tasfer's look: round dots, green rounded corner
+ * markers and the mark in a clearing in the middle.
+ */
+function InviteQr({
+  value,
+  size,
+  label,
+  className,
+}: {
+  value: string;
+  size: number;
+  label: string;
+  className?: string;
+}) {
+  const { count, dots, clearing } = useMemo(() => {
+    // Level Q can lose a quarter of the code; the clearing takes about a
+    // twentieth.
+    const { size: count, data } = encode(value, { ecc: "Q", border: 0 });
+    const clearing = Math.round(count * 0.22);
+    const from = (count - clearing) / 2;
+    const to = from + clearing;
+    const inCorner = (x: number, y: number) =>
+      (x < 7 && (y < 7 || y >= count - 7)) || (x >= count - 7 && y < 7);
+    const inClearing = (x: number, y: number) =>
+      x + 0.5 > from && x + 0.5 < to && y + 0.5 > from && y + 0.5 < to;
+    // Each dot is a tiny stroke with round ends, which keeps the path short.
+    let dots = "";
+    for (let y = 0; y < count; y++) {
+      for (let x = 0; x < count; x++) {
+        if (data[y][x] && !inCorner(x, y) && !inClearing(x, y)) {
+          dots += `M${x + 0.5} ${y + 0.5}h.01`;
+        }
+      }
+    }
+    return { count, dots, clearing };
+  }, [value]);
+
+  const markHeight = clearing * 0.68;
+  const markWidth = (markHeight * 100) / 140;
+  const corners = [
+    [0, 0],
+    [count - 7, 0],
+    [0, count - 7],
+  ];
+
+  return (
+    <div className={cn("w-fit shrink-0 bg-white shadow-edge", className)}>
+      <svg
+        role="img"
+        aria-label={label}
+        width={size}
+        height={size}
+        viewBox={`0 0 ${count} ${count}`}
+        className="block"
+      >
+        <path
+          d={dots}
+          fill="none"
+          stroke={QR_INK}
+          strokeWidth={0.8}
+          strokeLinecap="round"
+        />
+        {corners.map(([x, y]) => (
+          <g key={`${x}-${y}`}>
+            <rect
+              x={x + 0.5}
+              y={y + 0.5}
+              width={6}
+              height={6}
+              rx={1.75}
+              fill="none"
+              stroke={QR_GREEN}
+              strokeWidth={1}
+            />
+            <rect x={x + 2} y={y + 2} width={3} height={3} rx={1} fill={QR_GREEN} />
+          </g>
+        ))}
+        <path
+          d={TASFER_MARK}
+          fill={QR_GREEN}
+          transform={`translate(${(count - markWidth) / 2} ${(count - markHeight) / 2}) scale(${markHeight / 140})`}
+        />
+      </svg>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
 // Peer row component
 // -----------------------------------------------------------------------------
 
@@ -707,27 +923,35 @@ function PeerRow({ peer, isNew }: { peer: JoinedPeer; isNew: boolean }) {
 
   return (
     <div
-      className={`flex items-center gap-3 rounded-lg px-3 py-2 transition-all duration-500 ${
-        isNew ? "bg-green-500/10 ring-1 ring-green-500/20" : "bg-muted/40"
-      }`}
+      className={cn(
+        // Material: a 72px two-line row with a 40px mark, no rule between.
+        "relative flex min-h-[52px] items-center gap-3 px-3 py-2 transition-colors duration-500 mobile:px-4 [&+&]:before:absolute [&+&]:before:inset-x-3 [&+&]:before:top-0 [&+&]:before:h-px [&+&]:before:bg-hairline mobile:[&+&]:before:inset-x-4 material:min-h-[72px] material:gap-4 material:[&+&]:before:hidden",
+        // Someone who has just joined lights up for a moment.
+        isNew && "bg-selected",
+      )}
     >
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">
+      <div className="chrome-text-xs flex size-7 shrink-0 items-center justify-center rounded-full avatar-tint material:size-10 material:text-[15px] material:font-medium">
         {initial}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-foreground truncate">
+        <p className="chrome-text truncate font-medium material:font-normal">
           {displayName}
         </p>
-        <p className="text-[10px] text-muted-foreground font-mono truncate">
+        <p
+          className={cn(
+            "chrome-text-xs truncate text-start font-mono text-muted-foreground",
+            MATERIAL_SECOND_LINE,
+          )}
+          dir="ltr"
+        >
           {peer.publicKey.slice(0, 8)}...{peer.publicKey.slice(-6)}
         </p>
       </div>
       <UserCheck
-        className={`h-4 w-4 shrink-0 transition-colors duration-500 ${
-          isNew
-            ? "text-green-600 dark:text-green-400"
-            : "text-muted-foreground/50"
-        }`}
+        className={cn(
+          "size-4 shrink-0 transition-colors duration-500 material:size-6",
+          isNew ? "text-foreground" : "text-muted-foreground/60",
+        )}
       />
     </div>
   );

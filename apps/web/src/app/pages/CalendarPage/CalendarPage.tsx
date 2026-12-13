@@ -1,6 +1,13 @@
-import { useMemo, useRef, useEffect, useLayoutEffect, useState, useCallback } from "react";
+import {
+  useMemo,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useCallback,
+} from "react";
 import { TopActionBarPortal } from "../../layout/TopActionBarSlot";
-import { useNavigate, useBlocker } from "react-router-dom";
+import { useNavigate, useBlocker, useLocation } from "react-router-dom";
 import { useConfirmation } from "@/app/components/ConfirmationDialog";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,6 +24,7 @@ import i18next from "i18next";
 import { useSpaces } from "../../contexts/SpaceContext";
 import useLocalStorage from "../../hooks/useLocalStorage";
 import useMobileLayout from "../../hooks/useMobileLayout";
+import usePhoneLook from "../../hooks/usePhoneLook";
 import type { Block } from "@tasfer/editor";
 import { deriveTitles, findTitleBlock } from "@/lib/pageTitle";
 import { getResolvedTimezone } from "@/lib/dateTimePreferences";
@@ -32,7 +40,7 @@ import {
   type ICalendarPage,
 } from "../../api/pages.api";
 import { useToast } from "../../components/Toast";
-import { useCalendarUndo } from "./useCalendarUndo";
+import { useCalendarUndo, type CalendarUndoEntry } from "./useCalendarUndo";
 import {
   DEFAULT_HOUR_HEIGHT,
   TOTAL_HOURS,
@@ -47,6 +55,7 @@ import {
   formatDate,
   formatWeekRange,
   formatTime,
+  formatGutterTime,
   formatTimeRange,
   isSameDay,
   getDayRange,
@@ -60,6 +69,8 @@ import {
   getEventLaneInsets,
   type CalendarEventLayout,
   shortDayName,
+  narrowDayName,
+  formatMonthShort,
   formatMonthLong,
   zonedWallDate,
   wallDateToUtcIso,
@@ -70,8 +81,21 @@ import {
 import { triggerHaptic } from "@/platform/bridge";
 import { EventCard } from "./EventCard";
 import { EventPreview } from "./EventPreview";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { DateTimePickerOverlay } from "@/components/datetimepickers/DateTimePickerOverlay";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  SquarePen,
+} from "lucide-react";
 import { DateTime } from "luxon";
 import style from "./CalendarPage.module.css";
 import clsx from "clsx";
@@ -82,6 +106,9 @@ export interface DraftEvent {
   scheduledAt: string;
   duration: number;
 }
+
+/** How close two gutter times can sit before they run into each other. */
+const DRAG_TIME_CLEARANCE_PX = 16;
 
 // ── Create-drag state ──
 
@@ -168,6 +195,7 @@ export default function CalendarPage() {
   const [today, setToday] = useState(() => wallNow());
   const isToday = isSameDay(selectedDate, today);
   const [miniCalOpen, setMiniCalOpen] = useState(false);
+
   const tz = getResolvedTimezone();
 
   // Overlay state derived from selectedDate
@@ -207,6 +235,24 @@ export default function CalendarPage() {
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [previewAnchor, setPreviewAnchor] = useState<DOMRect | null>(null);
   const [draftEvent, setDraftEvent] = useState<DraftEvent | null>(null);
+  // Phone: the new-page button holds the bottom end corner, so other bottom
+  // chrome (toasts, the tags in BottomToolDock) stacks above it, the way it
+  // does above the editor's bottom bar. Apple: 48px sitting 28px up. Material:
+  // 56px sitting 16px up. The safe area is added by readers.
+  const newPageButtonShown = isMobile && !previewPageId && !draftEvent;
+  const materialLook = usePhoneLook() === "material";
+  useEffect(() => {
+    if (!newPageButtonShown) return;
+    const root = document.documentElement;
+    root.style.setProperty(
+      "--editor-bottom-bar-height",
+      materialLook ? "72px" : "76px",
+    );
+    return () => {
+      root.style.removeProperty("--editor-bottom-bar-height");
+    };
+  }, [newPageButtonShown, materialLook]);
+
   // Whether the open draft has a typed title. Lifted from EventPreview so we can
   // guard navigation away from an in-progress draft (Google-Calendar style).
   const [draftHasContent, setDraftHasContent] = useState(false);
@@ -302,9 +348,7 @@ export default function CalendarPage() {
           ).toISODate();
           prevOverlayValue.current = revertISO;
           setOverlayYear(String(selectedDate.getFullYear()).padStart(4, "0"));
-          setOverlayMonth(
-            String(selectedDate.getMonth() + 1).padStart(2, "0"),
-          );
+          setOverlayMonth(String(selectedDate.getMonth() + 1).padStart(2, "0"));
           setOverlayDay(String(selectedDate.getDate()).padStart(2, "0"));
           setMiniCalOpen(false);
         },
@@ -371,11 +415,21 @@ export default function CalendarPage() {
       viewMode === "week" ? getWeekRange(prevDate) : getDayRange(prevDate);
     const nextRange =
       viewMode === "week" ? getWeekRange(nextDate) : getDayRange(nextDate);
+    // The phone's day view shows the whole week in its strip, with a dot under
+    // each day that has something on it, so it reads the week as well.
+    const stripRange =
+      viewMode === "day" && isMobile ? getWeekRange(selectedDate) : null;
     return {
-      start: wallMsToInstantMs(prevRange.start),
-      end: wallMsToInstantMs(nextRange.end),
+      start: wallMsToInstantMs(
+        stripRange
+          ? Math.min(prevRange.start, stripRange.start)
+          : prevRange.start,
+      ),
+      end: wallMsToInstantMs(
+        stripRange ? Math.max(nextRange.end, stripRange.end) : nextRange.end,
+      ),
     };
-  }, [prevDate, nextDate, viewMode]);
+  }, [prevDate, nextDate, viewMode, isMobile, selectedDate]);
 
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const prevWeekDays = useMemo(() => getWeekDays(prevDate), [prevDate]);
@@ -391,6 +445,7 @@ export default function CalendarPage() {
     record: recordUndo,
     undo: popUndo,
     redo: popRedo,
+    undoEntry,
   } = useCalendarUndo();
   const { toast } = useToast();
 
@@ -416,8 +471,8 @@ export default function CalendarPage() {
   // engine has no hard delete — which leaves the undone event sitting in the
   // Archive, recoverable, rather than gone.
   const recordArchiveUndo = useCallback(
-    (pageId: string) => {
-      recordUndo({
+    (pageId: string, options?: { askedFirst?: boolean }) => {
+      const entry: CalendarUndoEntry = {
         undoMessage: t(
           "calendar.undo.archiveUndone",
           "Page restored from the Timeline",
@@ -426,9 +481,21 @@ export default function CalendarPage() {
         pageId,
         undo: () => restorePage({ id: pageId }),
         redo: () => deletePage({ id: pageId }),
+      };
+      recordUndo(entry);
+      // A page archived without a dialog leaves an Undo behind instead. The
+      // button undoes this archive, not whatever was done after it.
+      if (options?.askedFirst) return;
+      toast({
+        message: t("page.archived", "Page archived"),
+        duration: 6000,
+        action: {
+          label: t("common.undo", "Undo"),
+          onClick: () => void undoEntry(entry),
+        },
       });
     },
-    [recordUndo, restorePage, deletePage, t],
+    [recordUndo, restorePage, deletePage, undoEntry, toast, t],
   );
 
   const recordCreateUndo = useCallback(
@@ -560,11 +627,22 @@ export default function CalendarPage() {
 
   const handleEventDelete = useCallback(
     async (pageId: string) => {
-      let hasChildren = false;
+      // Unknown until the page answers; an unknown page still asks first.
+      let hasChildren: boolean | null = null;
       try {
         hasChildren = (await getPlatform().pages.get(pageId)).hasChildren;
       } catch {
         // The generic confirmation is still safe if page details are unavailable.
+      }
+
+      // Same rule as the sidebar: one page with nothing under it goes at once
+      // and leaves an Undo behind. A page with subpages still asks first.
+      if (hasChildren === false) {
+        deletePage(
+          { id: pageId },
+          { onSuccess: () => recordArchiveUndo(pageId) },
+        );
+        return;
       }
 
       const confirmed = await getConfirmation({
@@ -584,7 +662,9 @@ export default function CalendarPage() {
       if (confirmed) {
         deletePage(
           { id: pageId },
-          { onSuccess: () => recordArchiveUndo(pageId) },
+          {
+            onSuccess: () => recordArchiveUndo(pageId, { askedFirst: true }),
+          },
         );
       }
     },
@@ -686,8 +766,7 @@ export default function CalendarPage() {
         if (isMobile && timeline) {
           const cardRect = el.getBoundingClientRect();
           const tlRect = timeline.getBoundingClientRect();
-          const target =
-            timeline.scrollTop + (cardRect.top - tlRect.top) - 72;
+          const target = timeline.scrollTop + (cardRect.top - tlRect.top) - 72;
           timeline.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
         }
       }
@@ -695,9 +774,7 @@ export default function CalendarPage() {
     return () => cancelAnimationFrame(frame);
   }, [draftEvent, previewAnchor, isMobile]);
 
-  const draftSnapshotRef = useRef<{ blocks?: Block[] }>(
-    {},
-  );
+  const draftSnapshotRef = useRef<{ blocks?: Block[] }>({});
 
   const handleDraftSave = useCallback(
     (
@@ -818,23 +895,21 @@ export default function CalendarPage() {
         : page,
     );
     const transientIntervals = day ? getTransientIntervalsForDay(day) : [];
-    const layouts = layoutCalendarIntervals(
-      [
-        ...displayPages
-          .filter(
-            (page) =>
-              !activeDragPage ||
-              page.id !== activeDragPage.id ||
-              transientIntervals.length === 0,
-          )
-          .map((page) => ({
-            id: page.id,
-            startMinutes: pageToStartMin(page),
-            duration: page.duration || 60,
-          })),
-        ...transientIntervals,
-      ],
-    );
+    const layouts = layoutCalendarIntervals([
+      ...displayPages
+        .filter(
+          (page) =>
+            !activeDragPage ||
+            page.id !== activeDragPage.id ||
+            transientIntervals.length === 0,
+        )
+        .map((page) => ({
+          id: page.id,
+          startMinutes: pageToStartMin(page),
+          duration: page.duration || 60,
+        })),
+      ...transientIntervals,
+    ]);
     return displayPages.map((page) => ({ page, layout: layouts.get(page.id) }));
   }
 
@@ -864,6 +939,19 @@ export default function CalendarPage() {
       timelineRef.current.scrollTop = Math.max(0, targetScroll);
     }
   }, [selectedDate, viewMode]);
+
+  // The command palette's "Go to Today" arrives as a navigation carrying a
+  // fresh `today` stamp, also when the calendar is already open on another
+  // day. Each stamp is answered once, so a later re-render cannot pull the
+  // view back to today.
+  const todayRequest = (useLocation().state as { today?: number } | null)
+    ?.today;
+  const answeredTodayRequest = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!todayRequest || answeredTodayRequest.current === todayRequest) return;
+    answeredTodayRequest.current = todayRequest;
+    guardDiscard(() => setSelectedDate(wallNow()));
+  }, [todayRequest, guardDiscard]);
 
   // ── Day navigation ──
   function goToDay(offset: number) {
@@ -1014,7 +1102,8 @@ export default function CalendarPage() {
             if (track) {
               const pw = track.parentElement!.clientWidth;
               const targetX = edgeDir === -1 ? 0 : -2 * pw;
-              track.style.transition = "transform 300ms cubic-bezier(0.2, 0, 0, 1)";
+              track.style.transition =
+                "transform 300ms cubic-bezier(0.2, 0, 0, 1)";
               track.style.transform = `translateX(${targetX}px)`;
               isNavigatingRef.current = true;
               let settled = false;
@@ -1025,7 +1114,10 @@ export default function CalendarPage() {
                 edgeDragTransitionCancelRef.current = null;
                 setSelectedDate((prev) => {
                   const next = new Date(prev);
-                  next.setDate(next.getDate() + (viewMode === "week" ? edgeDir! * 7 : edgeDir!));
+                  next.setDate(
+                    next.getDate() +
+                      (viewMode === "week" ? edgeDir! * 7 : edgeDir!),
+                  );
                   return next;
                 });
               };
@@ -1066,7 +1158,14 @@ export default function CalendarPage() {
       window.removeEventListener("keyup", handleModifierKey);
       clearEdgeDragTimer();
     };
-  }, [activeDragPage, viewMode, weekDays, clearEdgeDragTimer, isRtl, setDragDuplicate]);
+  }, [
+    activeDragPage,
+    viewMode,
+    weekDays,
+    clearEdgeDragTimer,
+    isRtl,
+    setDragDuplicate,
+  ]);
 
   // Turn a raw pixel offset into a minute delta whose result lands on the grid:
   // snap `start + rawDelta` absolutely, then subtract the start so the existing
@@ -1217,8 +1316,7 @@ export default function CalendarPage() {
       const r = resizeRef.current;
       if (!r) return;
       const scrollDelta =
-        (timelineRef.current?.scrollTop ?? r.startScrollTop) -
-        r.startScrollTop;
+        (timelineRef.current?.scrollTop ?? r.startScrollTop) - r.startScrollTop;
       const deltaPx = snapPx(
         ev.clientY - r.startY + scrollDelta,
         hourHeightRef.current,
@@ -1738,15 +1836,11 @@ export default function CalendarPage() {
         if (pointer.x >= rect.left && pointer.x <= rect.right) {
           if (pointer.y < rect.top + edgeSize) {
             speed =
-              -20 *
-              Math.min(1, (rect.top + edgeSize - pointer.y) / edgeSize);
+              -20 * Math.min(1, (rect.top + edgeSize - pointer.y) / edgeSize);
           } else if (pointer.y > rect.bottom - edgeSize) {
             speed =
               20 *
-              Math.min(
-                1,
-                (pointer.y - (rect.bottom - edgeSize)) / edgeSize,
-              );
+              Math.min(1, (pointer.y - (rect.bottom - edgeSize)) / edgeSize);
           }
         }
 
@@ -1800,7 +1894,9 @@ export default function CalendarPage() {
   // ── Swipe navigation (manual touch + transform) ──
   const swipeTrackRef = useRef<HTMLDivElement>(null);
   const isNavigatingRef = useRef(false);
-  const swipeTouchRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const swipeTouchRef = useRef<{ x: number; y: number; time: number } | null>(
+    null,
+  );
   const swipeDirRef = useRef<"x" | "y" | null>(null);
   const swipeOffsetRef = useRef(0);
 
@@ -1820,7 +1916,11 @@ export default function CalendarPage() {
     if (isNavigatingRef.current) return;
     if (e.touches.length > 1 || pinchRef.current) return;
     const touch = e.touches[0];
-    swipeTouchRef.current = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+    swipeTouchRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      time: Date.now(),
+    };
     swipeDirRef.current = null;
     const track = swipeTrackRef.current;
     if (track) track.style.transition = "none";
@@ -1885,7 +1985,10 @@ export default function CalendarPage() {
     let target: -1 | 0 | 1 = 0;
     if (dx > 0 && (velocity > VELOCITY_THRESHOLD || dx > DISTANCE_THRESHOLD)) {
       target = -1; // swiped right → prev
-    } else if (dx < 0 && (velocity > VELOCITY_THRESHOLD || -dx > DISTANCE_THRESHOLD)) {
+    } else if (
+      dx < 0 &&
+      (velocity > VELOCITY_THRESHOLD || -dx > DISTANCE_THRESHOLD)
+    ) {
       target = 1; // swiped left → next
     }
 
@@ -1900,7 +2003,10 @@ export default function CalendarPage() {
       const duration =
         t === 0
           ? Math.min(250, Math.max(120, remainingDist * 0.8))
-          : Math.min(300, Math.max(150, remainingDist / Math.max(velocity, 0.5)));
+          : Math.min(
+              300,
+              Math.max(150, remainingDist / Math.max(velocity, 0.5)),
+            );
       track.style.transition = `transform ${duration}ms cubic-bezier(0.2, 0, 0, 1)`;
       track.style.transform = `translateX(${targetX}px)`;
     };
@@ -2124,6 +2230,21 @@ export default function CalendarPage() {
     if (entry) toast({ message: entry.redoMessage });
   }, [popRedo, toast]);
 
+  // A new draft without a drag: the "c" key, and the phone's round button.
+  // Land where the user is looking: the next quarter-hour when today is on
+  // screen, the start of the working day otherwise. The draft opens with the
+  // title focused on desktop, so a whole event is "c", type, ⌘↵ — no pointer,
+  // and no drag to place a card the fields can restate.
+  const createPageAtDefaultTime = useCallback(() => {
+    const start = isToday
+      ? Math.ceil(nowMinutes / SNAP_MINUTES) * SNAP_MINUTES
+      : KEYBOARD_CREATE_START_MINUTES;
+    createPageAtTime(
+      Math.min(start, TOTAL_HOURS * 60 - KEYBOARD_CREATE_MINUTES),
+      KEYBOARD_CREATE_MINUTES,
+    );
+  }, [createPageAtTime, isToday, nowMinutes]);
+
   // ── Keyboard shortcuts ──
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -2167,21 +2288,10 @@ export default function CalendarPage() {
           e.preventDefault();
           goToToday();
           break;
-        case "c": {
+        case "c":
           e.preventDefault();
-          // Land where the user is looking: the next quarter-hour when today is
-          // on screen, the start of the working day otherwise. The draft opens
-          // with the title focused, so a whole event is "c", type, ⌘↵ — no
-          // pointer, and no drag to place a card the fields can restate.
-          const start = isToday
-            ? Math.ceil(nowMinutes / SNAP_MINUTES) * SNAP_MINUTES
-            : KEYBOARD_CREATE_START_MINUTES;
-          createPageAtTime(
-            Math.min(start, TOTAL_HOURS * 60 - KEYBOARD_CREATE_MINUTES),
-            KEYBOARD_CREATE_MINUTES,
-          );
+          createPageAtDefaultTime();
           break;
-        }
         case "1":
           e.preventDefault();
           setViewMode("day");
@@ -2196,12 +2306,10 @@ export default function CalendarPage() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
-    createPageAtTime,
+    createPageAtDefaultTime,
     viewMode,
     previewPageId,
     draftEvent,
-    isToday,
-    nowMinutes,
     runUndo,
     runRedo,
   ]);
@@ -2250,6 +2358,7 @@ export default function CalendarPage() {
             onDelete={handleEventDelete}
             compact={viewMode === "week"}
             isDraft={page.id === "__draft__"}
+            selected={page.id === previewPageId}
           />
         ))}
 
@@ -2348,7 +2457,10 @@ export default function CalendarPage() {
             )}
             <div
               className={style.nowIndicator}
-              style={{ top: (nowMinutes / 60) * hourHeight, insetInlineStart: 0 }}
+              style={{
+                top: (nowMinutes / 60) * hourHeight,
+                insetInlineStart: 0,
+              }}
             />
           </>
         )}
@@ -2356,7 +2468,38 @@ export default function CalendarPage() {
     );
   }
 
+  // The start and end of the box being dragged in this week panel (a moved
+  // event's landing spot, or a new event being drawn). Week columns too narrow
+  // to hold the time inside the box show it in the hour gutter instead.
+  function getWeekDragTimes(days: Date[]): number[] {
+    let start: number;
+    let end: number;
+    if (activeDragPage) {
+      const ghostDay =
+        dragTargetDay || zonedWallDate(activeDragPage.scheduledAt);
+      if (!days.some((d) => isSameDay(d, ghostDay))) return [];
+      start = Math.max(
+        0,
+        Math.min(
+          pageToStartMin(activeDragPage) + dragDeltaMinutes,
+          TOTAL_HOURS * 60 - SNAP_MINUTES,
+        ),
+      );
+      end = start + (activeDragPage.duration || 60);
+    } else if (createDrag && days.some((d) => isSameDay(d, createDrag.date))) {
+      start = createDrag.startMinutes;
+      end = createDrag.endMinutes;
+    } else {
+      return [];
+    }
+    // A box too short for two lines of type keeps its start time only.
+    const roomForBoth =
+      ((end - start) / 60) * hourHeight >= DRAG_TIME_CLEARANCE_PX;
+    return roomForBoth && end <= TOTAL_HOURS * 60 ? [start, end] : [start];
+  }
+
   function renderWeekPanel(days: Date[], isCenter: boolean) {
+    const dragTimes = getWeekDragTimes(days);
     return (
       <div
         ref={isCenter ? gridRef : undefined}
@@ -2373,12 +2516,30 @@ export default function CalendarPage() {
               <div
                 key={hour}
                 className={style.weekTimeLabel}
+                // Step aside for a drag time that lands on this label. Only
+                // matters while the drag times are shown (narrow columns).
+                data-under-drag-time={
+                  dragTimes.some(
+                    (min) =>
+                      Math.abs((min / 60 - hour) * hourHeight) <
+                      DRAG_TIME_CLEARANCE_PX,
+                  ) || undefined
+                }
                 style={{ top: hour * hourHeight }}
               >
                 {formatHour(hour)}
               </div>
             ) : null,
           )}
+          {dragTimes.map((min) => (
+            <div
+              key={min}
+              className={style.weekDragTime}
+              style={{ top: (min / 60) * hourHeight }}
+            >
+              {formatGutterTime(min)}
+            </div>
+          ))}
         </div>
         {days.map((day, i) => {
           let dayPages = getPagesForDay(day);
@@ -2421,22 +2582,41 @@ export default function CalendarPage() {
     );
   }
 
+  // Every calendar view, in menu order. A new view is one more entry here.
+  const viewOptions: { mode: ViewMode; label: string }[] = [
+    { mode: "day", label: t("calendar.day", "Day") },
+    { mode: "week", label: t("calendar.week", "Week") },
+  ];
+  // Whether today is already on screen, so "Today" would do nothing.
+  const todayShown =
+    viewMode === "week"
+      ? weekDays.some((day) => isSameDay(day, today))
+      : isToday;
+
   return (
     <div className={style.container}>
       <TopActionBarPortal>
         <div className={style.headerNav}>
           <button
+            type="button"
             className={style.headerNavButton}
             onClick={() => goToDay(-1)}
+            aria-label={t("calendar.previous", "Previous")}
           >
             {isRtl ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
           </button>
-          <button className={style.todayButton} onClick={goToToday}>
+          <button
+            type="button"
+            className={style.todayButton}
+            onClick={goToToday}
+          >
             {t("common.today", "Today")}
           </button>
           <button
+            type="button"
             className={style.headerNavButton}
             onClick={() => goToDay(1)}
+            aria-label={t("calendar.next", "Next")}
           >
             {isRtl ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
           </button>
@@ -2449,49 +2629,33 @@ export default function CalendarPage() {
             ? formatDate(selectedDate)
             : formatWeekRange(selectedDate)}
         </span>
-        <button
-          className={clsx(
-            style.headerTitle,
-            style.headerTitleMobile,
-            style.miniCalTrigger,
-          )}
-          onClick={() => setMiniCalOpen(true)}
-        >
-          {formatMonthLong(selectedDate)}
-          <ChevronDown size={14} />
-        </button>
-        <button
-          className={clsx(style.todayButtonMobile, "ms-auto")}
-          onClick={goToToday}
-          aria-label={t("common.today", "Today")}
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+        {/* Phone: the month. Apple draws a capsule with the short name ("Dec")
+            so the bar keeps free room beside "Today"; Material draws it as the
+            bar's title, the whole name with a drop-down arrow after it. */}
+        <div className={style.monthSlot}>
+          <button
+            type="button"
+            className={clsx(
+              style.headerTitle,
+              style.headerTitleMobile,
+              style.miniCalTrigger,
+              "bar-button w-auto px-4",
+            )}
+            onClick={() => setMiniCalOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={miniCalOpen}
           >
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <line x1="3" y1="10" x2="21" y2="10" />
-            <line x1="8" y1="2" x2="8" y2="6" />
-            <line x1="16" y1="2" x2="16" y2="6" />
-            <text
-              x="12"
-              y="19"
-              textAnchor="middle"
-              stroke="none"
-              fill="currentColor"
-              fontSize="8"
-              fontWeight="700"
-            >
-              {wallNow().getDate()}
-            </text>
-          </svg>
-        </button>
+            <span className={style.monthName}>
+              <span className="material:hidden">
+                {formatMonthShort(selectedDate)}
+              </span>
+              <span className="hidden material:inline">
+                {formatMonthLong(selectedDate)}
+              </span>
+            </span>
+            <ChevronDown size={14} aria-hidden />
+          </button>
+        </div>
         <DateTimePickerOverlay
           open={miniCalOpen}
           onClose={() => setMiniCalOpen(false)}
@@ -2512,26 +2676,79 @@ export default function CalendarPage() {
           maxDate="9999-12-31"
           minDate="0001-01-01"
         />
-        <div className={clsx(style.viewToggle, "me-4")}>
-          <button
-            className={`${style.viewToggleButton} ${viewMode === "day" ? style.viewToggleActive : ""}`}
-            onClick={() => setViewMode("day")}
-          >
-            {t("calendar.day", "Day")}
-          </button>
-          <button
-            className={`${style.viewToggleButton} ${viewMode === "week" ? style.viewToggleActive : ""}`}
-            onClick={() => setViewMode("week")}
-          >
-            {t("calendar.week", "Week")}
-          </button>
+        {/* Phone: "Today" shows only when today is off screen, and the view is
+            one control that opens a menu, so more views fit later. Apple draws
+            both as capsules; Material draws "Today" as an icon button with
+            today's number in a small square, and the view as a text button.
+            On a wide window the views stay a switch. */}
+        <div className={style.viewGroup}>
+          {!todayShown && (
+            <button
+              type="button"
+              className={clsx(
+                style.todayButtonMobile,
+                "bar-button w-auto px-4",
+              )}
+              onClick={goToToday}
+            >
+              <span className={style.todayLabel}>
+                {t("common.today", "Today")}
+              </span>
+              <span className={style.todayBadge} aria-hidden>
+                {today.getDate()}
+              </span>
+            </button>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className={clsx(
+                  style.viewMenuTrigger,
+                  "bar-button w-auto px-4",
+                )}
+              >
+                {viewOptions.find((o) => o.mode === viewMode)?.label}
+                <ChevronDown size={14} aria-hidden />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto">
+              <DropdownMenuRadioGroup
+                value={viewMode}
+                onValueChange={(mode) => setViewMode(mode as ViewMode)}
+              >
+                {viewOptions.map((o) => (
+                  <DropdownMenuRadioItem key={o.mode} value={o.mode}>
+                    {o.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className={style.viewToggle}>
+            {viewOptions.map((o) => (
+              <button
+                type="button"
+                key={o.mode}
+                className={clsx(
+                  style.viewToggleButton,
+                  viewMode === o.mode && style.viewToggleActive,
+                )}
+                aria-pressed={viewMode === o.mode}
+                onClick={() => setViewMode(o.mode)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
         </div>
       </TopActionBarPortal>
 
       {allDayPages.length > 0 && (
         <div className={style.allDaySection}>
           {allDayPages.map((page) => (
-            <div
+            <button
+              type="button"
               key={page.id}
               className={style.allDayBadge}
               onClick={() => navigate(`/page/${page.id}`)}
@@ -2541,16 +2758,12 @@ export default function CalendarPage() {
                   (page.path &&
                     [...page.path].reverse().find((p) => p.color)?.color) ??
                   null;
-                return c
-                  ? {
-                      backgroundColor: `color-mix(in srgb, ${c}, transparent 85%)`,
-                      color: c,
-                    }
-                  : undefined;
+                // Painted in the page's own colour (see `.allDayBadge`).
+                return c ? { ["--event-color" as string]: c } : undefined;
               })()}
             >
               {page.title || t("common.untitled", "Untitled")}
-            </div>
+            </button>
           ))}
         </div>
       )}
@@ -2566,87 +2779,129 @@ export default function CalendarPage() {
         {viewMode === "day" ? (
           /* ── Day View ── */
           <>
-            <div className={style.dayHeader}>
-              <div className={style.weekTimeLabelSpacer} />
-              <div
-                className={clsx(
-                  style.dayHeaderDay,
-                  isToday && style.weekDayHeaderToday,
-                )}
-              >
-                <span className={style.weekDayName}>
-                  {shortDayName(selectedDate)}
-                </span>
-                <span className={style.weekDayNumber}>
-                  {selectedDate.getDate()}
-                </span>
+            {isMobile ? (
+              /* Phone: the week. Apple draws it in one curved card with the
+                 picked day a green pill; Material draws it flat on the page
+                 with the picked day a green circle and a rule under the row.
+                 Today is green type, and a dot marks a day that has something
+                 on it. */
+              <div className={style.weekStrip}>
+                {weekDays.map((day, i) => {
+                  const picked = isSameDay(day, selectedDate);
+                  const hasEvents = getPagesForDay(day).some(
+                    (p) => p.id !== "__draft__",
+                  );
+                  return (
+                    <button
+                      type="button"
+                      key={i}
+                      className={clsx(
+                        style.weekStripDay,
+                        picked && style.weekStripPicked,
+                        isSameDay(day, today) && style.weekStripToday,
+                      )}
+                      aria-current={picked ? "date" : undefined}
+                      aria-label={formatDate(day)}
+                      onClick={() => guardDiscard(() => setSelectedDate(day))}
+                    >
+                      <span className={style.weekStripName} aria-hidden>
+                        {narrowDayName(day)}
+                      </span>
+                      <span className={style.weekStripNumber}>
+                        {day.getDate()}
+                        {hasEvents && (
+                          <i className={style.weekStripDot} aria-hidden />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-            <div
-              className={style.timeline}
-              ref={timelineRef}
-            >
+            ) : (
+              <div className={style.dayHeader}>
+                <div className={style.weekTimeLabelSpacer} />
+                <div
+                  className={clsx(
+                    style.dayHeaderDay,
+                    isToday && style.weekDayHeaderToday,
+                  )}
+                >
+                  <span className={style.weekDayName}>
+                    {shortDayName(selectedDate)}
+                  </span>
+                  <span className={style.weekDayNumber}>
+                    {selectedDate.getDate()}
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className={style.timeline} ref={timelineRef}>
               <div
                 className={style.swipeStrip}
                 /* Day view pans between days on a horizontal drag, so the
                    sidebar's open-drag must keep its hands off this one. The
                    week-view strip below has no such drag and is left alone. */
                 data-drawer-swipe="off"
-                onTouchStart={handleSwipeTouchStart} onTouchEnd={handleSwipeTouchEnd} onTouchCancel={handleSwipeTouchEnd}>
-              <div className={style.swipeTrack} ref={swipeTrackRef}>
-                {/* Previous day */}
-                <div className={style.swipePanel}>
-                  <div
-                    className={style.timelineGrid}
-                    style={{ height: TOTAL_HOURS * hourHeight }}
-                  >
-                    {renderHourLines()}
-                    {getLaidOutPages(
-                      getPagesForDay(prevDate).filter(
-                        (p) => !activeDragPage || p.id !== activeDragPage.id,
-                      ),
-                      prevDate,
-                    ).map(({ page, layout }) => (
-                      <EventCard
-                        key={page.id}
-                        page={page}
-                        layout={layout}
-                        hourHeight={hourHeight}
-                        onResizeStart={noopHandler}
-                        onEventClick={noopHandler}
-                        isDraft={false}
-                      />
-                    ))}
-                    {isSameDay(prevDate, today) && (
-                      <>
-                        <div
-                          className={style.nowIndicatorDot}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
+                onTouchStart={handleSwipeTouchStart}
+                onTouchEnd={handleSwipeTouchEnd}
+                onTouchCancel={handleSwipeTouchEnd}
+              >
+                <div className={style.swipeTrack} ref={swipeTrackRef}>
+                  {/* Previous day */}
+                  <div className={style.swipePanel}>
+                    <div
+                      className={style.timelineGrid}
+                      style={{ height: TOTAL_HOURS * hourHeight }}
+                    >
+                      {renderHourLines()}
+                      {getLaidOutPages(
+                        getPagesForDay(prevDate).filter(
+                          (p) => !activeDragPage || p.id !== activeDragPage.id,
+                        ),
+                        prevDate,
+                      ).map(({ page, layout }) => (
+                        <EventCard
+                          key={page.id}
+                          page={page}
+                          layout={layout}
+                          hourHeight={hourHeight}
+                          onResizeStart={noopHandler}
+                          onEventClick={noopHandler}
+                          isDraft={false}
                         />
-                        <div
-                          className={style.nowIndicator}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
-                        />
-                      </>
-                    )}
+                      ))}
+                      {isSameDay(prevDate, today) && (
+                        <>
+                          <div
+                            className={style.nowIndicatorDot}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                          <div
+                            className={style.nowIndicator}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {/* Current day */}
-                <div className={style.swipePanel}>
-                  <div
-                    ref={gridRef}
-                    className={style.timelineGrid}
-                    style={{ height: TOTAL_HOURS * hourHeight }}
-                    onMouseDown={handleGridMouseDown}
-                    onTouchStart={handleGridTouchStart}
-                    onTouchEnd={handleGridTouchEnd}
-                    onTouchCancel={handleGridTouchEnd}
-                  >
-                    {renderHourLines()}
+                  {/* Current day */}
+                  <div className={style.swipePanel}>
+                    <div
+                      ref={gridRef}
+                      className={style.timelineGrid}
+                      style={{ height: TOTAL_HOURS * hourHeight }}
+                      onMouseDown={handleGridMouseDown}
+                      onTouchStart={handleGridTouchStart}
+                      onTouchEnd={handleGridTouchEnd}
+                      onTouchCancel={handleGridTouchEnd}
+                    >
+                      {renderHourLines()}
 
-                    {getLaidOutPages(getPagesForDay(selectedDate), selectedDate).map(
-                      ({ page, layout }) => (
+                      {getLaidOutPages(
+                        getPagesForDay(selectedDate),
+                        selectedDate,
+                      ).map(({ page, layout }) => (
                         <EventCard
                           key={page.id}
                           page={page}
@@ -2659,12 +2914,12 @@ export default function CalendarPage() {
                           }
                           onDelete={handleEventDelete}
                           isDraft={page.id === "__draft__"}
+                          selected={page.id === previewPageId}
                         />
-                      ),
-                    )}
+                      ))}
 
-                    {/* Keep dragged EventCard mounted during edge-drag navigation */}
-                    {/* {activeDragPage &&
+                      {/* Keep dragged EventCard mounted during edge-drag navigation */}
+                      {/* {activeDragPage &&
                       !getPagesForDay(selectedDate).some(
                         (p) => p.id === activeDragPage.id,
                       ) && (
@@ -2677,198 +2932,224 @@ export default function CalendarPage() {
                         />
                       )} */}
 
-                    {/* Move-drag ghost preview on grid */}
-                    {activeDragPage &&
-                      (() => {
-                        const oldStartMin = pageToStartMin(activeDragPage);
-                        const duration = activeDragPage.duration || 60;
-                        let newStartMin = oldStartMin + dragDeltaMinutes;
-                        newStartMin = Math.max(
-                          0,
-                          Math.min(
-                            newStartMin,
-                            TOTAL_HOURS * 60 - SNAP_MINUTES,
-                          ),
-                        );
-                        const top = (newStartMin / 60) * hourHeight;
-                        const height = (duration / 60) * hourHeight;
-                        const layout = getTransientLayout(
-                          selectedDate,
-                          {
-                            id: "__drag_ghost__",
-                            startMinutes: newStartMin,
-                            duration,
-                          },
-                          activeDragPage.id,
-                        );
+                      {/* Move-drag ghost preview on grid */}
+                      {activeDragPage &&
+                        (() => {
+                          const oldStartMin = pageToStartMin(activeDragPage);
+                          const duration = activeDragPage.duration || 60;
+                          let newStartMin = oldStartMin + dragDeltaMinutes;
+                          newStartMin = Math.max(
+                            0,
+                            Math.min(
+                              newStartMin,
+                              TOTAL_HOURS * 60 - SNAP_MINUTES,
+                            ),
+                          );
+                          const top = (newStartMin / 60) * hourHeight;
+                          const height = (duration / 60) * hourHeight;
+                          const layout = getTransientLayout(
+                            selectedDate,
+                            {
+                              id: "__drag_ghost__",
+                              startMinutes: newStartMin,
+                              duration,
+                            },
+                            activeDragPage.id,
+                          );
 
-                        return (
-                          <div
-                            className={style.dropGhost}
-                            style={{
-                              top,
-                              height,
-                              ...getEventLaneInsets(layout, false),
-                            }}
-                          >
-                            <span
-                              className={clsx(
-                                style.dropGhostTime,
-                                height < 18 && style.dropGhostTimeBelow,
-                              )}
+                          return (
+                            <div
+                              className={style.dropGhost}
+                              style={{
+                                top,
+                                height,
+                                ...getEventLaneInsets(layout, false),
+                              }}
                             >
-                              {formatTimeRange(
-                                newStartMin,
-                                newStartMin + duration,
-                              )}
-                            </span>
-                          </div>
-                        );
-                      })()}
+                              <span
+                                className={clsx(
+                                  style.dropGhostTime,
+                                  height < 18 && style.dropGhostTimeBelow,
+                                )}
+                              >
+                                {formatTimeRange(
+                                  newStartMin,
+                                  newStartMin + duration,
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })()}
 
-                    {/* Resize ghost time label */}
-                    {resize &&
-                      resizeDuration !== null &&
-                      (() => {
-                        const endMin = resize.originalStartMin + resizeDuration;
-                        const top = (endMin / 60) * hourHeight;
-                        return (
+                      {/* Resize ghost time label */}
+                      {resize &&
+                        resizeDuration !== null &&
+                        (() => {
+                          const endMin =
+                            resize.originalStartMin + resizeDuration;
+                          const top = (endMin / 60) * hourHeight;
+                          return (
+                            <div
+                              className={style.resizeTimeLabel}
+                              style={{ top }}
+                            >
+                              {formatTime(endMin)}
+                            </div>
+                          );
+                        })()}
+
+                      {/* Create-drag preview */}
+                      {createDrag && (
+                        <div
+                          className={style.dragPreview}
+                          style={{
+                            top: (createDrag.startMinutes / 60) * hourHeight,
+                            height:
+                              ((createDrag.endMinutes -
+                                createDrag.startMinutes) /
+                                60) *
+                              hourHeight,
+                            ...getEventLaneInsets(
+                              getTransientLayout(selectedDate, {
+                                id: "__create_ghost__",
+                                startMinutes: createDrag.startMinutes,
+                                duration:
+                                  createDrag.endMinutes -
+                                  createDrag.startMinutes,
+                              }),
+                              false,
+                            ),
+                          }}
+                        >
+                          <span className={style.dragPreviewTime}>
+                            {formatTimeRange(
+                              createDrag.startMinutes,
+                              createDrag.endMinutes,
+                            )}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Now indicator */}
+                      {isToday && (
+                        <>
                           <div
-                            className={style.resizeTimeLabel}
-                            style={{ top }}
-                          >
-                            {formatTime(endMin)}
-                          </div>
-                        );
-                      })()}
+                            className={style.nowIndicatorDot}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                          <div
+                            className={style.nowIndicator}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </div>
 
-                    {/* Create-drag preview */}
-                    {createDrag && (
-                      <div
-                        className={style.dragPreview}
-                        style={{
-                          top: (createDrag.startMinutes / 60) * hourHeight,
-                          height:
-                            ((createDrag.endMinutes - createDrag.startMinutes) /
-                              60) *
-                            hourHeight,
-                          ...getEventLaneInsets(
-                            getTransientLayout(selectedDate, {
-                              id: "__create_ghost__",
-                              startMinutes: createDrag.startMinutes,
-                              duration:
-                                createDrag.endMinutes - createDrag.startMinutes,
-                            }),
-                            false,
-                          ),
-                        }}
-                      >
-                        <span className={style.dragPreviewTime}>
-                          {formatTimeRange(createDrag.startMinutes, createDrag.endMinutes)}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Now indicator */}
-                    {isToday && (
-                      <>
-                        <div
-                          className={style.nowIndicatorDot}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
+                  {/* Next day */}
+                  <div className={style.swipePanel}>
+                    <div
+                      className={style.timelineGrid}
+                      style={{ height: TOTAL_HOURS * hourHeight }}
+                    >
+                      {renderHourLines()}
+                      {getLaidOutPages(
+                        getPagesForDay(nextDate).filter(
+                          (p) => !activeDragPage || p.id !== activeDragPage.id,
+                        ),
+                        nextDate,
+                      ).map(({ page, layout }) => (
+                        <EventCard
+                          key={page.id}
+                          page={page}
+                          layout={layout}
+                          hourHeight={hourHeight}
+                          onResizeStart={noopHandler}
+                          onEventClick={noopHandler}
+                          isDraft={false}
                         />
-                        <div
-                          className={style.nowIndicator}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
-                        />
-                      </>
-                    )}
+                      ))}
+                      {isSameDay(nextDate, today) && (
+                        <>
+                          <div
+                            className={style.nowIndicatorDot}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                          <div
+                            className={style.nowIndicator}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
-
-                {/* Next day */}
-                <div className={style.swipePanel}>
-                  <div
-                    className={style.timelineGrid}
-                    style={{ height: TOTAL_HOURS * hourHeight }}
-                  >
-                    {renderHourLines()}
-                    {getLaidOutPages(
-                      getPagesForDay(nextDate).filter(
-                        (p) => !activeDragPage || p.id !== activeDragPage.id,
-                      ),
-                      nextDate,
-                    ).map(({ page, layout }) => (
-                      <EventCard
-                        key={page.id}
-                        page={page}
-                        layout={layout}
-                        hourHeight={hourHeight}
-                        onResizeStart={noopHandler}
-                        onEventClick={noopHandler}
-                        isDraft={false}
-                      />
-                    ))}
-                    {isSameDay(nextDate, today) && (
-                      <>
-                        <div
-                          className={style.nowIndicatorDot}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
-                        />
-                        <div
-                          className={style.nowIndicator}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
               </div>
             </div>
           </>
         ) : (
           /* ── Week View ── */
           <>
-            <div
-              className={style.timeline}
-              ref={timelineRef}
-            >
-            <div className={style.weekHeader}>
-              <div className={style.weekTimeLabelSpacer} />
-              {weekDays.map((day, i) => (
-                <div
-                  key={i}
-                  className={`${style.weekDayHeader} ${isSameDay(day, today) ? style.weekDayHeaderToday : ""}`}
-                  onClick={() =>
-                    guardDiscard(() => {
-                      setSelectedDate(day);
-                      setViewMode("day");
-                    })
-                  }
-                >
-                  <span className={style.weekDayName}>{shortDayName(day)}</span>
-                  <span className={style.weekDayNumber}>{day.getDate()}</span>
-                </div>
-              ))}
-            </div>
-              <div className={style.swipeStrip} onTouchStart={handleSwipeTouchStart} onTouchEnd={handleSwipeTouchEnd} onTouchCancel={handleSwipeTouchEnd}>
-              <div className={style.swipeTrack} ref={swipeTrackRef}>
-                <div className={style.swipePanel}>
-                  {renderWeekPanel(prevWeekDays, false)}
-                </div>
-                <div className={style.swipePanel}>
-                  {renderWeekPanel(weekDays, true)}
-                </div>
-                <div className={style.swipePanel}>
-                  {renderWeekPanel(nextWeekDays, false)}
-                </div>
+            <div className={style.timeline} ref={timelineRef}>
+              <div className={style.weekHeader}>
+                <div className={style.weekTimeLabelSpacer} />
+                {weekDays.map((day, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    className={`${style.weekDayHeader} ${isSameDay(day, today) ? style.weekDayHeaderToday : ""}`}
+                    aria-current={isSameDay(day, today) ? "date" : undefined}
+                    onClick={() =>
+                      guardDiscard(() => {
+                        setSelectedDate(day);
+                        setViewMode("day");
+                      })
+                    }
+                  >
+                    <span className={style.weekDayName}>
+                      {shortDayName(day)}
+                    </span>
+                    <span className={style.weekDayNumber}>{day.getDate()}</span>
+                  </button>
+                ))}
               </div>
+              <div
+                className={style.swipeStrip}
+                onTouchStart={handleSwipeTouchStart}
+                onTouchEnd={handleSwipeTouchEnd}
+                onTouchCancel={handleSwipeTouchEnd}
+              >
+                <div className={style.swipeTrack} ref={swipeTrackRef}>
+                  <div className={style.swipePanel}>
+                    {renderWeekPanel(prevWeekDays, false)}
+                  </div>
+                  <div className={style.swipePanel}>
+                    {renderWeekPanel(weekDays, true)}
+                  </div>
+                  <div className={style.swipePanel}>
+                    {renderWeekPanel(nextWeekDays, false)}
+                  </div>
+                </div>
               </div>
             </div>
           </>
         )}
-
       </DndContext>
+
+      {/* Phone: the button that starts a new page on this day: the round bar
+          button, or Material's FAB with a plus. It steps aside while a sheet
+          is open. */}
+      {newPageButtonShown && (
+        <button
+          type="button"
+          className={clsx("bar-button fab", style.newEventButton)}
+          onClick={createPageAtDefaultTime}
+          aria-label={t("page.newPage", "New page")}
+        >
+          <SquarePen className="material:hidden" aria-hidden />
+          <Plus className="hidden material:block" aria-hidden />
+        </button>
+      )}
 
       <EventPreview
         pageId={previewPageId}

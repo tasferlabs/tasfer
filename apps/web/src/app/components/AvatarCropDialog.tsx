@@ -71,12 +71,15 @@ export function AvatarCropDialog({
         if (!open) onCancel();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("profile.cropAvatar", "Crop avatar")}</DialogTitle>
         </DialogHeader>
 
-        <div className="relative w-full" style={{ aspectRatio: "1" }}>
+        <div
+          className="surface-well relative w-full overflow-hidden rounded-(--radius-control) mobile:rounded-[18px] material:rounded-xl"
+          style={{ aspectRatio: "1" }}
+        >
           {imageSrc && (
             <Cropper
               image={imageSrc}
@@ -92,8 +95,8 @@ export function AvatarCropDialog({
           )}
         </div>
 
-        <div className="flex items-center gap-3 px-1">
-          <span className="text-sm text-muted-foreground shrink-0">
+        <label className="flex items-center gap-3 mobile:min-h-11 material:min-h-12">
+          <span className="chrome-text-sm shrink-0 text-muted-foreground">
             {t("common.zoom", "Zoom")}
           </span>
           <input
@@ -103,12 +106,13 @@ export function AvatarCropDialog({
             step={0.05}
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
-            className="w-full accent-primary"
+            // Material: the slider is the brand colour.
+            className="w-full rounded-full accent-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring material:accent-primary"
           />
-        </div>
+        </label>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel} disabled={cropping}>
+          <Button variant="secondary" onClick={onCancel} disabled={cropping}>
             {t("common.cancel", "Cancel")}
           </Button>
           <Button onClick={handleConfirm} loading={cropping}>

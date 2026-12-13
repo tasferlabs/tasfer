@@ -9,21 +9,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
 import { normalizeLinkUrl, openLinkUrl } from "@tasfer/editor";
 import { Globe, Mail, Phone } from "lucide-react";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invariant } from "@shared/invariant";
 import { getBridge } from "@/platform/bridge";
-import useMobileLayout from "../hooks/useMobileLayout";
+import usePhoneLook from "../hooks/usePhoneLook";
+import { PhoneSheet, SheetButtons } from "./PageDialogShell";
 import { useToast } from "./Toast";
 
 /**
@@ -117,18 +110,18 @@ function DestinationCard({ url }: { url: string }) {
   }[kind];
 
   return (
-    <div className="border-border bg-muted/40 rounded-lg border px-3.5 py-3">
+    <div className="surface-well rounded-(--radius-control) px-3.5 py-3 mobile:rounded-[22px] mobile:px-4 material:rounded-xl">
       <p
         // An address reads left to right in every locale, and monospace keeps
         // look-alike characters (rn/m, l/I) apart at a glance.
         dir="ltr"
-        className="text-muted-foreground max-h-24 overflow-y-auto font-mono text-sm/6 break-all text-start"
+        className="text-muted-foreground max-h-24 overflow-y-auto font-mono text-[13px]/6 break-all text-start mobile:text-[15px]/6"
       >
         {prefix}
         <span className="text-foreground font-medium">{target}</span>
         {suffix}
       </p>
-      <p className="text-muted-foreground mt-2.5 flex items-center gap-1.5 text-xs">
+      <p className="text-muted-foreground chrome-text-xs mt-2.5 flex items-center gap-1.5">
         <Icon className="size-3.5 shrink-0" aria-hidden />
         {outcome}
       </p>
@@ -143,7 +136,9 @@ export function ExternalLinkProvider({
 }) {
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { isMobile } = useMobileLayout();
+  // The question is a bottom sheet on Apple and a centred dialog everywhere
+  // else, Material included: there a yes/no is a dialog with text buttons.
+  const asSheet = usePhoneLook() === "apple";
   // The normalized url awaiting confirmation, kept separately from `open` so the
   // dialog keeps its text through the close animation.
   const [pending, setPending] = useState<string | null>(null);
@@ -200,26 +195,26 @@ export function ExternalLinkProvider({
   return (
     <ExternalLinkContext.Provider value={value}>
       {children}
-      {isMobile ? (
-        <Drawer open={open} onOpenChange={setOpen}>
-          <DrawerContent>
-            <div className="mx-auto flex w-full max-w-sm flex-1 flex-col">
-              <DrawerHeader>
-                <DrawerTitle>{title}</DrawerTitle>
-                <DrawerDescription>{description}</DrawerDescription>
-              </DrawerHeader>
-              <div className="px-4">
-                {pending && <DestinationCard url={pending} />}
-              </div>
-              <DrawerFooter>
-                <Button onClick={confirm}>{openLabel}</Button>
-                <Button variant="outline" onClick={() => setOpen(false)}>
-                  {cancelLabel}
-                </Button>
-              </DrawerFooter>
-            </div>
-          </DrawerContent>
-        </Drawer>
+      {asSheet ? (
+        <PhoneSheet
+          open={open}
+          onOpenChange={setOpen}
+          title={title}
+          description={description}
+          hideClose
+          // Prototype: the system's own sheet in the iOS app.
+          native
+        >
+          {pending && <DestinationCard url={pending} />}
+          <SheetButtons>
+            <Button variant="secondary" size="lg" onClick={() => setOpen(false)}>
+              {cancelLabel}
+            </Button>
+            <Button size="lg" onClick={confirm}>
+              {openLabel}
+            </Button>
+          </SheetButtons>
+        </PhoneSheet>
       ) : (
         <AlertDialog open={open} onOpenChange={setOpen}>
           <AlertDialogContent>
@@ -231,7 +226,10 @@ export function ExternalLinkProvider({
             {pending && <DestinationCard url={pending} />}
 
             <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => setOpen(false)}>
+              <AlertDialogCancel
+                variant="secondary"
+                onClick={() => setOpen(false)}
+              >
                 {cancelLabel}
               </AlertDialogCancel>
               <AlertDialogAction onClick={confirm}>

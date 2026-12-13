@@ -1,18 +1,4 @@
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,7 +9,7 @@ import { useGetPage, useUpdatePage } from "../api/pages.api";
 import { useActiveEditor } from "../contexts/ActiveEditorContext";
 import { useCollaborativeDoc } from "../useCollaborativeDoc";
 import { TitleEditor } from "../TitleEditor";
-import useMobileLayout from "../hooks/useMobileLayout";
+import { ResponsiveDialog } from "./PageDialogShell";
 import type { PageFrontier } from "@/platform/types";
 
 export interface RenameDialogProps {
@@ -176,7 +162,6 @@ function RenameDialogView({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { isMobile } = useMobileLayout();
   const { data: currentPage } = useGetPage(pageId || undefined);
 
   const { mutate: updatePage } = useUpdatePage({
@@ -231,38 +216,26 @@ function RenameDialogView({
       onSubmit={close}
       onCancel={close}
       placeholder={t("page.pageTitle", "Page title")}
+      // Material: an outlined field with no fill, like the shared Input.
+      className="material:border-edge material:bg-transparent material:focus-within:border-primary"
     />
   ) : null;
 
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={handleOpenChange}>
-        <DrawerContent>
-          <div className="mx-auto w-full max-w-sm pb-6">
-            <DrawerHeader>
-              <DrawerTitle>{t("page.renamePage", "Rename page")}</DrawerTitle>
-            </DrawerHeader>
-            <div className="px-4">{content}</div>
-            <DrawerFooter className="pt-4">
-              <Button onClick={close}>{t("common.done", "Done")}</Button>
-            </DrawerFooter>
-          </div>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
+  const done = <Button onClick={close}>{t("common.done", "Done")}</Button>;
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("page.renamePage", "Rename page")}</DialogTitle>
-        </DialogHeader>
-        {content}
-        <DialogFooter>
-          <Button onClick={close}>{t("common.done", "Done")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={t("page.renamePage", "Rename page")}
+      footer={done}
+      sheetAction={done}
+      // Full height on phone: the title field sits near the top, clear of the
+      // keyboard even where its height cannot be measured. Material: that
+      // makes it a full-screen dialog with Done as the text button in its bar.
+      tall
+    >
+      {content && <div className="mobile:px-1 material:px-0">{content}</div>}
+    </ResponsiveDialog>
   );
 }

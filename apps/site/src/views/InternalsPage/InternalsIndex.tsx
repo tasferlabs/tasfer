@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "@/components/Link";
-import { DirArrow } from "@/components/DirArrow";
 import { PkgMgrProvider } from "@/views/DocsPage/docsComponents";
-import { SiteHeader } from "@/components/SiteHeader";
+import { SiteFooter } from "@/components/SiteFooter";
+import { DocsBrand, DocsSiteNav } from "@/views/DocsPage/DocsChrome";
+import { DocsPhoneNav } from "@/views/DocsPage/Sidebar";
 import { NOTES } from "./internalsNav";
 import "@/views/DocsPage/DocsPage.css";
 import "./InternalsPage.css";
-
-const REPO_URL = "https://github.com/tasferlabs/tasfer";
 
 function formatDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -35,21 +34,40 @@ export default function InternalsIndex() {
   const { i18n } = useTranslation();
   const t = i18n.getFixedT("en");
 
+  // The drawer's portal needs this node during render, so it is state.
+  const [page, setPage] = useState<HTMLDivElement | null>(null);
+
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, []);
 
   return (
     <PkgMgrProvider>
-      <div className="dx-page ix-blog" lang="en" dir="ltr">
-        <SiteHeader variant="docs" activeSection="docs" />
-        <main className="ix-main">
-          <article className="dx-article ix-article">
-            <header className="ix-hero">
-              <h1 className="ix-title">
+      <div className="lp dx-page ix-blog" lang="en" dir="ltr" ref={setPage}>
+        <DocsPhoneNav container={page} />
+        <div className="dx-shell is-single dx-has-phone-drawer">
+          <main className="dx-main">
+            <header className="dx-box is-outline dx-head">
+              <div className="dx-bar">
+                <DocsBrand />
+                <DocsSiteNav />
+              </div>
+              <nav
+                className="dx-breadcrumb"
+                aria-label={t("docs.a11y.breadcrumb", "Breadcrumb")}
+              >
+                <Link to="/docs">{t("docs.tag", "Docs")}</Link>
+                <span className="sep" aria-hidden="true">
+                  /
+                </span>
+                <span className="cur" aria-current="page">
+                  {t("internals.archive.title", "Internal notes")}
+                </span>
+              </nav>
+              <h1 className="dx-h1">
                 {t("internals.archive.title", "Internal notes")}
               </h1>
-              <p className="ix-lede">
+              <p className="dx-lede">
                 {t(
                   "internals.archive.lede",
                   "How Tasfer got built — the design notes, architecture decisions, and plans behind the editor, written as the work happened.",
@@ -58,28 +76,20 @@ export default function InternalsIndex() {
             </header>
             <ul className="ix-list">
               {NOTES.map((note) => (
-                <li className="ix-entry" key={note.slug}>
-                  <Link to={`/docs/internals/${note.slug}`}>
-                    <span className="ix-entry-date">
-                      {formatDate(note.date)}
-                    </span>
-                    <h2 className="ix-entry-title">{note.title}</h2>
-                    <p className="ix-entry-summary">{note.summary}</p>
-                  </Link>
+                <li className="dx-box ix-entry" key={note.slug}>
+                  <span className="ix-entry-date">{formatDate(note.date)}</span>
+                  <h2 className="ix-entry-title">
+                    <Link to={`/docs/internals/${note.slug}`}>
+                      {note.title}
+                    </Link>
+                  </h2>
+                  <p className="ix-entry-summary">{note.summary}</p>
                 </li>
               ))}
             </ul>
-          </article>
-        </main>
-        <footer className="ix-foot">
-          <Link to="/docs">
-            <DirArrow towards="back" />
-            {t("internals.backToDocs", "Documentation")}
-          </Link>
-          <a href={REPO_URL} target="_blank" rel="noreferrer">
-            {t("docs.nav.github", "GitHub")}
-          </a>
-        </footer>
+          </main>
+        </div>
+        <SiteFooter />
       </div>
     </PkgMgrProvider>
   );

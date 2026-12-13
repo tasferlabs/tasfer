@@ -7,12 +7,18 @@
  * and tells the editor to flush its metrics cache once fonts are available.
  */
 
-// Poppins (multiple weights) — default sans-serif body face
+// IBM Plex Sans (multiple weights) — default document face
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/500.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-sans/700.css";
+// Poppins (multiple weights) — the font registry's default family; the
+// single-line title fields render with it
 import "@fontsource/poppins/400.css";
 import "@fontsource/poppins/500.css";
 import "@fontsource/poppins/600.css";
 import "@fontsource/poppins/700.css";
-// Libre Baskerville (multiple weights) — serif body face
+// Libre Baskerville (multiple weights) — serif document face
 import "@fontsource/libre-baskerville/400.css";
 import "@fontsource/libre-baskerville/700.css";
 // Space Grotesk — display face for large headlines and monograms
@@ -50,20 +56,28 @@ export function getTexFontUrl(variant: string): string | undefined {
 
 // The app's font families (key → CSS font-stack). These keys are what
 // PageSettingsContext selects between (via `fontStyleToFamily`).
-const POPPINS_STACK =
-  'Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const SANS_FALLBACK =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const POPPINS_STACK = `Poppins, ${SANS_FALLBACK}`;
+// The default document face. It carries no Arabic letters, so Arabic text falls
+// through to the same faces as the Poppins stack.
+const IBM_PLEX_SANS_STACK = `"IBM Plex Sans", ${SANS_FALLBACK}`;
 const LIBRE_BASKERVILLE_STACK =
   'Libre Baskerville, Georgia, "Times New Roman", Times, serif';
 
 // Same stacks with the Arabic faces prepended — used once the Arabic fonts are
 // loaded so Arabic text renders (and is measured) with the right glyphs.
 const POPPINS_STACK_ARABIC = `"Noto Sans Arabic", ${POPPINS_STACK}`;
+const IBM_PLEX_SANS_STACK_ARABIC = `"Noto Sans Arabic", ${IBM_PLEX_SANS_STACK}`;
 const LIBRE_BASKERVILLE_STACK_ARABIC = `Amiri, ${LIBRE_BASKERVILLE_STACK}`;
 
 function buildRegistry(arabic: boolean): FontStyles {
   return {
     families: {
       poppins: arabic ? POPPINS_STACK_ARABIC : POPPINS_STACK,
+      "ibm-plex-sans": arabic
+        ? IBM_PLEX_SANS_STACK_ARABIC
+        : IBM_PLEX_SANS_STACK,
       "libre-baskerville": arabic
         ? LIBRE_BASKERVILLE_STACK_ARABIC
         : LIBRE_BASKERVILLE_STACK,
@@ -101,6 +115,10 @@ function setAppFontRegistry(arabic: boolean): void {
 
 // Base font faces the editor measures against.
 const FONT_CONFIGS = [
+  { family: "IBM Plex Sans", weight: "400" },
+  { family: "IBM Plex Sans", weight: "500" },
+  { family: "IBM Plex Sans", weight: "600" },
+  { family: "IBM Plex Sans", weight: "700" },
   { family: "Poppins", weight: "400" },
   { family: "Poppins", weight: "500" },
   { family: "Poppins", weight: "600" },

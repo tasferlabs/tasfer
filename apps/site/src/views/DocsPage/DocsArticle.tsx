@@ -1,18 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
+import {
+  Children,
+  Fragment,
+  createContext,
+  isValidElement,
+  useContext,
+  useEffect,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useParams } from "next/navigation";
 import { Link } from "@/components/Link";
 import { useTranslation } from "react-i18next";
 import { DEFAULT_LNG, isLng } from "@/lib/i18n/locales";
 import { useMediaQuery } from "@/lib/useMediaQuery";
 import { Icons } from "./docsIcons";
-import { SiteHeader } from "@/components/SiteHeader";
-import { DRAWER_MEDIA, Sidebar } from "./Sidebar";
-import { Toc } from "./Toc";
+import { SiteFooter } from "@/components/SiteFooter";
+import { DocsMobileBar, DocsSiteNav } from "./DocsChrome";
+import { DRAWER_MEDIA, Sidebar, SidebarDrawer } from "./Sidebar";
+import { Toc, tocItemsOf } from "./Toc";
 import {
+  CardGrid,
+  CardTiles,
   FrameworkProvider,
+  Lede,
   PkgMgrProvider,
   TabsProvider,
 } from "./docsComponents";
@@ -34,53 +47,214 @@ function MarkdownLink({ route }: { route: string }) {
     <a
       className="dx-md-link"
       href={`/${lang}/docs/${route}.md`}
-      aria-label={label}
-      title={label}
     >
-      <Icons.Braces />
-      <span className="dx-md-link-label">{label}</span>
+      <Icons.Braces aria-hidden="true" />
+      {label}
     </a>
   );
 }
 
-function Breadcrumb({ meta }: { meta: PageMeta }) {
+/** The head of a docs page: the breadcrumb and the site's links on one row,
+ *  the title under them. `meta` is absent on a page that does not exist. */
+function Head({
+  meta,
+  title,
+  children,
+}: {
+  meta?: PageMeta;
+  title: string;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const sectionHome =
-    meta.sectionId === "app"
+    meta?.sectionId === "app"
       ? "/docs/app/getting-started"
       : "/docs/editor/install";
   return (
-    <>
-      <div className="dx-breadcrumb">
-        <Link to="/docs">{t("docs.tag", "docs")}</Link>
-        <span className="sep">/</span>
-        <Link to={sectionHome}>
-          {meta.sectionKey ? t(meta.sectionKey, meta.section) : meta.section}
-        </Link>
-        {meta.group ? (
-          <>
-            <span className="sep">/</span>
-            <span>
-              {meta.groupKey ? t(meta.groupKey, meta.group) : meta.group}
-            </span>
-          </>
-        ) : null}
-        <span className="sep">/</span>
-        <span className="cur">{t(meta.titleKey, meta.title)}</span>
-        <MarkdownLink route={meta.route} />
+    <header className="dx-box is-outline dx-head">
+      <div className="dx-bar">
+        <nav
+          className="dx-breadcrumb"
+          aria-label={t("docs.a11y.breadcrumb", "Breadcrumb")}
+        >
+          <Link to="/docs">{t("docs.tag", "Docs")}</Link>
+          {meta ? (
+            <>
+              <span className="sep" aria-hidden="true">
+                /
+              </span>
+              <Link to={sectionHome}>
+                {meta.sectionKey
+                  ? t(meta.sectionKey, meta.section)
+                  : meta.section}
+              </Link>
+              {meta.group ? (
+                <>
+                  <span className="sep" aria-hidden="true">
+                    /
+                  </span>
+                  <span>
+                    {meta.groupKey ? t(meta.groupKey, meta.group) : meta.group}
+                  </span>
+                </>
+              ) : null}
+              <span className="sep" aria-hidden="true">
+                /
+              </span>
+              <span className="cur" aria-current="page">
+                {title}
+              </span>
+            </>
+          ) : null}
+        </nav>
+        <DocsSiteNav />
       </div>
-      <h1 className="dx-h1">{t(meta.titleKey, meta.title)}</h1>
+      {/* On a phone the breadcrumb is gone (the drawer leads everywhere it
+          did), so the half of the docs this page belongs to is named here.
+          Hidden by CSS above phone width. */}
+      {meta ? (
+        <p className="dx-eyebrow dx-head-kicker">
+          {meta.sectionKey ? t(meta.sectionKey, meta.section) : meta.section}
+        </p>
+      ) : null}
+      <h1 className="dx-h1">{title}</h1>
+      {children}
+    </header>
+  );
+}
+
+/* ── an article, taken apart ──
+
+   An article is one MDX file, but the page shows it in three places: its
+   lede sits in the head box under the title, its last section ("what to read
+   next") is a row of tiles under the article, and everything between is the
+   prose. The MDX stays one plain file: the page asks MDX to wrap the article
+   in `ArticleLayout` (MDX's own `wrapper` slot), which reads the article's
+   top-level blocks and puts each where it belongs.
+
+   MDX hands a wrapper the article as one element, so its blocks are read by
+   calling that element's function. If MDX ever changes that shape, `split`
+   finds nothing to take apart and the whole article renders in the body box,
+   lede and tiles included. */
+
+const ArticleContext = createContext<{ meta: PageMeta; title: string } | null>(
+  null,
+);
+
+interface ArticleParts {
+  lede: ReactNode;
+  body: ReactNode;
+  /** The heading of the closing section and the tiles under it. */
+  next: { heading: ReactElement<{ id?: string; children?: ReactNode }>; tiles: ReactNode } | null;
+}
+
+function split(children: ReactNode): ArticleParts {
+  const whole: ArticleParts = { lede: null, body: children, next: null };
+  if (!isValidElement(children) || typeof children.type !== "function") {
+    return whole;
+  }
+  let blocks: ReactNode[];
+  try {
+    const out = (children.type as (props: unknown) => ReactNode)(children.props);
+    if (!isValidElement<{ children?: ReactNode }>(out) || out.type !== Fragment) {
+      return whole;
+    }
+    blocks = Children.toArray(out.props.children);
+  } catch {
+    return whole;
+  }
+
+  let lede: ReactNode = null;
+  const first = blocks.findIndex((b) => isValidElement(b));
+  if (first >= 0 && (blocks[first] as ReactElement).type === Lede) {
+    lede = blocks[first];
+    blocks = blocks.slice(first + 1);
+  }
+
+  let next: ArticleParts["next"] = null;
+  const at = blocks.findIndex(
+    (b) =>
+      isValidElement<{ id?: string }>(b) && b.type === "h2" && b.props.id === "next",
+  );
+  if (at >= 0) {
+    const tail = blocks.slice(at + 1).filter((b) => isValidElement(b));
+    const grid = tail[0];
+    // Only a heading followed by a card grid and nothing else is the closing
+    // section; anything richer stays in the prose as written.
+    if (
+      tail.length === 1 &&
+      isValidElement<{ children?: ReactNode }>(grid) &&
+      grid.type === CardGrid
+    ) {
+      next = {
+        heading: blocks[at] as ReactElement<{ id?: string; children?: ReactNode }>,
+        tiles: grid.props.children,
+      };
+      blocks = blocks.slice(0, at);
+    }
+  }
+  return { lede, body: blocks, next };
+}
+
+/** "What to read next", with its last word set apart as the landing page's
+ *  headlines do. */
+function accentLastWord(text: ReactNode): ReactNode {
+  if (typeof text !== "string") return text;
+  const cut = text.trimEnd().lastIndexOf(" ");
+  if (cut < 0) return text;
+  return (
+    <>
+      {text.slice(0, cut + 1)}
+      <em>{text.slice(cut + 1)}</em>
     </>
   );
 }
 
+function ArticleLayout({ children }: { children?: ReactNode }) {
+  const { t } = useTranslation();
+  const article = useContext(ArticleContext);
+  // Where a tile's page sits in the docs: its group, or its half of the docs
+  // when that half has no groups.
+  const kickerOf = (to: string) => {
+    const page = PAGE[to.split(/[?#]/)[0]];
+    if (!page) return null;
+    if (page.group) return page.groupKey ? t(page.groupKey, page.group) : page.group;
+    return page.sectionKey ? t(page.sectionKey, page.section) : page.section;
+  };
+  const { lede, body, next } = split(children);
+  if (!article) return <>{children}</>;
+  const { meta, title } = article;
+  return (
+    <>
+      <Head meta={meta} title={title}>
+        {lede}
+      </Head>
+      <div className="dx-box is-outline dx-body">
+        <article className="dx-article">{body}</article>
+        <Toc
+          key={meta.route}
+          route={meta.route}
+          initial={tocItemsOf([body, next?.heading])}
+        >
+          <MarkdownLink route={meta.route} />
+        </Toc>
+      </div>
+      {next ? (
+        <section className="dx-next" aria-labelledby="next">
+          <div className="dx-next-h">
+            <h2 id="next">{accentLastWord(next.heading.props.children)}</h2>
+          </div>
+          <CardTiles kickerOf={kickerOf}>{next.tiles}</CardTiles>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+const ARTICLE_COMPONENTS = { wrapper: ArticleLayout };
+
 /** The navigation rail. Above the drawer breakpoint it is simply a column of
- *  the shell. Below it, the same rail is the content of a modal dialog: Radix
- *  owns the scroll lock, the focus trap, Escape and the inert background, so
- *  the article behind the drawer neither scrolls nor keeps a second scrollbar.
- *
- *  Portalled into `.dx-page` rather than `<body>` so the docs CSS — scoped
- *  under that class on purpose — still reaches it. */
+ *  the shell. Below it, the same rail is the drawer (SidebarDrawer). */
 function DocsNav({
   current,
   open,
@@ -92,45 +266,23 @@ function DocsNav({
   onOpenChange: (next: boolean) => void;
   container: HTMLElement | null;
 }) {
-  const { t } = useTranslation();
   const isDrawer = useMediaQuery(DRAWER_MEDIA);
-  const drawerRef = useRef<HTMLElement>(null);
 
   if (!isDrawer) return <Sidebar current={current} />;
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal container={container}>
-        <Dialog.Overlay className="dx-scrim" />
-        <Dialog.Content
-          asChild
-          aria-describedby={undefined}
-          // The search field is the first thing in the rail, and focusing it
-          // would raise the on-screen keyboard over the links the reader just
-          // asked to see. Hold focus on the drawer itself instead.
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            drawerRef.current?.focus();
-          }}
-        >
-          <Sidebar
-            ref={drawerRef}
-            tabIndex={-1}
-            current={current}
-            onNavigate={() => onOpenChange(false)}
-          >
-            <Dialog.Title className="dx-sr-only">
-              {t("docs.a11y.navigation", "Documentation navigation")}
-            </Dialog.Title>
-          </Sidebar>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <SidebarDrawer
+      current={current}
+      open={open}
+      onOpenChange={onOpenChange}
+      container={container}
+    />
   );
 }
 
-/** Documentation article shell: header, searchable sidebar, prose column,
- *  right-rail TOC, and the mobile drawer. Routed at
+/** Documentation article shell: the page list, then the article as two
+ *  boxes (its head, and its prose beside the table of contents), then the
+ *  footer. On a narrow page the list is a drawer. Routed at
  *  /docs/:section/:slug. */
 export default function DocsArticle({
   section,
@@ -171,23 +323,19 @@ export default function DocsArticle({
       container={page}
     />
   );
+  const mobileBar = (
+    <DocsMobileBar open={drawer} onMenu={() => setDrawer(true)} />
+  );
 
   // Unknown route → gentle 404.
   if (!meta) {
     return (
-      <div className="dx-page" ref={setPage}>
-        <SiteHeader
-          variant="docs"
-          activeSection="docs"
-          onMenu={() => setDrawer(true)}
-        />
-        <div className="dx-shell">
+      <div className="lp dx-page" ref={setPage}>
+        {mobileBar}
+        <div className="dx-shell dx-has-drawer">
           {nav}
           <main className="dx-main">
-            <article className="dx-article">
-              <h1 className="dx-h1">
-                {t("docs.notFound.title", "This page wandered off.")}
-              </h1>
+            <Head title={t("docs.notFound.title", "This page wandered off.")}>
               <p className="dx-lede">
                 {/* dir="ltr" isolates the route: its "/" separators are bidi
                     neutrals that would otherwise reorder inside Arabic prose. */}
@@ -199,13 +347,13 @@ export default function DocsArticle({
                 )}
               </p>
               <Link className="dx-btn dx-btn-primary" to="/docs">
-                <Icons.ArrowLeft />
+                <Icons.ArrowLeft aria-hidden="true" />
                 {t("docs.notFound.back", "Back to docs home")}
               </Link>
-            </article>
+            </Head>
           </main>
-          <div className="dx-toc" />
         </div>
+        <SiteFooter />
       </div>
     );
   }
@@ -216,22 +364,19 @@ export default function DocsArticle({
     <FrameworkProvider>
       <PkgMgrProvider>
         <TabsProvider>
-          <div className="dx-page" ref={setPage}>
-            <SiteHeader
-              variant="docs"
-              activeSection="docs"
-              onMenu={() => setDrawer(true)}
-            />
-            <div className="dx-shell">
+          <div className="lp dx-page" ref={setPage}>
+            {mobileBar}
+            <div className="dx-shell dx-has-drawer">
               {nav}
               <main className="dx-main">
-                <article className="dx-article">
-                  <Breadcrumb meta={meta} />
-                  <PageComp />
-                </article>
+                <ArticleContext.Provider
+                  value={{ meta, title: t(meta.titleKey, meta.title) }}
+                >
+                  <PageComp components={ARTICLE_COMPONENTS} />
+                </ArticleContext.Provider>
               </main>
-              <Toc route={route} />
             </div>
+            <SiteFooter />
           </div>
         </TabsProvider>
       </PkgMgrProvider>

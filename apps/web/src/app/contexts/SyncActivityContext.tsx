@@ -15,6 +15,13 @@ const SHOW_DELAY_MS = 400;
  */
 const MIN_VISIBLE_MS = 700;
 
+/**
+ * Catch-up that begins this soon after the app opens, comes back to the front
+ * or regains its network is never shown. Every space checks in with its peers
+ * at that moment, so a dot there says nothing more than "the app just opened".
+ */
+const OPENING_QUIET_MS = 10_000;
+
 const SyncActivityContext = React.createContext<ReadonlySet<string> | null>(
   null,
 );
@@ -33,7 +40,9 @@ interface SpaceTimers {
  * twitchy to render directly: it usually starts and ends within a frame or two,
  * and can flip back on the moment another peer answers. This holds the raw
  * signal to one on-screen state per space — shown only once catch-up outlasts
- * {@link SHOW_DELAY_MS}, and then kept for {@link MIN_VISIBLE_MS}.
+ * {@link SHOW_DELAY_MS}, and then kept for {@link MIN_VISIBLE_MS}. Catch-up
+ * that begins as the app opens stays off screen altogether (see
+ * {@link OPENING_QUIET_MS}).
  */
 export function SyncActivityProvider({
   children,
@@ -46,6 +55,14 @@ export function SyncActivityProvider({
 
   React.useEffect(() => {
     const timers = new Map<string, SpaceTimers>();
+
+    let quietUntil = Date.now() + OPENING_QUIET_MS;
+    const reopen = () => {
+      if (document.hidden) return;
+      quietUntil = Date.now() + OPENING_QUIET_MS;
+    };
+    document.addEventListener("visibilitychange", reopen);
+    window.addEventListener("online", reopen);
 
     function show(spaceId: string) {
       setVisible((prev) => {
@@ -78,11 +95,14 @@ export function SyncActivityProvider({
           continue;
         }
         const next: SpaceTimers = {};
+        timers.set(spaceId, next);
+        // Left without a timer, the entry stays quiet until this catch-up
+        // ends; the next one for the space is shown as usual.
+        if (Date.now() < quietUntil) continue;
         next.show = setTimeout(() => {
           next.shownAt = Date.now();
           show(spaceId);
         }, SHOW_DELAY_MS);
-        timers.set(spaceId, next);
       }
 
       for (const [spaceId, entry] of timers) {
@@ -109,6 +129,8 @@ export function SyncActivityProvider({
     }
     return () => {
       unsubscribe?.();
+      document.removeEventListener("visibilitychange", reopen);
+      window.removeEventListener("online", reopen);
       for (const entry of timers.values()) {
         clearTimeout(entry.show);
         clearTimeout(entry.hide);

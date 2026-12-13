@@ -12,7 +12,12 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { storeListing } from "@/lib/storeLinks";
 import { useMobileUpdate } from "../contexts/MobileUpdateContext";
-import { NudgeCard } from "./NudgeCard";
+import {
+  NudgeCard,
+  NudgePanel,
+  nudgeCollapsedRowClass,
+  nudgeTrailingButtonClass,
+} from "./NudgeCard";
 import styles from "./MobileUpdateBanner.module.css";
 
 /**
@@ -32,8 +37,8 @@ import styles from "./MobileUpdateBanner.module.css";
  * A version this store build is too old to run cannot be downloaded here. The
  * card then sends the person to the App Store or Google Play instead.
  *
- * Controls are sized for thumbs (36px button, 44px collapse target) where the
- * desktop banner uses pointer sizes.
+ * Controls take their size from the shared button, so on a phone every tap
+ * target is 44px.
  */
 export function MobileUpdateBanner() {
   const { t } = useTranslation();
@@ -108,11 +113,11 @@ export function MobileUpdateBanner() {
 
   const icon =
     phase === "ready" ? (
-      <Check className="size-4 text-success" />
+      <Check className="size-4 text-muted-foreground mobile:size-5" />
     ) : phase === "failed" ? (
-      <CircleAlert className="size-4 text-destructive" />
+      <CircleAlert className="size-4 text-warning mobile:size-5" />
     ) : (
-      <Download className="size-4 text-muted-foreground" />
+      <Download className="size-4 text-muted-foreground mobile:size-5" />
     );
 
   const handleDownload = async () => {
@@ -132,7 +137,7 @@ export function MobileUpdateBanner() {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent ?? undefined}
-        className="relative me-2 mt-2 h-1 overflow-hidden rounded-full bg-muted"
+        className="relative me-2 mt-2 h-1 overflow-hidden rounded-full bg-pressed"
       >
         {percent !== null ? (
           <div
@@ -146,7 +151,7 @@ export function MobileUpdateBanner() {
         )}
       </div>
     ) : phase === "store" && listing ? (
-      <Button asChild className="mt-2 self-start px-3">
+      <Button asChild className="mt-2 self-start">
         <a
           href={listing.url}
           target="_blank"
@@ -161,8 +166,8 @@ export function MobileUpdateBanner() {
       </Button>
     ) : (
       <Button
-        variant={phase === "failed" ? "outline" : "default"}
-        className="mt-2 self-start px-3"
+        variant={phase === "failed" ? "secondary" : "default"}
+        className="mt-2 self-start"
         loading={isActing}
         onClick={(event) => {
           event.stopPropagation();
@@ -179,7 +184,7 @@ export function MobileUpdateBanner() {
     );
 
   return (
-    <div className="shrink-0 overflow-hidden border-t border-border">
+    <NudgePanel>
       <AnimatePresence initial={false} mode="wait">
         {collapsed ? (
           <motion.div
@@ -196,13 +201,11 @@ export function MobileUpdateBanner() {
               aria-expanded={false}
               aria-label={t("common.expand", "Expand")}
               onClick={() => setCollapsed(false)}
-              className="min-h-11 w-full justify-start gap-2 px-3.5 text-[11.5px] font-normal text-muted-foreground hover:text-foreground"
+              className={nudgeCollapsedRowClass}
             >
-              <Download
-                className={`size-3.5 shrink-0 ${phase === "ready" ? "text-success" : ""}`}
-              />
+              <Download className="size-4 shrink-0" />
               <span>{collapsedLabel}</span>
-              <ChevronUp className="ms-auto size-3.5 shrink-0" />
+              <ChevronUp className="ms-auto size-4 shrink-0" />
             </Button>
           </motion.div>
         ) : (
@@ -217,7 +220,6 @@ export function MobileUpdateBanner() {
               // A failed download is announced at once; the other states wait
               // their turn.
               role={phase === "failed" ? "alert" : "status"}
-              className="py-3 pe-1.5"
               icon={icon}
               title={title}
               description={description}
@@ -227,12 +229,12 @@ export function MobileUpdateBanner() {
                 // on, and the one-line row keeps showing its progress.
                 <Button
                   type="button"
-                  variant="unstyled"
-                  size="unstyled"
+                  variant="ghost"
+                  size="icon"
                   aria-expanded
                   aria-label={t("common.collapse", "Collapse")}
                   onClick={() => setCollapsed(true)}
-                  className="-mt-2.5 size-11 shrink-0 justify-center rounded-md text-muted-foreground hover:text-foreground"
+                  className={nudgeTrailingButtonClass}
                 >
                   <ChevronDown className="size-4" />
                 </Button>
@@ -241,6 +243,6 @@ export function MobileUpdateBanner() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </NudgePanel>
   );
 }

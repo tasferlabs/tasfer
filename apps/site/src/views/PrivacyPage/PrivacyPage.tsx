@@ -2,14 +2,16 @@
 
 import { Link } from "@/components/Link";
 import BrandMark from "@/components/BrandMark";
-import { REPO_URL, SiteHeader } from "@/components/SiteHeader";
+import { SiteFooter } from "@/components/SiteFooter";
 import { useTranslation } from "react-i18next";
-import { APP_OPEN_URL } from "@/lib/appUrl";
 import "./PrivacyPage.css";
 
 /** Last substantive revision of this policy. Formatted in the active locale. */
 const LAST_UPDATED = "2026-03-25";
 
+/** The privacy policy, on the mosaic system (`.lp` in styles/globals.css): a
+ *  head box with the way home and the title, the policy in an outlined
+ *  reading box, then the shared footer. */
 export default function PrivacyPage() {
   const { t, i18n } = useTranslation();
   // numberingSystem: "latn" because every other number in ar.json is written
@@ -22,140 +24,103 @@ export default function PrivacyPage() {
   }).format(new Date(`${LAST_UPDATED}T00:00:00`));
 
   return (
-    <div className="privacy">
-      <SiteHeader />
-
-      <main>
-        <section className="privacy-hero">
-          <div className="privacy-hero-grid" aria-hidden="true" />
-          <div className="privacy-content">
-            <div className="privacy-label">
-              {t("privacy.kicker", "privacy")}
-            </div>
-            <h1 className="privacy-title">
-              {t("privacy.title", "privacy policy")}
-            </h1>
-            <p className="privacy-date">
-              {t("privacy.lastUpdated", "Last updated")}: {lastUpdated}
-            </p>
-
-            <p className="privacy-intro">
+    <div className="lp pv">
+      <main className="boxes pv-main">
+        <header className="box pv-head">
+          <Link
+            className="foot-brand pv-home"
+            to="/home"
+            aria-label={t("site.a11y.home", "Tasfer home")}
+          >
+            <BrandMark />
+            <b>{t("brand.wordmark", "Tasfer")}</b>
+          </Link>
+          <div className="pv-title">
+            <p className="pv-kicker">{t("privacy.kicker", "Privacy")}</p>
+            <h1 className="h2">{t("privacy.title", "Privacy policy")}</h1>
+            <p className="lede">
               {t(
                 "privacy.intro",
                 "Tasfer is built on a simple principle: your data is yours. We don't collect it, we don't store it, we don't want it.",
               )}
             </p>
-          </div>
-        </section>
-
-        <section className="privacy-content privacy-policy">
-          <div className="privacy-items">
-            <div className="privacy-item">
-              <span className="privacy-item-num">01</span>
-              <div>
-                <h3>{t("privacy.noCollection", "No data collection")}</h3>
-                <p>
-                  {t(
-                    "privacy.noCollectionDesc",
-                    "Tasfer runs entirely on your device. We have no servers that receive, process, or store your content. Your documents never leave your machine unless you choose to sync with a peer.",
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="privacy-item">
-              <span className="privacy-item-num">02</span>
-              <div>
-                <h3>{t("privacy.p2pSync", "Peer-to-peer sync")}</h3>
-                <p>
-                  {t(
-                    "privacy.p2pSyncDesc",
-                    "When you collaborate, data flows directly between devices over encrypted WebRTC connections. Our signaling relay only helps peers find each other — it never sees your content.",
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="privacy-item">
-              <span className="privacy-item-num">03</span>
-              <div>
-                <h3>{t("privacy.noAnalytics", "No analytics or tracking")}</h3>
-                <p>
-                  {t(
-                    "privacy.noAnalyticsDesc",
-                    "No cookies, no trackers, no telemetry. We don't know who you are, what you write, or how you use the app.",
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="privacy-item">
-              <span className="privacy-item-num">04</span>
-              <div>
-                <h3>{t("privacy.noThirdParty", "No third parties")}</h3>
-                <p>
-                  {t(
-                    "privacy.noThirdPartyDesc",
-                    "There is no data to share because there is no data to collect. No advertising, no partnerships, no data brokers.",
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="privacy-item">
-              <span className="privacy-item-num">05</span>
-              <div>
-                <h3>{t("privacy.openSource", "Open source")}</h3>
-                <p>
-                  {t(
-                    "privacy.openSourceDesc",
-                    "Don't take our word for it. The entire codebase is open source — you can verify every claim on this page yourself.",
-                  )}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="privacy-contact">
-          <div className="privacy-contact-box">
-            <p>
-              {t("privacy.contact", "Questions? Reach out at")}{" "}
-              <a href="mailto:hi@tasfer.app">hi@tasfer.app</a>
+            <p className="pv-date">
+              {t("privacy.lastUpdated", "Last updated")}: {lastUpdated}
             </p>
           </div>
+        </header>
+
+        <section className="box pv-body">
+          <ol className="pv-items">
+          <li className="pv-item" id="no-data-collection">
+            <span className="pv-num" aria-hidden="true">
+              01
+            </span>
+            <h2>{t("privacy.noCollection", "No data collection")}</h2>
+            <p>
+              {t(
+                "privacy.noCollectionDesc",
+                "Tasfer runs entirely on your device. We have no servers that receive, process, or store your content. Your documents never leave your machine unless you choose to sync with a peer.",
+              )}
+            </p>
+          </li>
+          <li className="pv-item">
+            <span className="pv-num" aria-hidden="true">
+              02
+            </span>
+            <h2>{t("privacy.p2pSync", "Peer-to-peer sync")}</h2>
+            <p>
+              {t(
+                "privacy.p2pSyncDesc",
+                "When you collaborate, data flows directly between devices over encrypted WebRTC connections. Our signaling relay only helps peers find each other — it never sees your content.",
+              )}
+            </p>
+          </li>
+          <li className="pv-item" id="no-tracking">
+            <span className="pv-num" aria-hidden="true">
+              03
+            </span>
+            <h2>{t("privacy.noAnalytics", "No analytics or tracking")}</h2>
+            <p>
+              {t(
+                "privacy.noAnalyticsDesc",
+                "No cookies, no trackers, no telemetry. We don't know who you are, what you write, or how you use the app.",
+              )}
+            </p>
+          </li>
+          <li className="pv-item" id="no-third-parties">
+            <span className="pv-num" aria-hidden="true">
+              04
+            </span>
+            <h2>{t("privacy.noThirdParty", "No third parties")}</h2>
+            <p>
+              {t(
+                "privacy.noThirdPartyDesc",
+                "There is no data to share because there is no data to collect. No advertising, no partnerships, no data brokers.",
+              )}
+            </p>
+          </li>
+          <li className="pv-item">
+            <span className="pv-num" aria-hidden="true">
+              05
+            </span>
+            <h2>{t("privacy.openSource", "Open source")}</h2>
+            <p>
+              {t(
+                "privacy.openSourceDesc",
+                "Don't take our word for it. The entire codebase is open source — you can verify every claim on this page yourself.",
+              )}
+            </p>
+          </li>
+          </ol>
+          <p className="pv-contact">
+            {t("privacy.contact", "Questions? Reach out at")}{" "}
+            <a href="mailto:hi@tasfer.app">hi@tasfer.app</a>
+          </p>
         </section>
       </main>
 
-      <footer className="privacy-footer">
-        <div className="privacy-footer-inner">
-          <div className="privacy-footer-brand">
-            <BrandMark className="privacy-footer-mark" />
-            <span className="privacy-footer-word">
-              {t("brand.wordmark", "tasfer")}
-            </span>
-          </div>
-          <div className="privacy-footer-links">
-            <Link to="/docs/internals/manifest">
-              {t("home.lp.footer.manifesto", "manifesto")}
-            </Link>
-            <Link to="/docs">{t("home.lp.footer.docs", "docs")}</Link>
-            <a href={REPO_URL} target="_blank" rel="noreferrer">
-              {t("home.lp.footer.source", "source")}
-            </a>
-            <a
-              href={`${REPO_URL}/blob/main/LICENSE`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t("home.lp.footer.license", "license")}
-            </a>
-            <Link to="/privacy">
-              {t("home.lp.footer.privacy", "privacy")}
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

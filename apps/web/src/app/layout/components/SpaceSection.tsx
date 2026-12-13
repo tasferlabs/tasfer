@@ -1,6 +1,13 @@
 import { useDraggable } from "@dnd-kit/core";
 import clsx from "clsx";
-import { Ellipsis, Plus } from "lucide-react";
+import {
+  Archive,
+  ArrowDownToLine,
+  Ellipsis,
+  Plus,
+  Settings,
+  UserPlus,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -22,6 +29,68 @@ import { useIsSpaceSyncing } from "../../contexts/SyncActivityContext";
 import style from "../Layout.module.css";
 import { PagesArea } from "./PagesArea";
 import { SpaceDropZone } from "./SpaceDropZone";
+import { useSpaceOnlineCount } from "./spaceSummary";
+
+/**
+ * A menu row's leading icon. Material menus start every row with one; the
+ * Apple and desktop menus are text only, so there it is not drawn.
+ */
+const materialMenuIcon = "hidden material:block";
+
+/**
+ * What a space's "…" menu offers. Shared by the sidebar's space header and the
+ * phone's pages screen, so the two never drift apart.
+ */
+export function SpaceMenuItems({
+  space,
+  onSpaceSettings,
+  onInviteMembers,
+  onArchive,
+}: {
+  space: ISpace;
+  onSpaceSettings: (spaceId: string) => void;
+  onInviteMembers: (spaceId: string) => void;
+  onArchive: (spaceId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { openImport } = useImportDialog();
+  return (
+    <>
+      <DropdownMenuItem
+        data-native-icon="settings"
+        onSelect={() => onSpaceSettings(space.id)}
+      >
+        <Settings aria-hidden className={materialMenuIcon} />
+        {t("space.settings", "Space settings")}
+      </DropdownMenuItem>
+      {!space.personal && (
+        <DropdownMenuItem
+          data-native-icon="user-plus"
+          onSelect={() => onInviteMembers(space.id)}
+        >
+          <UserPlus aria-hidden className={materialMenuIcon} />
+          {t("share.inviteMembers", "Invite members")}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem
+        data-native-icon="arrow-down-to-line"
+        onSelect={() => openImport(space.id)}
+      >
+        <ArrowDownToLine aria-hidden className={materialMenuIcon} />
+        {t("space.import", "Import")}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        variant="destructive"
+        data-native-icon="archive"
+        onClick={() => onArchive(space.id)}
+      >
+        <Archive aria-hidden className={materialMenuIcon} />
+        {t("space.archiveSpace", "Archive space")}
+      </DropdownMenuItem>
+    </>
+  );
+}
 
 /**
  * One space in the sidebar: a draggable, collapsible header followed by its
@@ -44,8 +113,8 @@ export function SpaceSection({
   onAddPage: (spaceId: string) => void;
 }) {
   const { t } = useTranslation();
-  const { openImport } = useImportDialog();
   const prefs = useSpacePrefs();
+  const online = useSpaceOnlineCount(space);
   const collapsed = useIsSpaceCollapsed(space.id);
   const syncing = useIsSpaceSyncing(space.id);
   const name = space.name || t("common.untitled", "Untitled");
@@ -84,25 +153,41 @@ export function SpaceSection({
           variant="unstyled"
           size="unstyled"
           ref={setNodeRef}
-          className={clsx(style.appSidebarSectionHandle, "justify-start")}
+          className={style.appSidebarSectionHandle}
           onClick={handleToggle}
           aria-expanded={!collapsed}
           {...listeners}
           {...attributes}
         >
           <span className={style.appSidebarSectionTitle}>
-            <span className={style.appSidebarSectionIcon}>
-              <Icons.Box className={style.appSidebarSpaceGlyph} />
-              <Icons.ChevronRight
-                className={clsx(
-                  style.appSidebarCollapseIcon,
-                  !collapsed && style.appSidebarCollapseIconOpen,
-                )}
-              />
-            </span>
+            <Icons.ChevronRight
+              aria-hidden
+              className={clsx(
+                style.appSidebarCollapseIcon,
+                !collapsed && style.appSidebarCollapseIconOpen,
+              )}
+            />
             <span className="truncate">{name}</span>
           </span>
         </Button>
+        {online > 0 && (
+          <span className={style.appSidebarSectionOnline}>
+            <i aria-hidden />
+            {t("space.onlineCount", {
+              count: online,
+              defaultValue_one: "{{count, number}} online",
+              defaultValue_other: "{{count, number}} online",
+            })}
+          </span>
+        )}
+        {syncing && online === 0 && (
+          <>
+            <span className={style.appSidebarSectionSync} aria-hidden />
+            <span role="status" className="sr-only">
+              {t("space.syncing", "Syncing changes")}
+            </span>
+          </>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -110,28 +195,19 @@ export function SpaceSection({
               size="unstyled"
               className={style.appSidebarSectionButton}
             >
-              <Ellipsis className="size-5" />
+              <Ellipsis />
               <span className="sr-only">
                 {t("space.settings", "Space settings")}
               </span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem onSelect={() => onSpaceSettings(space.id)}>
-              {t("space.settings", "Space settings")}
-            </DropdownMenuItem>
-            {!space.personal && (
-              <DropdownMenuItem onSelect={() => onInviteMembers(space.id)}>
-                {t("share.inviteMembers", "Invite members")}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onSelect={() => openImport(space.id)}>
-              {t("space.import", "Import")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onArchive(space.id)}>
-              {t("space.archiveSpace", "Archive space")}
-            </DropdownMenuItem>
+            <SpaceMenuItems
+              space={space}
+              onSpaceSettings={onSpaceSettings}
+              onInviteMembers={onInviteMembers}
+              onArchive={onArchive}
+            />
           </DropdownMenuContent>
         </DropdownMenu>
         <Button
@@ -141,17 +217,9 @@ export function SpaceSection({
           onClick={() => onAddPage(space.id)}
           disabled={isCreating}
         >
-          <Plus className="size-5" />
+          <Plus />
           <span className="sr-only">{t("page.addPage", "Add page")}</span>
         </Button>
-        {syncing && (
-          <>
-            <span className={style.appSidebarSectionSyncBar} aria-hidden />
-            <span role="status" className="sr-only">
-              {t("space.syncing", "Syncing changes")}
-            </span>
-          </>
-        )}
       </div>
       {!collapsed && <PagesArea parentId={null} spaceId={space.id} />}
     </>

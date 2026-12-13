@@ -1,22 +1,5 @@
-import useResponsive from "@/app/hooks/useResponsive";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  CalendarClock,
-  ChevronRight,
-  Download,
-  Info,
-  ScrollText,
-  SlidersHorizontal,
-  SpellCheck,
-  User,
-} from "lucide-react";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { TopActionBarPortal } from "../../layout/TopActionBarSlot";
@@ -38,35 +21,12 @@ const TABS = [
   "errorLog",
   "information",
 ] as const;
-type Tab = (typeof TABS)[number];
 const DEFAULT_TAB = "profile";
-
-const TAB_ICONS: Record<Tab, React.ElementType> = {
-  profile: User,
-  preferences: SlidersHorizontal,
-  spelling: SpellCheck,
-  dateTime: CalendarClock,
-  data: Download,
-  errorLog: ScrollText,
-  information: Info,
-};
-
-const CONTENT: Record<Tab, React.FC> = {
-  profile: Profile,
-  preferences: Preferences,
-  spelling: Spelling,
-  dateTime: DateTime,
-  data: Data,
-  errorLog: ErrorLog,
-  information: Information,
-};
 
 export default function SettingsPage() {
   const [t] = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isMobile = useResponsive("(max-width: 640px)");
-  const [openDrawer, setOpenDrawer] = useState<Tab | null>(null);
-
+  const { isMobile } = useMobileLayout();
   const tabParam = searchParams.get("tab") || "";
   const activeTab = (TABS as readonly string[]).includes(tabParam)
     ? tabParam
@@ -78,67 +38,9 @@ export default function SettingsPage() {
     });
   }
 
-  const tabLabels: Record<Tab, string> = {
-    profile: t("settings.profile", "Profile"),
-    preferences: t("settings.preferences", "Preferences"),
-    spelling: t("settings.spelling.title", "Spelling"),
-    dateTime: t("settings.dateTime.title", "Date & Time"),
-    data: t("export.title", "Export"),
-    errorLog: t("settings.errorLog.title", "Error log"),
-    information: t("settings.information.title", "About"),
-  };
-
-  if (isMobile) {
-    const DrawerContentComponent = openDrawer ? CONTENT[openDrawer] : null;
-
-    return (
-      <div className={style.scrollHost}>
-        <div className={style.container}>
-          <TopActionBarPortal>
-            <span className={style.heading} data-window-drag>
-              {t("settings.title", "Settings")}
-            </span>
-          </TopActionBarPortal>
-
-          <div className={style.list}>
-            {TABS.map((tab) => {
-              const Icon = TAB_ICONS[tab];
-              return (
-                <button
-                  key={tab}
-                  className={style.listItem}
-                  onClick={() => setOpenDrawer(tab)}
-                >
-                  <Icon size={20} />
-                  <span className={style.listItemLabel}>{tabLabels[tab]}</span>
-                  <ChevronRight size={18} className={style.listItemChevron} />
-                </button>
-              );
-            })}
-          </div>
-
-          <Drawer
-            open={openDrawer !== null}
-            onOpenChange={(open) => {
-              if (!open) setOpenDrawer(null);
-            }}
-            direction="bottom"
-          >
-            <DrawerContent>
-              <DrawerHeader>
-                <DrawerTitle>
-                  {openDrawer ? tabLabels[openDrawer] : ""}
-                </DrawerTitle>
-              </DrawerHeader>
-              <div className={style.drawerBody}>
-                {DrawerContentComponent && <DrawerContentComponent />}
-              </div>
-            </DrawerContent>
-          </Drawer>
-        </div>
-      </div>
-    );
-  }
+  // A phone has no Settings page: it is a screen in the drawer (SettingsPhone),
+  // and Layout sends this route there.
+  if (isMobile) return null;
 
   return (
     <div className={style.scrollHost}>
@@ -149,27 +51,31 @@ export default function SettingsPage() {
           </span>
         </TopActionBarPortal>
 
-        <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <Tabs
+          value={activeTab}
+          onValueChange={handleTabChange}
+          className={style.tabs}
+        >
           <TabsList className={style.tabsList}>
-            <TabsTrigger value="profile">
+            <TabsTrigger value="profile" className={style.tab}>
               {t("settings.profile", "Profile")}
             </TabsTrigger>
-            <TabsTrigger value="preferences">
+            <TabsTrigger value="preferences" className={style.tab}>
               {t("settings.preferences", "Preferences")}
             </TabsTrigger>
-            <TabsTrigger value="spelling">
+            <TabsTrigger value="spelling" className={style.tab}>
               {t("settings.spelling.title", "Spelling")}
             </TabsTrigger>
-            <TabsTrigger value="dateTime">
+            <TabsTrigger value="dateTime" className={style.tab}>
               {t("settings.dateTime.title", "Date & Time")}
             </TabsTrigger>
-            <TabsTrigger value="data">
+            <TabsTrigger value="data" className={style.tab}>
               {t("export.title", "Export")}
             </TabsTrigger>
-            <TabsTrigger value="errorLog">
+            <TabsTrigger value="errorLog" className={style.tab}>
               {t("settings.errorLog.title", "Error log")}
             </TabsTrigger>
-            <TabsTrigger value="information">
+            <TabsTrigger value="information" className={style.tab}>
               {t("settings.information.title", "About")}
             </TabsTrigger>
           </TabsList>

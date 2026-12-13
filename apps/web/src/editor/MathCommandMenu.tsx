@@ -31,6 +31,12 @@ import {
 import { Input } from "../components/ui/input";
 import { ScrollArea } from "../components/ui/scroll-area";
 import type { AppEditor } from "../editorSchema";
+import { cn } from "../lib/utils";
+import {
+  DRAWN_MENU_TILE_ROW as MENU_TILE_ROW,
+  DRAWN_POPUP_PANEL as POPUP_PANEL,
+  MENU_ROW_IDLE,
+} from "./menuStyles";
 
 interface MathCommandMenuProps {
   /** The editor this menu observes for `\` input inside a math chip. */
@@ -413,7 +419,12 @@ const MathCommandList: React.FC<MathCommandListProps> = ({
             onSelect={onSelect}
             onClose={onClose}
             maxHeight={maxHeight}
-            className="bg-popover rounded-xl shadow-xl border border-border/50 min-w-[340px] max-w-[420px] overflow-hidden"
+            // Material: a menu is one step up from the page and lifted by a
+            // shadow, with no hairline.
+            className={cn(
+              POPUP_PANEL,
+              "w-[340px] overflow-hidden material:bg-surface-high material:[box-shadow:var(--shadow-raised-2)]",
+            )}
           />
         </Popover.Content>
       </Popover.Portal>
@@ -563,30 +574,43 @@ export const MathCommandPalette: React.FC<MathCommandPaletteProps> = ({
   return (
     <div className={className}>
       <ScrollArea style={{ maxHeight }}>
-        <div className="p-1.5">
+        <div className="flex flex-col p-1.5 mobile:px-0 mobile:py-1">
           {items.map(({ cmd, svg, label }, index) => {
             const isSelected = index === selectedIndex;
             return (
               <button
                 key={cmd.id}
                 ref={isSelected ? selectedRef : null}
-                className={`w-full px-2.5 py-2 flex items-center gap-3 rounded-lg transition-colors ${
-                  isSelected ? "bg-accent" : "hover:bg-accent/50"
-                }`}
+                type="button"
+                className={cn(
+                  MENU_TILE_ROW,
+                  "h-[42px] gap-3 mobile:h-auto mobile:min-h-(--menu-row-h) mobile:py-1.5",
+                  // Material, in the sheet: 56px rows, 24px in.
+                  "material:in-data-[slot=drawer-content]:min-h-14 material:in-data-[slot=drawer-content]:gap-4 material:in-data-[slot=drawer-content]:px-6",
+                  isSelected ? "bg-selected" : MENU_ROW_IDLE,
+                )}
                 onClick={() => onSelect(cmd)}
                 onMouseDown={(e) => e.preventDefault()}
               >
                 <span
-                  className="flex h-9 w-[116px] flex-shrink-0 items-center overflow-hidden text-popover-foreground [&>svg]:h-auto [&>svg]:max-h-9 [&>svg]:w-auto [&>svg]:max-w-full"
+                  // Maths reads left to right in every language; without this
+                  // an RTL app lays the preview's glyphs out backwards.
+                  dir="ltr"
+                  // Desktop: the preview sits in a small well of the page
+                  // colour, centred. Phone: bare, at the start of the row.
+                  className="flex h-9 w-[116px] shrink-0 items-center justify-center overflow-hidden rounded-control-sm bg-background px-2 text-popover-foreground shadow-edge mobile:justify-start mobile:rtl:justify-end mobile:rounded-none mobile:bg-transparent mobile:px-0 mobile:shadow-none [&>svg]:h-auto [&>svg]:max-h-8 [&>svg]:w-auto [&>svg]:max-w-full mobile:[&>svg]:max-h-9 desktop:[&_rect[fill-opacity]]:fill-none desktop:[&_rect[fill-opacity]]:stroke-muted-foreground desktop:[&_rect[fill-opacity]]:[stroke-width:0.8] desktop:[&_rect[fill-opacity]]:[stroke-dasharray:1.6_1.2] desktop:[&_rect[fill-opacity]]:[rx:1px]"
                   // The preview is engine-rendered SVG (trusted, no user input).
                   dangerouslySetInnerHTML={{ __html: svg }}
                 />
                 <span
-                  className={`flex-1 text-start text-sm truncate ${
-                    isSelected
-                      ? "text-foreground font-medium"
-                      : "text-popover-foreground"
-                  }`}
+                  // A control word is code: it reads left to right whatever
+                  // the app's language, and on desktop it is set in the code
+                  // font.
+                  dir={mode === "latex" ? "ltr" : undefined}
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-start",
+                    mode === "latex" && "desktop:font-mono rtl:text-end",
+                  )}
                 >
                   {label}
                 </span>
@@ -635,17 +659,18 @@ export const MathCommandDrawer: React.FC<MathCommandDrawerProps> = ({
         className="md:h-[min(78vh,640px)] overflow-hidden"
       >
         <div className="mx-auto flex h-full w-full max-w-lg flex-col">
-          <DrawerHeader className="pb-2">
+          <DrawerHeader>
             <DrawerTitle>
               {mode === "latex"
                 ? t("editor.math.latexCommands", "LaTeX commands")
                 : t("editor.math.chooseConstruct", "Choose a math element")}
             </DrawerTitle>
           </DrawerHeader>
-          <div className="relative px-4 pb-3">
+          {/* Material: the field sits 24px in, like the title above it. */}
+          <div className="relative px-3 pb-3 material:px-6">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute start-7 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute start-7 top-1/2 size-5 -translate-y-1/2 text-muted-foreground material:start-10 material:top-7"
             />
             <Input
               value={search}
@@ -670,7 +695,7 @@ export const MathCommandDrawer: React.FC<MathCommandDrawerProps> = ({
                   ? "Search LaTeX commands…"
                   : "Search fractions, roots, and symbols…",
               )}
-              className="h-11 ps-10"
+              className="ps-12"
               autoFocus
             />
           </div>
@@ -682,9 +707,9 @@ export const MathCommandDrawer: React.FC<MathCommandDrawerProps> = ({
             maxHeight={520}
             autoCloseOnEmpty={false}
             captureKeyboardNavigation={false}
-            className="min-h-0 flex-1 overflow-hidden border-t border-border/50"
+            className="min-h-0 flex-1 overflow-hidden border-t border-hairline"
             emptyState={
-              <div className="px-4 py-10 text-center text-sm text-muted-foreground">
+              <div className="chrome-text-sm px-4 py-10 text-center text-muted-foreground">
                 {mode === "latex"
                   ? t(
                       "editor.math.noLatexCommands",

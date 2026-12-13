@@ -14,13 +14,14 @@ import {
   type TimezonePreference,
 } from "@/lib/dateTimePreferences";
 import { useDateTimePref } from "@/app/contexts/DateTimePrefsContext";
-import { cn } from "@/lib/utils";
-import { Section } from "../shared/Section";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
+import { Section, SettingsStack } from "../shared/Section";
+import { SettingRow } from "../shared/SettingRow";
 import rows from "../shared/rows.module.css";
-import styles from "./DateTime.module.css";
 
 export function DateTime() {
   const { t, i18n } = useTranslation();
+  const { isMobile } = useMobileLayout();
   // Every choice here is written to this person's preference register, so it
   // reaches their other devices; the controls follow it back when one of those
   // devices is where the change was made.
@@ -52,28 +53,27 @@ export function DateTime() {
   }
 
   return (
-    <div className={styles.container}>
+    <SettingsStack>
       <Section
-        title={t("settings.dateTime.title", "Date & Time")}
+        // On a phone the sheet's header already says "Date & Time".
+        title={
+          isMobile ? undefined : t("settings.dateTime.title", "Date & Time")
+        }
         description={t(
           "settings.dateTime.description",
           "How dates and times read throughout the app. Set once — timestamps, calendars, and the week's first day all follow.",
         )}
       >
-        <div className={rows.row}>
-          <div>
-            <p className={cn("text-sm", rows.title)}>
-              {t("settings.dateTime.timeFormat", "Time format")}
-            </p>
-            <p className="text-sm opacity-75">
-              {t(
-                "settings.dateTime.chooseTimeFormat",
-                "Choose how times are displayed",
-              )}
-            </p>
-          </div>
+        <SettingRow
+          wide
+          title={t("settings.dateTime.timeFormat", "Time format")}
+          hint={t(
+            "settings.dateTime.chooseTimeFormat",
+            "Choose how times are displayed",
+          )}
+        >
           <Select onValueChange={onChangeTimeFormat} value={timeFormat}>
-            <SelectTrigger className={rows.selectTrigger}>
+            <SelectTrigger className={rows.field}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -94,22 +94,18 @@ export function DateTime() {
               </SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </SettingRow>
 
-        <div className={rows.row}>
-          <div>
-            <p className={cn("text-sm", rows.title)}>
-              {t("settings.dateTime.dateFormat", "Date format")}
-            </p>
-            <p className="text-sm opacity-75">
-              {t(
-                "settings.dateTime.chooseDateFormat",
-                "Choose how dates are displayed",
-              )}
-            </p>
-          </div>
+        <SettingRow
+          wide
+          title={t("settings.dateTime.dateFormat", "Date format")}
+          hint={t(
+            "settings.dateTime.chooseDateFormat",
+            "Choose how dates are displayed",
+          )}
+        >
           <Select onValueChange={onChangeDateFormat} value={dateFormat}>
-            <SelectTrigger className={rows.selectTrigger}>
+            <SelectTrigger className={rows.field}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -121,21 +117,17 @@ export function DateTime() {
               <SelectItem value="YYYY-MM-DD">YYYY-MM-DD</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </SettingRow>
 
-        <div className={rows.row}>
-          <div>
-            <p className={cn("text-sm", rows.title)}>
-              {t("settings.dateTime.timezone", "Time zone")}
-            </p>
-            <p className="text-sm opacity-75">
-              {t(
-                "settings.dateTime.chooseTimezone",
-                "Choose the time zone dates and times are shown in",
-              )}
-            </p>
-          </div>
-          <div className={styles.timezoneControl}>
+        <SettingRow
+          wide
+          title={t("settings.dateTime.timezone", "Time zone")}
+          hint={t(
+            "settings.dateTime.chooseTimezone",
+            "Choose the time zone dates and times are shown in",
+          )}
+        >
+          <div className={rows.field}>
             {/* Following the device is the most likely pick, so it is the first
                 row of the picker's own list rather than a link beside it — as a
                 link it was the smallest touch target in the row. */}
@@ -146,25 +138,21 @@ export function DateTime() {
               onUseSystem={() => onChangeTimezone("system")}
             />
           </div>
-        </div>
+        </SettingRow>
 
-        <div className={rows.row}>
-          <div>
-            <p className={cn("text-sm", rows.title)}>
-              {t("settings.dateTime.weekStartsOn", "Week starts on")}
-            </p>
-            <p className="text-sm opacity-75">
-              {t(
-                "settings.dateTime.chooseWeekStart",
-                "Choose which day the week begins",
-              )}
-            </p>
-          </div>
+        <SettingRow
+          wide
+          title={t("settings.dateTime.weekStartsOn", "Week starts on")}
+          hint={t(
+            "settings.dateTime.chooseWeekStart",
+            "Choose which day the week begins",
+          )}
+        >
           <Select
             onValueChange={onChangeWeekStart}
             value={String(weekStartDay)}
           >
-            <SelectTrigger className={rows.selectTrigger}>
+            <SelectTrigger className={rows.field}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -179,8 +167,8 @@ export function DateTime() {
               </SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </SettingRow>
       </Section>
-    </div>
+    </SettingsStack>
   );
 }

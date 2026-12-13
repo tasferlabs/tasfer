@@ -1,12 +1,12 @@
 import React, { useState, useRef, useCallback } from "react";
+import useMobileLayout from "../hooks/useMobileLayout";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "../../components/ui/dialog";
+  DialogField,
+  DropZone,
+  ProgressBlock,
+  ResponsiveDialog,
+  SheetButtons,
+} from "./PageDialogShell";
 import { Button } from "../../components/ui/button";
 import { SpaceSelect } from "./SpaceSelect";
 import { ChevronRight, Upload } from "lucide-react";
@@ -56,6 +56,7 @@ export function ImportAllDialog({
   const { t, i18n } = useTranslation();
   const { spaces } = useSpaces();
   const queryClient = useQueryClient();
+  const { isMobile } = useMobileLayout();
 
   const allSpaces: SpaceOption[] = React.useMemo(() => {
     return spaces.map((s) => ({ id: s.id, name: s.name }));
@@ -255,235 +256,214 @@ export function ImportAllDialog({
     defaultValue_other: "{{count, number}} images",
   });
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        // Work in flight is stopped by Cancel and nothing else: an
-        // outside click or Escape would only hide the progress while
-        // the run kept going.
-        onInteractOutside={(e) => {
-          if (phase === "importing") e.preventDefault();
-        }}
-        onEscapeKeyDown={(e) => {
-          if (phase === "importing") e.preventDefault();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("import.title", "Import")}</DialogTitle>
-          <DialogDescription>
-            {phase === "select" &&
-              t(
-                "import.fromZipOrMarkdownDesc",
-                "Import pages from a ZIP file, a folder, or markdown files.",
-              )}
-            {phase === "importing" &&
-              t("import.importingPages", "Importing your pages...")}
-            {phase === "done" && t("import.complete", "Import complete.")}
-          </DialogDescription>
-        </DialogHeader>
+  const importing = phase === "importing";
+  const pill = isMobile ? "lg" : "default";
+  const cancel = (
+    <Button variant="secondary" size={pill} onClick={handleCancel}>
+      {t("common.cancel", "Cancel")}
+    </Button>
+  );
+  const run = (
+    <Button
+      size={pill}
+      onClick={handleImport}
+      disabled={!selection || !selectedSpaceId}
+      // Material: the sheet's content sits 24px in from its edges.
+      className="material:mx-3 material:w-auto"
+    >
+      {t("import.title", "Import")}
+    </Button>
+  );
+  const close = (
+    <Button size={pill} onClick={() => onOpenChange(false)}>
+      {t("common.close", "Close")}
+    </Button>
+  );
 
-        {phase === "select" && (
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      // Work in flight is stopped by Cancel and nothing else: an outside
+      // click, a swipe or Escape would only hide the progress while the run
+      // kept going.
+      locked={importing}
+      hideClose={phase !== "select"}
+      onClose={handleCancel}
+      title={t("import.title", "Import")}
+      description={
+        phase === "select"
+          ? t(
+              "import.fromZipOrMarkdownDesc",
+              "Import pages from a ZIP file, a folder, or markdown files.",
+            )
+          : importing
+            ? t("import.importingPages", "Importing your pages...")
+            : t("import.complete", "Import complete.")
+      }
+      footer={
+        phase === "select" ? (
           <>
-            {/* Drop zone */}
-            <div
-              data-file-drop-scope="local"
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onClick={() => fileInputRef.current?.click()}
-              className={`
-                flex flex-col items-center justify-center p-8 rounded-lg border-2 border-dashed
-                transition-all cursor-pointer
-                ${
-                  isDragging
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-primary hover:bg-accent"
-                }
-              `}
-            >
-              <Upload
-                className={`h-10 w-10 mb-3 ${
-                  isDragging ? "text-primary" : "text-muted-foreground"
-                }`}
-              />
-              {selectionLabel ? (
-                <span className="font-medium text-center break-all">
-                  {selectionLabel}
+            {cancel}
+            {run}
+          </>
+        ) : importing ? (
+          cancel
+        ) : (
+          result && close
+        )
+      }
+      // Cancel or Close alone: one wide pill on Apple, a text button at the
+      // end on Material.
+      sheetFooter={
+        phase === "select"
+          ? run
+          : (importing || result) && (
+              <SheetButtons>{importing ? cancel : close}</SheetButtons>
+            )
+      }
+    >
+      {phase === "select" && (
+        <>
+          <DropZone
+            dragging={isDragging}
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onClick={() => fileInputRef.current?.click()}
+            className="material:mx-3 material:w-auto"
+          >
+            <Upload
+              className="mb-2 size-7 text-muted-foreground"
+              aria-hidden
+            />
+            {selectionLabel ? (
+              <span className="font-medium break-all">{selectionLabel}</span>
+            ) : (
+              <>
+                <span className="font-medium">
+                  {isDragging
+                    ? t("import.dropFiles", "Drop files here")
+                    : t(
+                        "import.dragAndDropFiles",
+                        "Drag and drop files or a folder here",
+                      )}
                 </span>
-              ) : (
-                <>
-                  <span className="font-medium text-center">
-                    {isDragging
-                      ? t("import.dropFiles", "Drop files here")
-                      : t(
-                          "import.dragAndDropFiles",
-                          "Drag and drop files or a folder here",
-                        )}
-                  </span>
-                  <span className="text-sm text-muted-foreground mt-1">
-                    {t("import.orClickToSelect", "or click to select")}
-                  </span>
-                </>
-              )}
-              <span className="text-xs text-muted-foreground mt-2">
-                .zip, .md, .txt
+                <span className="text-muted-foreground">
+                  {t("import.orClickToSelect", "or click to select")}
+                </span>
+              </>
+            )}
+            <span className="chrome-text-xs mt-1 text-muted-foreground">
+              .zip, .md, .txt
+            </span>
+          </DropZone>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".zip,.md,.txt"
+            multiple
+            onChange={handleFileSelect}
+            className="hidden"
+          />
+
+          {/* Confirm the destination when a selector is hidden (fixed target). */}
+          {(spaceFixed || parentFixed) && (
+            <div className="flex items-center gap-2 mobile:px-3">
+              <span className="whitespace-nowrap text-muted-foreground">
+                {t("import.importingTo", "Importing to")}
+              </span>
+              <span className="flex min-w-0 items-center gap-1 font-medium">
+                <span className="truncate">{targetSpaceName}</span>
+                {parentFixed && (
+                  <>
+                    <ChevronRight
+                      size={14}
+                      className="shrink-0 text-muted-foreground rtl:rotate-180"
+                    />
+                    <span className="truncate">
+                      <TitlePreview
+                        title={parent.title}
+                        titleMd={parent.titleMd}
+                      />
+                    </span>
+                  </>
+                )}
               </span>
             </div>
+          )}
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".zip,.md,.txt"
-              multiple
-              onChange={handleFileSelect}
-              className="hidden"
-            />
+          {/* Space selector — hidden when the caller fixed the target space. */}
+          {!spaceFixed && (
+            <DialogField label={t("import.to", "Import to")}>
+              <SpaceSelect
+                value={selectedSpaceId}
+                onChange={handleSpaceChange}
+                remember={REMEMBER_KEYS.importSpace}
+                className="w-full material:mx-3 material:w-auto"
+                aria-label={t("import.to", "Import to")}
+              />
+            </DialogField>
+          )}
 
-            {/* Confirm the destination when a selector is hidden (fixed target). */}
-            {(spaceFixed || parentFixed) && (
-              <div className="flex items-center gap-2 text-sm">
-                <span className="whitespace-nowrap text-muted-foreground">
-                  {t("import.importingTo", "Importing to")}
-                </span>
-                <span className="flex min-w-0 items-center gap-1 font-medium">
-                  <span className="truncate">{targetSpaceName}</span>
-                  {parentFixed && (
-                    <>
-                      <ChevronRight
-                        size={14}
-                        className="shrink-0 text-muted-foreground rtl:rotate-180"
-                      />
-                      <span className="truncate">
-                        <TitlePreview
-                          title={parent.title}
-                          titleMd={parent.titleMd}
-                        />
-                      </span>
-                    </>
-                  )}
-                </span>
-              </div>
-            )}
+          {/* Parent picker — hidden when the caller fixed the parent page. */}
+          {!parentFixed && (
+            <DialogField label={t("import.under", "Import under")}>
+              <PagePicker
+                spaceId={selectedSpaceId || null}
+                value={selectedParent}
+                onChange={setSelectedParent}
+                showNoneOption
+                className="material:mx-3 material:w-auto"
+              />
+            </DialogField>
+          )}
 
-            {/* Space selector — hidden when the caller fixed the target space. */}
-            {!spaceFixed && (
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-muted-foreground whitespace-nowrap">
-                  {t("import.to", "Import to")}
-                </span>
-                <SpaceSelect
-                  value={selectedSpaceId}
-                  onChange={handleSpaceChange}
-                  remember={REMEMBER_KEYS.importSpace}
-                  className="flex-1"
-                />
-              </div>
-            )}
+          {error && <p className="text-destructive mobile:px-3">{error}</p>}
+        </>
+      )}
 
-            {/* Parent picker — hidden when the caller fixed the parent page. */}
-            {!parentFixed && (
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-muted-foreground whitespace-nowrap">
-                  {t("import.under", "Import under")}
-                </span>
-                <PagePicker
-                  spaceId={selectedSpaceId || null}
-                  value={selectedParent}
-                  onChange={setSelectedParent}
-                  showNoneOption
-                  className="flex-1"
-                />
-              </div>
-            )}
+      {importing && (
+        <ProgressBlock
+          label={t("import.importing", "Importing...")}
+          done={progress.done}
+          total={progress.total}
+        />
+      )}
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
-
-            <DialogFooter>
-              <Button variant="outline" onClick={handleCancel}>
-                {t("common.cancel", "Cancel")}
-              </Button>
-              <Button
-                onClick={handleImport}
-                disabled={!selection || !selectedSpaceId}
-              >
-                {t("import.title", "Import")}
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-
-        {phase === "importing" && (
-          <>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="size-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                <span className="text-sm text-muted-foreground">
-                  {t("import.importing", "Importing...")} {progress.done}/
-                  {progress.total}
-                </span>
-              </div>
-              <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-primary transition-all duration-300 rounded-full"
-                  style={{
-                    width:
-                      progress.total > 0
-                        ? `${Math.round((progress.done / progress.total) * 100)}%`
-                        : "0%",
-                  }}
-                />
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button variant="outline" onClick={handleCancel}>
-                {t("common.cancel", "Cancel")}
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-
-        {phase === "done" && result && (
-          <>
-            <div className="space-y-3">
-              <p className="text-sm">
-                {result.imagesUploaded > 0
-                  ? t("import.doneSummaryWithImages", {
-                      defaultValue: "Created {{pages}}, uploaded {{images}}",
-                      pages: pagesPhrase,
-                      images: imagesPhrase,
-                    })
-                  : t("import.doneSummary", {
-                      defaultValue: "Created {{pages}}",
-                      pages: pagesPhrase,
-                    })}
+      {phase === "done" && result && (
+        <div className="flex flex-col gap-3 mobile:px-3">
+          <p>
+            {result.imagesUploaded > 0
+              ? t("import.doneSummaryWithImages", {
+                  defaultValue: "Created {{pages}}, uploaded {{images}}",
+                  pages: pagesPhrase,
+                  images: imagesPhrase,
+                })
+              : t("import.doneSummary", {
+                  defaultValue: "Created {{pages}}",
+                  pages: pagesPhrase,
+                })}
+          </p>
+          {result.errors.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="font-medium text-destructive">
+                {t("import.errorsCount", {
+                  count: result.errors.length,
+                  defaultValue_one: "{{count, number}} error:",
+                  defaultValue_other: "{{count, number}} errors:",
+                })}
               </p>
-              {result.errors.length > 0 && (
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-destructive">
-                    {t("import.errorsCount", {
-                      count: result.errors.length,
-                      defaultValue_one: "{{count, number}} error:",
-                      defaultValue_other: "{{count, number}} errors:",
-                    })}
-                  </p>
-                  <ul className="text-xs text-muted-foreground space-y-1 max-h-32 overflow-y-auto">
-                    {result.errors.map((err, i) => (
-                      <li key={i}>{err}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+              <ul className="chrome-text-sm max-h-32 space-y-1 overflow-y-auto text-muted-foreground">
+                {result.errors.map((err, i) => (
+                  <li key={i}>{err}</li>
+                ))}
+              </ul>
             </div>
-
-            <DialogFooter>
-              <Button onClick={() => onOpenChange(false)}>
-                {t("common.close", "Close")}
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+          )}
+        </div>
+      )}
+    </ResponsiveDialog>
   );
 }

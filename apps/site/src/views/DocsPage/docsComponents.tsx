@@ -14,6 +14,7 @@ import {
 } from "react";
 import { Link } from "@/components/Link";
 import { useTranslation } from "react-i18next";
+import { CopyBtn } from "@/components/CopyBtn";
 import { Icons } from "./docsIcons";
 
 /* ============================================================
@@ -168,41 +169,8 @@ export function A({
   );
 }
 
-/* ── copy button ── */
-export function CopyBtn({ text }: { text: string }) {
-  const { t } = useTranslation();
-  const [done, setDone] = useState(false);
-  function copy() {
-    const write =
-      navigator.clipboard && navigator.clipboard.writeText
-        ? navigator.clipboard.writeText(text)
-        : Promise.reject(new Error("no clipboard"));
-    write.catch(() => {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand("copy");
-      } catch {
-        /* ignore */
-      }
-      document.body.removeChild(ta);
-    });
-    setDone(true);
-    setTimeout(() => setDone(false), 1600);
-  }
-  return (
-    <button
-      className={"dx-copy" + (done ? " is-copied" : "")}
-      onClick={copy}
-      aria-label={t("docs.copy.a11y", "Copy code")}
-    >
-      {done ? <Icons.Check /> : <Icons.Copy />}
-      {done ? t("docs.copy.copied", "Copied") : t("docs.copy.copy", "Copy")}
-    </button>
-  );
-}
+/* ── copy button ── shared with the rest of the site */
+export { CopyBtn };
 
 /* ── generic code block ── */
 export function Code({
@@ -439,7 +407,7 @@ export function InstallTabs({
       </div>
       <pre>
         <code>
-          <span className="tok-prompt">$ </span>
+          <span className="tok-prompt" />
           {tint(cmds[mgr], "bash", id + mgr)}
         </code>
       </pre>
@@ -581,10 +549,10 @@ export function FrameworkTabs({ children }: { children?: ReactNode }) {
             </button>
           ))}
         </div>
-        <span className="dx-code-spacer" />
         {active.file ? (
           <span className="dx-code-file">{active.file}</span>
         ) : null}
+        <span className="dx-code-spacer" />
         <CopyBtn text={trimmed} />
       </div>
       <pre>
@@ -736,15 +704,15 @@ export function Tabs({
             </button>
           ))}
         </div>
-        <span className="dx-code-spacer" />
         {active.file ? (
           <span className="dx-code-file">{active.file}</span>
         ) : null}
+        <span className="dx-code-spacer" />
         <CopyBtn text={trimmed} />
       </div>
       <pre>
         <code>
-          {active.terminal ? <span className="tok-prompt">$ </span> : null}
+          {active.terminal ? <span className="tok-prompt" /> : null}
           {tint(trimmed, active.lang, id + index)}
         </code>
       </pre>
@@ -789,13 +757,11 @@ export function Callout({
   return (
     <div className={"dx-callout " + kind}>
       <span className="dx-callout-icon">{ic}</span>
-      <div>
-        {title ? (
-          <p>
-            <strong>{title}</strong>
-          </p>
-        ) : null}
-        <div className="dx-callout-body">{children}</div>
+      {/* The title opens the note's first line; CSS runs the first paragraph
+          on after it. */}
+      <div className="dx-callout-body">
+        {title ? <strong className="dx-callout-title">{title} </strong> : null}
+        {children}
       </div>
     </div>
   );
@@ -923,6 +889,30 @@ export function Lede({ children }: { children: ReactNode }) {
 export function CardGrid({ children }: { children: ReactNode }) {
   return <div className="dx-card-grid">{children}</div>;
 }
+
+/** Set around cards that are the page's closing tiles (see CardTiles): what
+ *  to print over a card's title, given where the card leads. */
+const TileContext = createContext<((to: string) => string | null) | null>(null);
+
+/** The cards of an article's closing section, as tiles under the article: one
+ *  box each, with the part of the docs the page belongs to over its title.
+ *  `kickerOf` names that part; the page list knows it, and this file must not
+ *  import the page list (the page list imports the articles, which import
+ *  this file). */
+export function CardTiles({
+  kickerOf,
+  children,
+}: {
+  kickerOf: (to: string) => string | null;
+  children: ReactNode;
+}) {
+  return (
+    <TileContext.Provider value={kickerOf}>
+      <div className="dx-next-grid">{children}</div>
+    </TileContext.Provider>
+  );
+}
+
 export function Card({
   to,
   icon,
@@ -934,18 +924,33 @@ export function Card({
   title: ReactNode;
   desc: ReactNode;
 }) {
+  const { t } = useTranslation();
+  const kickerOf = useContext(TileContext);
+  const tile = kickerOf !== null;
+  // Only a docs page is something to "read"; the app and the download page
+  // keep the arrow alone.
+  const isDocsPage = !/^https?:\/\//.test(to) && !to.startsWith("/");
+  const kicker = kickerOf && isDocsPage ? kickerOf(to) : null;
   const inner = (
     <>
       {icon ? <span className="dx-card-ic">{icon}</span> : null}
-      <span className="dx-card-title">
-        {title} <Icons.ChevronRight className="arr" />
-      </span>
+      {kicker ? <span className="dx-card-k">{kicker}</span> : null}
+      {tile ? (
+        <h3 className="dx-card-title">{title}</h3>
+      ) : (
+        <span className="dx-card-title">{title}</span>
+      )}
       <p className="dx-card-desc">{desc}</p>
+      <span className="dx-card-go">
+        {isDocsPage ? t("docs.card.read", "Read") : null}
+        <Icons.Arrow aria-hidden="true" />
+      </span>
     </>
   );
+  const className = tile ? "dx-box dx-card is-tile" : "dx-card";
   if (/^https?:\/\//.test(to)) {
     return (
-      <a className="dx-card" href={to} target="_blank" rel="noreferrer">
+      <a className={className} href={to} target="_blank" rel="noreferrer">
         {inner}
       </a>
     );
@@ -953,7 +958,7 @@ export function Card({
   // Absolute in-app paths ("/download") route as-is; bare slugs are docs routes.
   const href = to.startsWith("/") ? to : "/docs/" + to;
   return (
-    <Link className="dx-card" to={href}>
+    <Link className={className} to={href}>
       {inner}
     </Link>
   );

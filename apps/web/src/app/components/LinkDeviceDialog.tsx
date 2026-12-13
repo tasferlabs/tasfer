@@ -3,6 +3,8 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
@@ -11,6 +13,7 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from "@/components/ui/drawer";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,11 +21,12 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  ClipboardPaste,
   Fingerprint,
   QrCode,
+  RectangleEllipsis,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -48,6 +52,7 @@ import {
   pairErrorMessage,
   pairRetryDelay,
 } from "../pairing";
+import { SheetHeader } from "./PageDialogShell";
 import { QRScannerView } from "./QRScannerView";
 
 interface LinkDeviceDialogProps {
@@ -422,45 +427,98 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
 
   // The connecting step centres its own copy under the spinner, so the heading
   // stays only as the surface's accessible name.
-  const header = (
-    <div
-      className={cn(
-        "flex flex-col gap-1",
-        (step === "connecting" || step === "enrolling") && "sr-only",
-      )}
-    >
-      <Title className="text-[19px] font-semibold tracking-tight">{title}</Title>
-      {description && (
-        <Description className="text-sm text-muted-foreground">
-          {description}
-        </Description>
-      )}
-    </div>
-  );
+  const waiting = step === "connecting" || step === "enrolling";
+  // Steps you can walk back out of; the rest only close.
+  const canGoBack = step === "show" || step === "enter";
+
+  const stack = "flex flex-col gap-3.5 mobile:gap-[18px] material:gap-4";
+  const mainSize = isMobile ? "lg" : "default";
+
+  /**
+   * The buttons that end a step. Apple: full-width pills side by side, with
+   * the round button in the top bar as the way back. Material: the step's
+   * main action is one full-width button (`"main"`); copy, done and the like
+   * are text buttons at the end (`"text"`). Desktop: bottom right, Back first.
+   */
+  function stepActions(buttons: React.ReactNode, kind: "main" | "text" = "main") {
+    if (isMobile) {
+      return buttons ? (
+        <div
+          data-buttons={kind === "text" ? "text" : undefined}
+          className={cn(
+            "grid grid-flow-col auto-cols-fr gap-2.5",
+            kind === "text"
+              ? // A text button's label sits 12px inside it: 24px from the edge.
+                "material:flex material:justify-end material:gap-2 material:px-1"
+              : "material:px-4",
+          )}
+        >
+          {buttons}
+        </div>
+      ) : null;
+    }
+    return (
+      <DialogFooter>
+        {canGoBack && (
+          <Button variant="ghost" className="me-auto" onClick={goBack}>
+            {t("common.back", "Back")}
+          </Button>
+        )}
+        {buttons}
+      </DialogFooter>
+    );
+  }
 
   // --- Steps ---
 
+  const chooseOptions = [
+    {
+      icon: QrCode,
+      label: t("device.showCode", "Show a code on this device"),
+      onClick: handleShow,
+    },
+    {
+      icon: RectangleEllipsis,
+      label: t("device.enterCode", "Enter a code from another device"),
+      onClick: () => {
+        // Phones have a camera to hand; elsewhere the scanner would only
+        // greet the user with a permission prompt or "no camera".
+        setScanning(isMobile);
+        setStep("enter");
+      },
+    },
+  ];
+
   const chooseStep = (
     <>
-      <div className="flex flex-col gap-2">
-        <Button className="w-full" onClick={handleShow} loading={isCreating}>
-          {t("device.showCode", "Show a code on this device")}
-        </Button>
-        <Button variant="outline" className="w-full" onClick={() => {
-            // Phones have a camera to hand; elsewhere the scanner would only
-            // greet the user with a permission prompt or "no camera".
-            setScanning(isMobile);
-            setStep("enter");
-          }}>
-          {t("device.enterCode", "Enter a code from another device")}
-        </Button>
+      {/* Apple: one curved card of rows. Material: plain rows of the sheet.
+          Desktop: plain rows. */}
+      <div className={isMobile ? "list-card" : "flex flex-col gap-0.5"}>
+        {chooseOptions.map(({ icon: Icon, label, onClick }) => (
+          <button
+            key={label}
+            type="button"
+            data-icon
+            className="list-row disabled:opacity-50"
+            onClick={onClick}
+            disabled={isCreating}
+          >
+            <Icon />
+            <span className="min-w-0 flex-1">{label}</span>
+            {/* Material rows do not end in a chevron. */}
+            <span className="text-muted-foreground/60 material:hidden">
+              <ChevronRight className="size-3.5 rtl:rotate-180" />
+            </span>
+          </button>
+        ))}
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-border pt-3.5">
+      <div className="flex flex-col gap-1 mobile:px-4">
         <button
           type="button"
           onClick={() => setShowWhat((v) => !v)}
-          className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          aria-expanded={showWhat}
+          className="chrome-text-xs flex items-center gap-1.5 self-start rounded-control text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring mobile:min-h-11 material:min-h-12"
         >
           {showWhat ? (
             <ChevronDown className="size-3.5" />
@@ -470,7 +528,7 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
           {t("device.whatLinkingDoes", "What linking does")}
         </button>
         {showWhat && (
-          <div className="flex flex-col gap-2 ps-5 text-xs leading-relaxed text-muted-foreground">
+          <div className="chrome-text-xs flex flex-col gap-2 ps-5 text-muted-foreground">
             <p>
               {t(
                 "device.intro",
@@ -489,7 +547,7 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
     </>
   );
 
-  const qrSize = isMobile ? 196 : 172;
+  const qrSize = isMobile ? 192 : 172;
 
   // QR and code together rather than behind tabs: this is a one-to-one
   // handover, so the other device should be able to take whichever it can.
@@ -506,95 +564,73 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
           />
         ) : (
           <div
-            className="animate-pulse rounded-2xl bg-muted"
+            className="animate-pulse rounded-(--radius-panel) bg-pressed mobile:rounded-(--radius-card) material:rounded-2xl"
             style={{ width: qrSize + 28, height: qrSize + 28 }}
           />
         )}
       </div>
 
+      {/* Material: the code sits in an outlined field, 24px in. */}
       <div
         dir="ltr"
         className={cn(
-          "rounded-lg border border-border bg-muted px-3.5 py-3 font-mono text-[13px] leading-[1.6] tracking-[0.06em] break-all",
+          "surface-well chrome-text-sm rounded-(--radius-control) px-3.5 py-3 text-start font-mono leading-[1.6] tracking-[0.06em] break-all mobile:rounded-[22px] mobile:px-4 material:mx-4 material:rounded-(--radius-field) material:border material:border-edge material:bg-transparent material:shadow-none",
           expired ? "text-muted-foreground" : "text-foreground",
         )}
       >
         {invite ? encodeInvite(invite) : "…"}
       </div>
 
-      <div className="grid grid-flow-col auto-cols-fr gap-2">
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={handleCopy}
-          disabled={!invite}
-        >
-          {copied ? t("common.copied", "Copied") : t("device.copyCode", "Copy code")}
-        </Button>
-        {expired && (
-          <Button className="w-full" onClick={handleShow} loading={isCreating}>
-            {t("device.newCode", "New code")}
+      {errorMsg && (
+        <p className="chrome-text-xs text-destructive mobile:px-4">{errorMsg}</p>
+      )}
+
+      <div className="chrome-text-xs flex items-center gap-2 text-muted-foreground mobile:justify-center material:justify-start material:px-4">
+        <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-muted-foreground" />
+        {t("device.waiting", "Waiting for the other device")}
+      </div>
+
+      {stepActions(
+        <>
+          <Button
+            variant="secondary"
+            size={mainSize}
+            onClick={handleCopy}
+            disabled={!invite}
+          >
+            {copied ? t("common.copied", "Copied") : t("device.copyCode", "Copy code")}
           </Button>
-        )}
-      </div>
-
-      {errorMsg && <p className="text-xs text-destructive">{errorMsg}</p>}
-
-      <div className="flex items-center justify-between border-t border-border pt-3.5">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
-          {t("device.waiting", "Waiting for the other device")}
-        </div>
-        <button
-          type="button"
-          onClick={goBack}
-          className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
-          {t("common.back", "Back")}
-        </button>
-      </div>
+          {expired && (
+            <Button size={mainSize} onClick={handleShow} loading={isCreating}>
+              {t("device.newCode", "New code")}
+            </Button>
+          )}
+        </>,
+        "text",
+      )}
     </>
   );
-
-  const enterTab = (tab: "paste" | "scan") => {
-    const selected = (tab === "scan") === scanning;
-    return (
-      <button
-        type="button"
-        role="tab"
-        aria-selected={selected}
-        onClick={() => {
-          setErrorMsg("");
-          setScanning(tab === "scan");
-        }}
-        className={cn(
-          "flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
-          selected
-            ? "bg-background text-foreground shadow-sm"
-            : "text-muted-foreground hover:text-foreground",
-        )}
-      >
-        {tab === "scan" ? (
-          <QrCode className="size-3.5" />
-        ) : (
-          <ClipboardPaste className="size-3.5" />
-        )}
-        {tab === "scan"
-          ? t("scanner.scanQR", "Scan QR")
-          : t("onboarding.pasteCode", "Paste code")}
-      </button>
-    );
-  };
 
   // Same switcher as joining a space, so both "take a code" screens read alike.
   const enterStep = (
     <>
-      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-        {enterTab("scan")}
-        {enterTab("paste")}
-      </div>
+      <Tabs
+        value={scanning ? "scan" : "paste"}
+        onValueChange={(value) => {
+          setErrorMsg("");
+          setScanning(value === "scan");
+        }}
+        className="material:px-4"
+      >
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="scan">{t("scanner.scanQR", "Scan QR")}</TabsTrigger>
+          <TabsTrigger value="paste">
+            {t("onboarding.pasteCode", "Paste code")}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 material:px-4">
         {scanning ? (
           <QRScannerView
             onScan={handleScan}
@@ -611,81 +647,88 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
             }}
             rows={2}
             autoFocus
+            aria-invalid={!!errorMsg}
             placeholder={t("device.codePlaceholder", "Paste the device code")}
-            className={cn(
-              "resize-none font-mono text-sm tracking-[0.06em] break-all",
-              errorMsg && "border-destructive",
-            )}
+            className="chrome-text-sm resize-none font-mono tracking-[0.06em] break-all"
           />
         )}
-        {errorMsg && <p className="text-xs text-destructive">{errorMsg}</p>}
-      </div>
-
-      <div className="flex items-center justify-between border-t border-border pt-3.5">
-        <button
-          type="button"
-          onClick={goBack}
-          className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-        >
-          {t("common.back", "Back")}
-        </button>
-        {!scanning && (
-          <Button size="sm" disabled={!code.trim()} onClick={() => acceptCode(code)}>
-            {t("device.link", "Link device")}
-          </Button>
+        {errorMsg && (
+          <p className="chrome-text-xs text-destructive apple-phone:px-4">
+            {errorMsg}
+          </p>
         )}
       </div>
+
+      {stepActions(
+        !scanning && (
+          <Button
+            size={mainSize}
+            disabled={!code.trim()}
+            onClick={() => acceptCode(code)}
+          >
+            {t("device.link", "Link device")}
+          </Button>
+        ),
+      )}
     </>
   );
 
   // Two waits, one shape. The second is the one that matters: the handshake is
   // done and the account is on its way over, so it says so rather than leaving
   // "Connecting" up over a connection that already succeeded.
+  // Material: Cancel is a text button.
   const waitingStep = (label: string) => (
-    <div className="flex flex-col items-center gap-4 py-6 text-center">
-      <span className="size-6 animate-spin rounded-full border-2 border-border border-t-primary" />
+    <div
+      data-buttons="text"
+      className="flex flex-col items-center gap-4 py-6 text-center material:px-4"
+    >
+      <span className="size-6 animate-spin rounded-full border-2 border-hairline border-t-foreground/60" />
       <div className="flex flex-col gap-1">
-        <p className="text-sm font-medium">{waitTitle(label)}</p>
-        <p className="text-sm text-muted-foreground">{waitSubtitle}</p>
+        <p className="chrome-text font-medium">{waitTitle(label)}</p>
+        <p className="chrome-text-sm text-muted-foreground">{waitSubtitle}</p>
       </div>
       {/* A wait with no way out is the worst of the failure modes: nothing here
           finishes on its own if the other device never comes back. */}
-      <button
-        type="button"
-        onClick={goBack}
-        className="text-xs text-muted-foreground transition-colors hover:text-foreground"
-      >
+      <Button variant="secondary" onClick={goBack}>
         {t("common.cancel", "Cancel")}
-      </button>
+      </Button>
     </div>
   );
 
+  // Material: a plain two-line row of the sheet, with a 40px tonal mark.
   const doneStep = (
     <>
-      <div className="flex items-center gap-3 rounded-lg border border-border bg-muted px-4 py-3">
-        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-          <Check className="size-3.5" />
+      <div
+        className={cn(
+          "flex min-h-[52px] items-center gap-3 px-3 py-2 mobile:px-4 material:min-h-[72px] material:gap-4",
+          isMobile
+            ? "list-card flex-row"
+            : "surface-well rounded-(--radius-control)",
+        )}
+      >
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-foreground/10 material:size-10 material:bg-tonal material:text-on-tonal">
+          <Check className="size-3.5 material:size-5" />
         </span>
         <div className="flex min-w-0 flex-col">
-          <p className="truncate text-sm font-medium">
+          <p className="chrome-text truncate font-medium material:font-normal">
             {peerName || t("device.newDevice", "New device")}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="chrome-text-xs text-muted-foreground material:text-[14px] material:leading-5">
             {t("device.linkedJustNow", "Linked just now")}
           </p>
         </div>
       </div>
-      <div className="flex justify-end border-t border-border pt-3.5">
-        <Button size="sm" onClick={() => onOpenChange(false)}>
+      {stepActions(
+        <Button size={mainSize} onClick={() => onOpenChange(false)}>
           {t("common.done", "Done")}
-        </Button>
-      </div>
+        </Button>,
+        "text",
+      )}
     </>
   );
 
-  const body = (
-    <div className="flex flex-col gap-4">
-      {header}
+  const steps = (
+    <>
       {step === "choose" && chooseStep}
       {step === "show" && showStep}
       {step === "enter" && enterStep}
@@ -694,7 +737,7 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
       {step === "enrolling" &&
         waitingStep(t("device.enrolling", "Setting up this device"))}
       {step === "done" && doneStep}
-    </div>
+    </>
   );
 
   if (isMobile) {
@@ -706,8 +749,42 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
         // sits still until it is used or the step is left by the Back button.
         dirty={step === "enter" && !scanning && code.trim() !== ""}
       >
-        <DrawerContent {...describedBy}>
-          <div className="mx-auto w-full max-w-sm px-4 pt-4 pb-6">{body}</div>
+        <DrawerContent fit {...describedBy}>
+          {waiting ? (
+            <Title className="sr-only">{title}</Title>
+          ) : (
+            // Apple: a round button (back inside a step, close otherwise) and
+            // the title, which may wrap. Material: the title at the start,
+            // with an arrow before it inside a step.
+            <SheetHeader
+              title={title}
+              titleClassName="whitespace-normal text-balance apple-phone:leading-tight"
+              leading={canGoBack ? "back" : "close"}
+              onLeading={
+                canGoBack ? goBack : () => void handleOpenChange(false)
+              }
+            />
+          )}
+          {/* Material: rows bring 16px of their own, so 8px here puts their
+              icons 24px in, under the title. */}
+          <div
+            className={cn(
+              stack,
+              "px-3 pt-1.5 pb-[30px] material:px-2 material:pt-0 material:pb-4",
+            )}
+          >
+            {description && (
+              <Description
+                className={cn(
+                  "px-4 text-center tabular-nums material:text-start",
+                  waiting && "sr-only",
+                )}
+              >
+                {description}
+              </Description>
+            )}
+            {steps}
+          </div>
         </DrawerContent>
       </Drawer>
     );
@@ -715,8 +792,14 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="gap-0 sm:max-w-[460px]" {...describedBy}>
-        {body}
+      <DialogContent {...describedBy}>
+        <DialogHeader className={cn(waiting && "sr-only")}>
+          <Title>{title}</Title>
+          {description && (
+            <Description className="tabular-nums">{description}</Description>
+          )}
+        </DialogHeader>
+        {steps}
       </DialogContent>
     </Dialog>
   );
@@ -726,6 +809,9 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
  * The device code as a QR, wearing the owner's face. A space invite's QR is
  * bare, and that difference is the point: this code hands over a person, not a
  * room. The badge costs error correction, hence level "Q".
+ *
+ * The tile stays white in both themes: a QR needs dark squares on a light
+ * ground to scan reliably.
  */
 function IdentityQR({
   value,
@@ -743,7 +829,9 @@ function IdentityQR({
   return (
     <div
       className={cn(
-        "relative rounded-2xl border border-border bg-white p-3.5 shadow-sm transition-opacity",
+        // Material: 16px corners. The tile stays white there too, so the
+        // code scans.
+        "relative rounded-(--radius-panel) bg-white p-3.5 shadow-edge transition-opacity mobile:rounded-(--radius-card) material:rounded-2xl",
         dimmed && "opacity-40",
       )}
     >

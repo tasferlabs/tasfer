@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { DateTimeInputGroup } from './DateTimeInputGroup';
 import { DateTimePickerOverlay } from './DateTimePickerOverlay';
 import { getLuxon, toNumberOrNull } from './utils';
+import { formatDatePreferred, formatTimePreferred } from '@/lib/dateTimePreferences';
 
 type BaseProp = {
   value: string | null;
@@ -23,6 +24,20 @@ type BaseProp = {
   minDate?: string | null;
   timezone: string;
   onChange: (value: string | null) => void;
+  /**
+   * `field` (default) is the typed field with its calendar button. `row` is a
+   * list row for a phone card: the label at the start, the value in grey at the
+   * end, and a tap opens the picker. Put it straight inside a `list-card`.
+   */
+  variant?: 'field' | 'row';
+  /** Row only: shown at the end instead of the formatted value. */
+  valueLabel?: React.ReactNode;
+  /**
+   * Row only: an icon at the start of the row, before the label. Pass a bare
+   * icon element; the shared `list-row` sizes and colours it. Give it
+   * `hidden material:block` to show it on the Material look only.
+   */
+  icon?: React.ReactNode;
 };
 
 type DateProp = BaseProp & {
@@ -57,6 +72,9 @@ const EgDateTimePicker = React.forwardRef(
       maxDate: maxDateProp = '9999-12-31',
       minDate: minDateProp = '0001-01-01',
       timezone,
+      variant = 'field',
+      valueLabel,
+      icon,
     }: DateTimePickerProp,
     ref
   ) => {
@@ -238,14 +256,64 @@ const EgDateTimePicker = React.forwardRef(
       [timezone, type]
     );
 
+    const overlay = (
+      <DateTimePickerOverlay
+        open={datePickerOpen}
+        onClose={() => setDatePickerOpen(false)}
+        selectedYear={selectedYear}
+        selectedMonth={selectedMonth}
+        selectedDay={selectedDay}
+        setSelectedYear={setSelectedYear}
+        setSelectedMonth={setSelectedMonth}
+        setSelectedDay={setSelectedDay}
+        selectedHour={selectedHour}
+        selectedMinute={selectedMinute}
+        setSelectedHour={setSelectedHour}
+        setSelectedMinute={setSelectedMinute}
+        value={computeValue}
+        id={id}
+        timezone={timezone}
+        type={type}
+        maxDate={maxDate}
+        minDate={minDate}
+      />
+    );
+
+    if (variant === 'row') {
+      return (
+        <>
+          <button
+            type="button"
+            ref={ref as React.Ref<HTMLButtonElement>}
+            className={cn('list-row', className)}
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-expanded={datePickerOpen}
+            onClick={() => setDatePickerOpen(true)}
+            onBlur={onBlur}
+          >
+            {icon}
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {/* Material: what a row says at its end is 14/20. */}
+            <span className="min-w-0 shrink truncate text-muted-foreground tabular-nums material:text-[14px] material:leading-5">
+              {valueLabel ?? formatRowValue(computeValue, timezone, type) ?? t('calendar.noDate', 'No date')}
+            </span>
+          </button>
+          {overlay}
+        </>
+      );
+    }
+
     return (
       <div className={cn(fullWidth ? 'w-full' : 'w-fit', className)} ref={ref as React.Ref<HTMLDivElement>}>
         <div
           className={cn(
-            'flex items-center gap-2 rounded-md border border-input dark:bg-input/30 bg-transparent px-2.5 shadow-xs cursor-text relative',
-            'transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
+            // The same box as the shared text field: page colour inside a
+            // panel, hairline border, 32px (44px on a phone).
+            'flex items-center gap-2 rounded-(--radius-field) border border-input bg-background px-(--field-px) cursor-text relative',
+            'transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring',
             error && 'border-destructive aria-invalid:ring-destructive/20',
-            size === 'small' ? 'h-9' : 'h-10'
+            size === 'small' ? 'h-(--field-h)' : 'h-10 mobile:h-11'
           )}
           onClick={() => inputRef.current?.focus()}
         >
@@ -318,26 +386,7 @@ const EgDateTimePicker = React.forwardRef(
             </Button>
           </div>
         </div>
-        <DateTimePickerOverlay
-          open={datePickerOpen}
-          onClose={() => setDatePickerOpen(false)}
-          selectedYear={selectedYear}
-          selectedMonth={selectedMonth}
-          selectedDay={selectedDay}
-          setSelectedYear={setSelectedYear}
-          setSelectedMonth={setSelectedMonth}
-          setSelectedDay={setSelectedDay}
-          selectedHour={selectedHour}
-          selectedMinute={selectedMinute}
-          setSelectedHour={setSelectedHour}
-          setSelectedMinute={setSelectedMinute}
-          value={computeValue}
-          id={id}
-          timezone={timezone}
-          type={type}
-          maxDate={maxDate}
-          minDate={minDate}
-        />
+        {overlay}
         {React.isValidElement(helperText) ? (
           helperText
         ) : typeof helperText === 'string' && !!helperText ? (
@@ -349,5 +398,19 @@ const EgDateTimePicker = React.forwardRef(
     );
   }
 );
+
+/** "Mon, Dec 7 · 13:00", in the reader's own date and time settings. */
+function formatRowValue(value: string | null, timezone: string, type: 'date' | 'datetime' | 'time'): string | null {
+  if (!value) return null;
+  const luxon = getLuxon(value, timezone);
+  if (!luxon.isValid) return null;
+  // The wall clock of the display zone, as a local Date the formatters can read.
+  const wall = new Date(luxon.year, luxon.month - 1, luxon.day, luxon.hour, luxon.minute);
+  const date = formatDatePreferred(wall, { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = formatTimePreferred(wall, { hour: 'numeric', minute: '2-digit' });
+  if (type === 'date') return date;
+  if (type === 'time') return time;
+  return `${date} · ${time}`;
+}
 
 export default React.memo(EgDateTimePicker);

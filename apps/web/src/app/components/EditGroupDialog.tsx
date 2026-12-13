@@ -1,6 +1,15 @@
 import type React from "react";
-import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, MoreVertical, Pause, Play } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import {
+  Archive,
+  ChevronDown,
+  ChevronRight,
+  Lock,
+  MoreVertical,
+  Pause,
+  Play,
+  UserPlus,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useForm } from "react-hook-form";
@@ -18,15 +27,10 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,6 +44,7 @@ import {
   useGetSpaceMembers,
   useCanMakeSpacePersonal,
   useMakeSpacePersonal,
+  useArchiveSpace,
   type ISpace,
 } from "../api/spaces.api";
 import { useConfirmation } from "./ConfirmationDialog";
@@ -54,6 +59,19 @@ import { DeviceCountBadge } from "./DeviceCountBadge";
 import type { ISpaceMember, ISpacePerson } from "../api/spaces.api";
 import { getMemberSyncStatus, useSetMemberSyncPaused } from "../api/spaces.api";
 import useMobileLayout from "../hooks/useMobileLayout";
+import usePhoneLook from "../hooks/usePhoneLook";
+import { SheetHeader } from "./PageDialogShell";
+
+/**
+ * Material draws the small grey label over a list as a section label: 14/20
+ * medium in a 48px row. Added to a label's own classes; it does nothing on
+ * Apple or desktop.
+ */
+const MATERIAL_LABEL =
+  "material:flex material:h-12 material:items-center material:pt-2 material:pb-0 material:text-[14px] material:leading-5 material:font-medium";
+
+/** Material: the second line of a two-line tile is 14/20. */
+const MATERIAL_SECOND_LINE = "material:text-[14px] material:leading-5";
 
 interface EditGroupDialogProps {
   spaceId: string;
@@ -70,25 +88,69 @@ export function EditGroupDialog({
 }: EditGroupDialogProps) {
   const { t } = useTranslation();
   const { isMobile } = useMobileLayout();
+  // Material swaps the bottom sheet for a full-screen dialog, so this reads
+  // the look. Everything else is in the classes.
+  const full = usePhoneLook() === "material";
   // An edited-but-unsaved name, reported up from the tab that owns the field so
   // the drawer can refuse to be swiped away over it. The footer's Close button
   // stays the deliberate way out.
   const [nameEdited, setNameEdited] = useState(false);
 
-  const content = (
-    <Tabs defaultValue="general">
-      <TabsList className="grid w-full grid-cols-2">
-        <TabsTrigger value="general">{t("common.general", "General")}</TabsTrigger>
-        <TabsTrigger value="members">{t("space.sharing", "Sharing")}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="general">
+  // Phone: the header's Done button saves a changed name on its way out, so
+  // it submits the General tab's form by id and shows its progress.
+  const nameFormId = useId();
+  const [nameSaving, setNameSaving] = useState(false);
+
+  const [tab, setTab] = useState("general");
+  const close = () => onOpenChange(false);
+
+  // Phone: the General tab ends in a red "Archive space" row, as drawn. Desktop
+  // keeps it in the space's menu. Same question and same call as that menu.
+  const { getConfirmation } = useConfirmation();
+  const { mutate: archiveSpace, isPending: isArchiving } = useArchiveSpace();
+  async function handleArchive() {
+    const confirmed = await getConfirmation({
+      title: t("space.archiveSpace", "Archive space"),
+      description: t(
+        "space.confirmArchiveSpace",
+        "Archiving deletes nothing. It hides this space on all your devices and stops syncing it — your copy and every member's stay put. Restore it anytime.",
+      ),
+      confirmText: t("common.archive", "Archive"),
+      cancelText: t("common.cancel", "Cancel"),
+    });
+    if (!confirmed) return;
+    archiveSpace(spaceId);
+    close();
+  }
+
+  // Material draws these as tabs under the top bar; everywhere else the
+  // `underline` list looks like the plain segmented one.
+  const tabList = (
+    <TabsList variant="underline" className="grid w-full grid-cols-2">
+      <TabsTrigger value="general">
+        {t("common.general", "General")}
+      </TabsTrigger>
+      <TabsTrigger value="members">
+        {t("space.sharing", "Sharing")}
+      </TabsTrigger>
+    </TabsList>
+  );
+
+  // Material: the panels scroll under the tabs, so each is as tall as what is
+  // in it instead of filling the screen.
+  const tabPanels = (
+    <>
+      <TabsContent value="general" className="material:flex-none">
         <GeneralTab
           spaceId={spaceId}
           open={open}
           onEditedChange={setNameEdited}
+          formId={nameFormId}
+          onSavingChange={setNameSaving}
+          onDone={isMobile ? close : undefined}
         />
       </TabsContent>
-      <TabsContent value="members">
+      <TabsContent value="members" className="material:flex-none">
         <MembersTab
           spaceId={spaceId}
           open={open}
@@ -98,24 +160,79 @@ export function EditGroupDialog({
           }}
         />
       </TabsContent>
-    </Tabs>
+    </>
   );
 
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange} dirty={nameEdited}>
-        <DrawerContent>
-          <div className="mx-auto w-full max-w-sm pb-6">
-            <DrawerHeader>
-              <DrawerTitle>{t("space.settings", "Space settings")}</DrawerTitle>
-            </DrawerHeader>
-            <div className="px-4">{content}</div>
-            <DrawerFooter className="pt-4">
-              <Button variant="outline" onClick={() => onOpenChange(false)}>
-                {t("common.close", "Close")}
-              </Button>
-            </DrawerFooter>
-          </div>
+      <Drawer
+        open={open}
+        onOpenChange={onOpenChange}
+        dirty={nameEdited}
+        // A full-screen dialog is closed with its X, not dragged away.
+        handleOnly={full}
+      >
+        <DrawerContent fit={!full} fullScreen>
+          {/* Apple: a sheet with the tabs as a segmented control in its body.
+              Material: a full-screen dialog whose bar and tabs stay put while
+              the lists under them scroll. */}
+          <Tabs
+            value={tab}
+            onValueChange={setTab}
+            className="gap-0 material:min-h-0 material:flex-1"
+          >
+            {/* Close, the title, and Done. Done is the one main action on both
+                tabs. On General it submits the name form: a changed name is
+                saved first, an invalid one keeps the sheet open with its
+                message. */}
+            <SheetHeader
+              title={t("space.settings", "Space settings")}
+              onLeading={close}
+              fullScreen
+              action={
+                tab === "general" ? (
+                  <Button
+                    type="submit"
+                    form={nameFormId}
+                    loading={nameSaving}
+                    // Keep focus in the name field while Done is pressed. The
+                    // sheet moves when the field loses focus, and a button
+                    // that moves away mid-press never gets its click.
+                    onMouseDown={(e) => e.preventDefault()}
+                  >
+                    {t("common.done", "Done")}
+                  </Button>
+                ) : (
+                  <Button type="button" onClick={close}>
+                    {t("common.done", "Done")}
+                  </Button>
+                )
+              }
+            />
+            <div className="shrink-0 px-3 pt-1.5 material:p-0">{tabList}</div>
+            <div className="flex flex-col gap-[18px] px-3 pt-[18px] pb-[30px] material:min-h-0 material:flex-1 material:gap-4 material:overflow-y-auto material:px-4 material:pt-1 material:pb-4">
+              {tabPanels}
+              {/* Archiving is about the space itself, so it closes the General
+                  tab only. Sharing is about people, and ends on the invite
+                  row. */}
+              {tab === "general" && (
+                <div className="list-card shrink-0">
+                  <button
+                    type="button"
+                    className="list-row text-destructive disabled:opacity-50"
+                    disabled={isArchiving}
+                    onClick={handleArchive}
+                  >
+                    {/* Material tiles start with an icon. */}
+                    <Archive className="apple-phone:hidden" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {t("space.archiveSpace", "Archive space")}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </Tabs>
         </DrawerContent>
       </Drawer>
     );
@@ -124,8 +241,13 @@ export function EditGroupDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="sr-only">{t("space.settings", "Space settings")}</DialogTitle>
-        {content}
+        <DialogHeader>
+          <DialogTitle>{t("space.settings", "Space settings")}</DialogTitle>
+        </DialogHeader>
+        <Tabs value={tab} onValueChange={setTab} className="gap-3.5">
+          {tabList}
+          {tabPanels}
+        </Tabs>
       </DialogContent>
     </Dialog>
   );
@@ -137,11 +259,23 @@ function GeneralTab({
   spaceId,
   open,
   onEditedChange,
+  formId,
+  onSavingChange,
+  onDone,
 }: {
   spaceId: string;
   open: boolean;
   /** Reports an unsaved edit to the name, which pins the drawer open. */
   onEditedChange: (edited: boolean) => void;
+  /** Lets a button outside the form (the sheet's Done) submit it. */
+  formId: string;
+  /** Reports that the name is being saved, for that outside button. */
+  onSavingChange: (saving: boolean) => void;
+  /**
+   * Phone: called once there is nothing left to save, so the sheet can close.
+   * When set, the form has no button of its own.
+   */
+  onDone?: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -186,32 +320,81 @@ function GeneralTab({
     return () => onEditedChange(false);
   }, [nameEdited, onEditedChange]);
 
+  useEffect(() => {
+    onSavingChange(isUpdating);
+    return () => onSavingChange(false);
+  }, [isUpdating, onSavingChange]);
+
   function onSubmit(data: z.infer<typeof FormSchema>) {
-    updateSpace({ id: spaceId, name: data.name });
+    // Done on an untouched name only closes.
+    if (onDone && !form.formState.isDirty) {
+      onDone();
+      return;
+    }
+    updateSpace(
+      { id: spaceId, name: data.name },
+      onDone ? { onSuccess: onDone } : undefined,
+    );
   }
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pt-4">
+      <form
+        id={formId}
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="flex flex-col gap-3.5 mobile:gap-[18px]"
+      >
         <FormField
           control={form.control}
           name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t("common.name", "Name")}</FormLabel>
-              <Input {...field} placeholder={t("space.spaceName", "Space name")} />
-              <FormMessage />
-            </FormItem>
-          )}
+          render={({ field }) =>
+            onDone ? (
+              // Phone: a small grey label over a one-row card, the way the
+              // add-space sheet draws its name field. Material: a section
+              // label over an outlined field.
+              <FormItem className="gap-2 material:gap-0">
+                <FormLabel
+                  className={cn(
+                    "chrome-text-xs px-4 font-normal text-muted-foreground",
+                    MATERIAL_LABEL,
+                  )}
+                >
+                  {t("common.name", "Name")}
+                </FormLabel>
+                <div className="list-card material:overflow-visible material:rounded-(--radius-field)">
+                  <div className="list-row material:rounded-(--radius-field) material:border material:border-edge material:bg-transparent material:focus-within:border-primary material:has-aria-invalid:border-destructive">
+                    <input
+                      {...field}
+                      id={`${formId}-name`}
+                      aria-label={t("common.name", "Name")}
+                      placeholder={t("space.spaceName", "Space name")}
+                      className="h-8 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+                    />
+                  </div>
+                </div>
+                <FormMessage className="px-4 material:pt-1" />
+              </FormItem>
+            ) : (
+              <FormItem className="gap-1.5">
+                <FormLabel>{t("common.name", "Name")}</FormLabel>
+                <Input
+                  {...field}
+                  placeholder={t("space.spaceName", "Space name")}
+                />
+                <FormMessage />
+              </FormItem>
+            )
+          }
         />
 
-        <Button
-          type="submit"
-          loading={isUpdating}
-          className="w-full"
-        >
-          {t("common.update", "Update")}
-        </Button>
+        {/* Desktop: Update, bottom right. Phone: the sheet's Done saves. */}
+        {!onDone && (
+          <div className="mt-1 flex justify-end">
+            <Button type="submit" loading={isUpdating}>
+              {t("common.update", "Update")}
+            </Button>
+          </div>
+        )}
       </form>
     </Form>
   );
@@ -240,13 +423,11 @@ function MemberAvatar({
   avatar,
   name,
   onClick,
-  presence,
   deviceCount = 1,
 }: {
   avatar?: string | null;
   name?: string | null;
   onClick: (event: React.MouseEvent) => void;
-  presence?: Presence;
   /** Devices this person is in the space from — counted on a corner badge. */
   deviceCount?: number;
 }) {
@@ -254,21 +435,20 @@ function MemberAvatar({
   return (
     <div className="relative shrink-0">
       <div
-        className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-medium overflow-hidden"
-        style={{ cursor: avatar ? "pointer" : undefined }}
+        // Material: the 40px mark of a two-line tile.
+        className="chrome-text-xs flex size-7 items-center justify-center overflow-hidden rounded-full avatar-tint material:size-10 material:text-[15px] material:font-medium"
+        style={{ cursor: "pointer" }}
+        // Lets the shared press feedback treat it as a control (see press.ts).
+        data-pressable=""
         onClick={onClick}
       >
         {avatarUrl ? (
-          <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+          <img src={avatarUrl} alt="" className="size-full object-cover" />
         ) : (
           name?.charAt(0).toUpperCase() || "?"
         )}
       </div>
-      {/* Top corner: the presence dot already owns the bottom one. */}
       <DeviceCountBadge count={deviceCount} placement="top" />
-      {presence === "online" && (
-        <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-green-500 ring-2 ring-background" />
-      )}
     </div>
   );
 }
@@ -304,11 +484,11 @@ function DeviceRow({
   const { t } = useTranslation();
   const online = getPresence(device.lastSeen) === "online";
   return (
-    <li className="flex items-center gap-2 py-1 text-xs">
+    <li className="chrome-text-xs flex items-center gap-2 py-1">
       <span
         className={cn(
           "size-1.5 shrink-0 rounded-full",
-          online ? "bg-green-500" : "bg-muted-foreground/40",
+          online ? "bg-primary" : "bg-muted-foreground/40",
         )}
       />
       <span className="truncate">
@@ -348,6 +528,7 @@ function MemberSyncButton({
   member: ISpacePerson;
 }) {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
   const { getConfirmation } = useConfirmation();
   const { mutate, isPending } = useSetMemberSyncPaused();
   // A member who never set a name still has to be nameable in a question about
@@ -399,11 +580,13 @@ function MemberSyncButton({
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          // 44px on phone: this is a tap target of its own inside the row.
+          size={isMobile ? "icon" : "icon-sm"}
+          className="text-muted-foreground"
           disabled={isPending}
           aria-label={t("space.memberActions", "Actions for {{name}}", { name })}
         >
-          <MoreVertical className="size-4" aria-hidden />
+          <MoreVertical className="size-4 material:size-6" aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -433,7 +616,7 @@ function MemberRow({
   member: ISpacePerson;
   spaceId: string;
   dimmed?: boolean;
-  onPreview: (avatar: string, name: string | null) => void;
+  onPreview: (avatar: string | null, name: string | null) => void;
   /** Public key of the device this app runs on, when known. */
   selfDeviceId?: string;
 }) {
@@ -472,19 +655,24 @@ function MemberRow({
       <MemberAvatar
         avatar={member.userAvatar}
         name={member.userName}
-        presence={presence}
         deviceCount={deviceCount}
         onClick={(event) => {
-          if (!member.userAvatar) return;
           // Inside an expandable row the avatar keeps its own job: opening the
           // picture, not the device list.
           event.stopPropagation();
-          onPreview(member.userAvatar, member.userName);
+          onPreview(member.userAvatar ?? null, member.userName);
         }}
       />
       <div className="min-w-0 flex-1 text-start">
-        <p className="text-sm font-medium truncate">{member.userName}</p>
-        <p className="text-xs text-muted-foreground truncate">
+        <p className="chrome-text truncate font-medium material:font-normal">
+          {member.userName}
+        </p>
+        <p
+          className={cn(
+            "chrome-text-xs truncate text-muted-foreground tabular-nums",
+            MATERIAL_SECOND_LINE,
+          )}
+        >
           {member.lastSeen ? (
             <RelativeDate date={member.lastSeen} />
           ) : (
@@ -493,6 +681,13 @@ function MemberRow({
           {deviceCount > 1 && <> · {deviceLabel}</>}
         </p>
       </div>
+      {presence === "online" && (
+        // The one green dot: this person is here now.
+        <span className="chrome-text-xs inline-flex shrink-0 items-center gap-1.5 text-muted-foreground">
+          <span className="size-[7px] rounded-full bg-primary" />
+          {t("space.online", "Online")}
+        </span>
+      )}
       {expandable && (
         <span className="text-muted-foreground">
           <DisclosureChevron expanded={expanded} />
@@ -505,18 +700,28 @@ function MemberRow({
   // beside it. What the card holds still splits in two: a button covering the
   // whole summary, and the menu alongside — an expandable row is itself a
   // button, and a button cannot nest in one.
-  const cardClass = cn(
-    "flex w-full min-w-0 items-center gap-1 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted/50",
-    (dimmed || member.syncPaused) && "opacity-60",
-  );
-  const summaryClass = "flex min-w-0 flex-1 items-center gap-3 text-start";
-
+  //
+  // Desktop: a row with 8px corners that fills on hover. Apple: a row of the
+  // list card, at least 52px tall, with a hairline above every row but the
+  // first. Material: a 72px tonal tile, 2px from the next, no hairline.
   // This person's own row has nothing to pause here: their devices are theirs,
   // and Settings → Profile is where those are paused.
   const isSelf = member.devices.some((device) => device.id === selfDeviceId);
 
+  // On phone the dots button brings its own breathing room, so the card only
+  // adds 6px after it (4px on Material). A row without the dots ends on the
+  // chevron or the "Online" label instead, and needs the full 16px gutter
+  // itself. Material: the 40px mark sits 8px in and the name 8px after it.
+  const cardClass = cn(
+    "flex w-full min-w-0 items-center gap-1 rounded-control px-2 py-1.5 transition-colors hover:bg-hover mobile:min-h-[52px] mobile:rounded-none mobile:py-1 mobile:ps-4 material:min-h-[72px] material:py-2 material:ps-2",
+    isSelf ? "mobile:pe-4" : "mobile:pe-1.5 material:pe-1",
+    (dimmed || member.syncPaused) && "opacity-60",
+  );
+  const summaryClass =
+    "flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-control text-start outline-none focus-visible:ring-3 focus-visible:ring-ring material:gap-2";
+
   return (
-    <div>
+    <div className="relative mobile:[&+&]:before:absolute mobile:[&+&]:before:inset-x-4 mobile:[&+&]:before:top-0 mobile:[&+&]:before:h-px mobile:[&+&]:before:bg-hairline material:rounded-[4px] material:bg-tile material:[&+&]:before:hidden">
       <div className={cardClass}>
         {expandable ? (
           <button
@@ -547,18 +752,22 @@ function MemberRow({
             expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
           )}
         >
-          <ul
-            className="overflow-hidden ms-6 border-s border-border/70 ps-3.5"
-            aria-label={t("space.devicesHeading", "Devices")}
-          >
-            {devices.map((device) => (
-              <DeviceRow
-                key={device.id}
-                device={device}
-                isSelf={device.id === selfDeviceId}
-              />
-            ))}
-          </ul>
+          {/* The clip sits on a wrapper so the list can keep a gap below it:
+              padding on the clipped box itself would not collapse to nothing. */}
+          <div className="overflow-hidden">
+            <ul
+              className="ms-6 mb-2 border-s border-hairline ps-3.5 mobile:ms-[30px] mobile:mb-3 mobile:pe-4 material:ms-7"
+              aria-label={t("space.devicesHeading", "Devices")}
+            >
+              {devices.map((device) => (
+                <DeviceRow
+                  key={device.id}
+                  device={device}
+                  isSelf={device.id === selfDeviceId}
+                />
+              ))}
+            </ul>
+          </div>
         </div>
       )}
     </div>
@@ -582,12 +791,14 @@ function GroupHeader({
   onToggle?: () => void;
   controls?: string;
 }) {
-  const className =
-    "flex w-full items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+  const className = cn(
+    "chrome-text-xs flex w-full items-center gap-1 rounded-control px-2 py-1 text-muted-foreground mobile:px-4",
+    MATERIAL_LABEL,
+  );
 
   if (!onToggle) {
     return (
-      <p className={cn(className, "pb-1")}>
+      <p className={cn(className, "tabular-nums")}>
         {label} · {count}
       </p>
     );
@@ -597,7 +808,10 @@ function GroupHeader({
     <button
       type="button"
       onClick={onToggle}
-      className={cn(className, "transition-colors hover:text-foreground")}
+      className={cn(
+        className,
+        "tabular-nums outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring mobile:min-h-11",
+      )}
       aria-expanded={expanded}
       aria-controls={controls}
     >
@@ -618,9 +832,10 @@ function MembersTab({
   openInviteMembers: () => void;
 }) {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
 
   const [previewMember, setPreviewMember] = useState<{
-    avatar: string;
+    avatar: string | null;
     name: string | null;
   } | null>(null);
   const previewAvatarUrl = useAssetUrl(previewMember?.avatar);
@@ -667,7 +882,7 @@ function MembersTab({
     if (confirmed) makePersonal(spaceId);
   }
 
-  const handlePreview = (avatar: string, name: string | null) =>
+  const handlePreview = (avatar: string | null, name: string | null) =>
     setPreviewMember({ avatar, name });
 
   // Split by activity tier so stale / never-seen members can be folded away
@@ -705,20 +920,38 @@ function MembersTab({
   const pausedExpanded =
     showPaused || (active.length === 0 && inactive.length === 0);
 
+  // Phone: every list sits in one curved card. Desktop: plain rows.
+  const rowsClass = isMobile ? "list-card" : "flex flex-col gap-0.5";
+  const groupClass = "flex flex-col gap-0.5 mobile:gap-2 material:gap-0";
+  const renderRows = (people: ISpacePerson[], dimmed?: boolean) =>
+    people.map((member) => (
+      <MemberRow
+        key={member.id}
+        member={member}
+        spaceId={spaceId}
+        dimmed={dimmed}
+        onPreview={handlePreview}
+        selfDeviceId={self?.id}
+      />
+    ));
+  const activeShown = showActive || inactive.length === 0;
+
   return (
-    <div className="space-y-4 pt-4">
+    <div className="flex flex-col gap-3.5 mobile:gap-[18px] material:gap-4">
       {isLoadingMembers && (
-        <p className="text-sm text-muted-foreground">{t("common.loading", "Loading...")}</p>
+        <p className="chrome-text text-muted-foreground mobile:px-4 material:pt-4">
+          {t("common.loading", "Loading...")}
+        </p>
       )}
       {!isLoadingMembers && !hasMembers && (
-        <p className="text-sm text-muted-foreground">
+        <p className="chrome-text text-muted-foreground mobile:px-4 material:pt-4">
           {t("space.noMembers", "No members yet")}
         </p>
       )}
 
       {active.length > 0 && (
-        <div className="space-y-0.5">
-          {inactive.length > 0 && (
+        <div className={groupClass}>
+          {inactive.length > 0 ? (
             <GroupHeader
               label={t("space.active", "Active")}
               count={active.length}
@@ -726,24 +959,28 @@ function MembersTab({
               onToggle={() => setShowActive((v) => !v)}
               controls="space-members-active"
             />
+          ) : (
+            // A lone list still gets its small grey label, as drawn.
+            <h3
+              className={cn(
+                "chrome-text-xs px-2 text-muted-foreground mobile:px-4",
+                MATERIAL_LABEL,
+              )}
+            >
+              {t("space.members", "Members")}
+            </h3>
           )}
-          <div id="space-members-active" className="space-y-0.5">
-            {(showActive || inactive.length === 0) &&
-              active.map((member) => (
-                <MemberRow
-                  key={member.id}
-                  member={member}
-                  spaceId={spaceId}
-                  onPreview={handlePreview}
-                  selfDeviceId={self?.id}
-                />
-              ))}
+          <div
+            id="space-members-active"
+            className={activeShown ? rowsClass : undefined}
+          >
+            {activeShown && renderRows(active)}
           </div>
         </div>
       )}
 
       {inactive.length > 0 && (
-        <div className="space-y-0.5">
+        <div className={groupClass}>
           <GroupHeader
             label={t("space.inactive", "Inactive")}
             count={inactive.length}
@@ -753,24 +990,17 @@ function MembersTab({
             }
             controls="space-members-inactive"
           />
-          <div id="space-members-inactive" className="space-y-0.5">
-            {inactiveExpanded &&
-              inactive.map((member) => (
-                <MemberRow
-                  key={member.id}
-                  member={member}
-                  spaceId={spaceId}
-                  dimmed
-                  onPreview={handlePreview}
-                  selfDeviceId={self?.id}
-                />
-              ))}
+          <div
+            id="space-members-inactive"
+            className={inactiveExpanded ? rowsClass : undefined}
+          >
+            {inactiveExpanded && renderRows(inactive, true)}
           </div>
         </div>
       )}
 
       {paused.length > 0 && (
-        <div className="space-y-0.5">
+        <div className={groupClass}>
           <GroupHeader
             label={t("space.pausedGroup", "Paused")}
             count={paused.length}
@@ -782,44 +1012,69 @@ function MembersTab({
             }
             controls="space-members-paused"
           />
-          <div id="space-members-paused" className="space-y-0.5">
-            {pausedExpanded &&
-              paused.map((member) => (
-                <MemberRow
-                  key={member.id}
-                  member={member}
-                  spaceId={spaceId}
-                  onPreview={handlePreview}
-                  selfDeviceId={self?.id}
-                />
-              ))}
+          <div
+            id="space-members-paused"
+            className={pausedExpanded ? rowsClass : undefined}
+          >
+            {pausedExpanded && renderRows(paused)}
           </div>
         </div>
       )}
 
       {space?.personal ? (
-        <p className="rounded-md border border-border px-3 py-2 text-xs text-muted-foreground">
+        <p className="chrome-text-xs text-muted-foreground mobile:px-4">
           {t(
             "space.personalSpaceMembersNote",
             "This space is yours alone. Only your own devices can open it, and it cannot be shared.",
           )}
         </p>
+      ) : isMobile ? (
+        <div className="list-card">
+          <button
+            type="button"
+            className="list-row"
+            data-icon
+            onClick={openInviteMembers}
+          >
+            <UserPlus />
+            <span className="min-w-0 flex-1 truncate">
+              {t("share.inviteMembers", "Invite members")}
+            </span>
+            {/* Material tiles do not end in a chevron. */}
+            <span className="text-muted-foreground/60 material:hidden">
+              <ChevronRight className="size-3.5 rtl:rotate-180" />
+            </span>
+          </button>
+          {canMakePersonal === true && (
+            <button
+              type="button"
+              className="list-row disabled:opacity-50"
+              data-icon
+              disabled={isMakingPersonal}
+              onClick={handleMakePersonal}
+            >
+              <Lock />
+              <span className="min-w-0 flex-1 truncate">
+                {t("space.makePersonal", "Make personal")}
+              </span>
+            </button>
+          )}
+        </div>
       ) : (
-        <div className="space-y-2">
-          <Button variant="secondary" onClick={openInviteMembers} className="w-full">
-            {t("share.inviteMembers", "Invite members")}
-          </Button>
+        <div className="mt-1 flex justify-end gap-2">
           {canMakePersonal === true && (
             <Button
               variant="ghost"
-              size="sm"
-              className="w-full text-muted-foreground"
+              className="text-muted-foreground"
               loading={isMakingPersonal}
               onClick={handleMakePersonal}
             >
               {t("space.makePersonal", "Make personal")}
             </Button>
           )}
+          <Button variant="secondary" onClick={openInviteMembers}>
+            {t("share.inviteMembers", "Invite members")}
+          </Button>
         </div>
       )}
 
@@ -828,6 +1083,11 @@ function MembersTab({
         onOpenChange={(open) => { if (!open) setPreviewMember(null); }}
         imageUrl={previewAvatarUrl}
         name={previewMember?.name}
+        initials={
+          previewMember?.avatar
+            ? null
+            : previewMember?.name?.charAt(0).toUpperCase() || "?"
+        }
       />
     </div>
   );

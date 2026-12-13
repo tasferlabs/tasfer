@@ -16,12 +16,14 @@ import { VersionProvider } from "./app/contexts/VersionContext";
 import { ThemeProvider } from "./app/hooks/useTheme";
 import { router } from "./app/routes/Router";
 import LoadingScreen from "./components/ui/loading-screen";
+import { installPressFeedback } from "./components/ui/press";
 import { loadFonts } from "./fonts";
 import "./i18n";
 import { markVisit } from "./lib/appVisits";
 import { initNativeDevToolsSync } from "./lib/devTools";
 import { installErrorLog } from "./lib/errorLog";
 import { faviconUrl } from "./lib/favicon";
+import { installPlatformLook } from "./lib/platformLook";
 import { requestPersistentStorage } from "./lib/persistentStorage";
 import { redactRouteParams } from "./lib/reportIssue";
 import { detectAdapter, initPlatform } from "./platform";
@@ -72,6 +74,12 @@ const onInitialized = () => {
 
 i18next.on("languageChanged", onLanguageChanged);
 i18next.on("initialized", onInitialized);
+
+// Apple on Apple devices, Material everywhere else: `<html data-look>`.
+installPlatformLook(document);
+
+// Buttons and rows answer a finger the way the phone's own controls do.
+installPressFeedback(document);
 
 // Mark native apps so CSS can disable text selection
 if ((window as any).Capacitor?.isNativePlatform?.()) {

@@ -44,28 +44,31 @@ export default function UpdatePopup() {
       aria-labelledby="update-popup-title"
       aria-describedby="update-popup-description"
     >
-      {/* Header */}
-      <div className="flex justify-between items-center px-4 pt-4">
-        <h2 id="update-popup-title" className="text-lg font-semibold">
+      {/* Material: 24px in, the title in regular weight. */}
+      <div className="flex flex-col gap-1 px-[18px] pt-4 mobile:px-5 mobile:pt-5 material:gap-2 material:px-6 material:pt-6">
+        <h2
+          id="update-popup-title"
+          className="chrome-title material:font-normal"
+        >
           {t("update.available", "Update Available")}
         </h2>
-      </div>
-
-      {/* Main content */}
-      <div className="px-4 pt-4">
         <p
           id="update-popup-description"
-          className="text-sm text-muted-foreground"
+          className="chrome-text-sm text-muted-foreground"
         >
           {t("update.newVersionAvailable", "A new version of the app is available. Update now to get the latest features and improvements.")}
         </p>
       </div>
 
-      {/* Actions */}
-      <div className="mt-4 px-4 pb-4">
-        <div className="flex justify-end gap-2">
+      {/* Actions: later first, the main one last and in green. Material:
+          two text buttons at the end, as in a dialog. */}
+      <div className="mt-3.5 px-[18px] pb-4 mobile:px-5 mobile:pb-5 material:mt-4 material:px-3 material:pb-3">
+        <div
+          data-buttons="text"
+          className="flex justify-end gap-2 mobile:[&>*]:flex-1 material:[&>*]:flex-none"
+        >
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={handleDismiss}
             aria-label={t("update.dismiss", "Dismiss update notification")}
           >

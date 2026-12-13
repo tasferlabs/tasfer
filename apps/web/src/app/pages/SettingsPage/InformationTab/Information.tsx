@@ -1,13 +1,12 @@
 import {
   BookOpen,
   Bug,
-  ChevronRight,
   Download,
   Github,
   Scale,
   ShieldCheck,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ComponentType } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import styles from "./Information.module.css";
@@ -24,8 +23,12 @@ import { publicAssetUrl } from "@/lib/publicAssetUrl";
 import { formatAbsoluteDateTime } from "@/lib/dateTimePreferences";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
 import { useMobileUpdate } from "@/app/contexts/MobileUpdateContext";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
 import { SITE_URL } from "@/app/routes/siteUrl";
 import { APP_VERSION, BUILD_TIMESTAMP, getBuildDate } from "@/version";
+import { Section, SettingsStack } from "../shared/Section";
+import { NavRowContent, SettingRow } from "../shared/SettingRow";
+import rows from "../shared/rows.module.css";
 import { AppUpdates } from "./AppUpdates";
 
 // Taps on the version line needed to reveal the hidden Tasfer Inspector toggle
@@ -79,28 +82,41 @@ function DiscordLogo({
   );
 }
 
+/**
+ * The Tasfer mark, drawn from the brand's own path so it can take the theme's
+ * green. Decorative: the product name sits right beside it.
+ */
+function TasferMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 140" aria-hidden="true" className={className}>
+      <path
+        d="M 63.7 9.87 Q 90.61 33.27 97.68 65.09 A 7.61 7.61 0 0 1 95.63 72.12 Q 66.54 101.21 43.95 129.17 A 7.61 7.61 0 0 1 31.34 128.02 Q 17.14 101.8 2.94 73.41 A 7.61 7.61 0 0 1 3.85 65.19 Q 28.02 35.52 53.31 10.23 A 7.61 7.61 0 0 1 63.7 9.87 Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** A link out of the app. `icon` is the phone's leading icon; desktop rows are
+    the label and a chevron, as the canvas draws them. */
 function LinkRow({
-  icon: Icon,
+  icon,
   label,
   href,
 }: {
-  icon: RowIcon;
+  icon?: RowIcon;
   label: string;
   href: string;
 }) {
   return (
     <a
-      className={styles.link}
+      className={rows.nav}
+      data-icon={icon ? "" : undefined}
       href={href}
       target="_blank"
       rel="noreferrer noopener"
     >
-      <Icon size={18} className={styles.linkIcon} />
-      <span className={styles.linkLabel}>{label}</span>
-      <ChevronRight
-        size={18}
-        className={`${styles.linkIcon} rtl:-scale-x-100`}
-      />
+      <NavRowContent icon={icon} label={label} />
     </a>
   );
 }
@@ -112,9 +128,12 @@ export function Information() {
   const devToolsEnabled = useDevToolsEnabled();
   const devToolsUnlocked = useDevToolsUnlocked();
   const tapsRef = useRef(0);
-  // The phone apps show the version in the update rows under the header, so
-  // the footer does not repeat it there.
-  const hasUpdateRows = useMobileUpdate() !== null;
+  const devSwitchId = useId();
+  const { isMobile } = useMobileLayout();
+  // The version has a row of its own under the header in the phone apps (the
+  // update rows) and in the desktop layout, so the footer does not repeat it
+  // there. Only a phone browser is left with the footer line.
+  const hasVersionRow = useMobileUpdate() !== null || !isMobile;
   const [justUnlocked, setJustUnlocked] = useState(false);
 
   // The build instant is stored as UTC ISO; show it in the user's date, time and
@@ -181,16 +200,22 @@ export function Information() {
   ];
 
   return (
-    <div className={styles.container}>
+    <SettingsStack>
       <div className={styles.header}>
-        <img
-          className={styles.appIcon}
-          src={publicAssetUrl("icon-192.png")}
-          alt=""
-          width={56}
-          height={56}
-        />
-        <div>
+        {isMobile ? (
+          <img
+            className={styles.appIcon}
+            src={publicAssetUrl("icon-192.png")}
+            alt=""
+            width={56}
+            height={56}
+          />
+        ) : (
+          <span className={styles.appTile}>
+            <TasferMark className={styles.appMark} />
+          </span>
+        )}
+        <div className={styles.headerText}>
           {/* The product name is a proper noun in both locales, so it is not a
               translation key. */}
           <p className={styles.appName}>Tasfer</p>
@@ -226,40 +251,39 @@ export function Information() {
         />
       </p>
 
-      <div className={styles.links}>
+      <Section>
         {links.map((link) => (
           <LinkRow
             key={link.href}
-            icon={link.icon}
+            icon={isMobile ? link.icon : undefined}
             label={link.label}
             href={link.href}
           />
         ))}
-      </div>
+      </Section>
 
       {SHOW_IN_APP_DEV_TOGGLE && devToolsUnlocked && (
-        <div className="flex items-center justify-between gap-4 py-3 border-b border-border">
-          <div>
-            <p className="text-sm font-medium">
-              {t("settings.devTools.title", "Tasfer Inspector")}
-            </p>
-            <p className="text-sm opacity-75">
-              {t(
-                "settings.devTools.description",
-                "Show the Tasfer inspector panel for examining database, network, CRDT, and editor state",
-              )}
-            </p>
-          </div>
-          <Switch
-            checked={devToolsEnabled}
-            onCheckedChange={setDevToolsEnabled}
-            aria-label={t("settings.devTools.title", "Tasfer Inspector")}
-          />
-        </div>
+        <Section>
+          <SettingRow
+            htmlFor={devSwitchId}
+            title={t("settings.devTools.title", "Tasfer Inspector")}
+            hint={t(
+              "settings.devTools.description",
+              "Show the Tasfer inspector panel for examining database, network, CRDT, and editor state",
+            )}
+          >
+            <Switch
+              id={devSwitchId}
+              checked={devToolsEnabled}
+              onCheckedChange={setDevToolsEnabled}
+              aria-label={t("settings.devTools.title", "Tasfer Inspector")}
+            />
+          </SettingRow>
+        </Section>
       )}
 
       <div className={styles.footer}>
-        {!hasUpdateRows && (
+        {!hasVersionRow && (
           <p onClick={handleVersionTap} className="select-none w-fit">
             {t("common.version", "Version")}: {APP_VERSION}
           </p>
@@ -283,7 +307,7 @@ export function Information() {
           )}
         </p>
         {justUnlocked && (
-          <p className="text-primary">
+          <p className="text-foreground">
             {t("settings.devTools.unlocked", "Tasfer Inspector unlocked")}
           </p>
         )}
@@ -294,6 +318,6 @@ export function Information() {
           )}
         </p>
       </div>
-    </div>
+    </SettingsStack>
   );
 }

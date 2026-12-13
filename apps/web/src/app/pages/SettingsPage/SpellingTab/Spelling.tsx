@@ -31,8 +31,9 @@ import { spellShortcutKeys } from "@/spell/spellShortcut";
 import { AddDictionaryDialog } from "./AddDictionaryDialog";
 import { AddLanguageDialog } from "./AddLanguageDialog";
 import { PersonalDictionaryDialog } from "./PersonalDictionaryDialog";
-import { Section } from "../shared/Section";
-import rowStyles from "../shared/rows.module.css";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
+import { Section, SettingsStack } from "../shared/Section";
+import { NavRow, SettingRow } from "../shared/SettingRow";
 import styles from "./Spelling.module.css";
 
 /**
@@ -57,6 +58,7 @@ export function Spelling() {
   // Right-click and the chord are both mouse-and-keyboard affordances; a
   // touch-only device uses the long-press context menu instead.
   const isFine = useResponsive("(pointer: fine)");
+  const { isMobile } = useMobileLayout();
   const [dictionaryOpen, setDictionaryOpen] = useState(false);
   const [addLanguageOpen, setAddLanguageOpen] = useState(false);
   const [addFileOpen, setAddFileOpen] = useState(false);
@@ -92,9 +94,10 @@ export function Spelling() {
   };
 
   return (
-    <div className={styles.container}>
+    <SettingsStack>
       <Section
-        title={t("settings.spelling.title", "Spelling")}
+        // On a phone the sheet's header already says "Spelling".
+        title={isMobile ? undefined : t("settings.spelling.title", "Spelling")}
         description={
           isFine ? (
             <Trans
@@ -123,41 +126,22 @@ export function Spelling() {
           checked={enabled.value}
           onCheckedChange={enabled.set}
         />
+      </Section>
 
-        <div className={styles.groupHeader}>
-          <div>
-            <h4 className={styles.groupTitle}>
-              {t("settings.spelling.languages", "Languages")}
-            </h4>
-            <p className={styles.groupHint}>
-              {t(
-                "settings.spelling.languagesHint",
-                "Every language you add is checked, on all your devices. Each one downloads its dictionary when it first needs it.",
-              )}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            disabled={!enabled.value}
-            onClick={() => setAddLanguageOpen(true)}
-          >
-            <Plus className="size-4" aria-hidden />
-            {t("settings.spelling.addLanguage.open", "Add languages")}
-          </Button>
-        </div>
-
+      <Section
+        title={t("settings.spelling.languages", "Languages")}
+        description={t(
+          "settings.spelling.languagesHint",
+          "Every language you add is checked, on all your devices. Each one downloads its dictionary when it first needs it.",
+        )}
+      >
         {rows.length === 0 ? (
-          <div className={styles.list}>
-            <p className={styles.empty}>
-              {t(
-                "settings.spelling.noLanguages",
-                "No languages yet. Add one and Tasfer starts checking what you write in it.",
-              )}
-            </p>
-          </div>
+          <p className={styles.empty}>
+            {t(
+              "settings.spelling.noLanguages",
+              "No languages yet. Add one and Tasfer starts checking what you write in it.",
+            )}
+          </p>
         ) : (
           <ul className={styles.list}>
             {rows.map((d) => (
@@ -172,57 +156,61 @@ export function Spelling() {
             ))}
           </ul>
         )}
+        <div className={styles.addRow}>
+          <NavRow
+            icon={Plus}
+            label={t("settings.spelling.addLanguage.open", "Add languages")}
+            chevron={false}
+            disabled={!enabled.value}
+            onClick={() => setAddLanguageOpen(true)}
+          />
+        </div>
+      </Section>
 
-        <div className={styles.groupHeader}>
-          <div>
-            <h4 className={styles.groupTitle}>
-              {t("settings.spelling.personalDictionary", "Personal dictionary")}
-            </h4>
-            <p className={styles.groupHint}>
-              {t("settings.spelling.personalDictionaryCount", {
-                count: wordCount,
-                defaultValue_one: "{{count}} word",
-                defaultValue_other: "{{count}} words",
-              })}
-            </p>
-          </div>
+      <Section>
+        <SettingRow
+          title={t("settings.spelling.personalDictionary", "Personal dictionary")}
+          hint={t("settings.spelling.personalDictionaryCount", {
+            count: wordCount,
+            defaultValue_one: "{{count}} word",
+            defaultValue_other: "{{count}} words",
+          })}
+        >
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            className="shrink-0"
             onClick={() => setDictionaryOpen(true)}
           >
             {t("settings.spelling.manage", "Manage")}
           </Button>
-        </div>
-
-        <AddLanguageDialog
-          service={service}
-          catalog={catalog}
-          open={addLanguageOpen}
-          onOpenChange={setAddLanguageOpen}
-          onAddFile={() => openFileImport()}
-        />
-
-        <PersonalDictionaryDialog
-          service={service}
-          open={dictionaryOpen}
-          onOpenChange={setDictionaryOpen}
-          onTooManyWords={(list) => {
-            setDictionaryOpen(false);
-            openFileImport(list);
-          }}
-        />
-
-        <AddDictionaryDialog
-          service={service}
-          open={addFileOpen}
-          onOpenChange={setAddFileOpen}
-          initialList={handover}
-        />
+        </SettingRow>
       </Section>
-    </div>
+
+      <AddLanguageDialog
+        service={service}
+        catalog={catalog}
+        open={addLanguageOpen}
+        onOpenChange={setAddLanguageOpen}
+        onAddFile={() => openFileImport()}
+      />
+
+      <PersonalDictionaryDialog
+        service={service}
+        open={dictionaryOpen}
+        onOpenChange={setDictionaryOpen}
+        onTooManyWords={(list) => {
+          setDictionaryOpen(false);
+          openFileImport(list);
+        }}
+      />
+
+      <AddDictionaryDialog
+        service={service}
+        open={addFileOpen}
+        onOpenChange={setAddFileOpen}
+        initialList={handover}
+      />
+    </SettingsStack>
   );
 }
 
@@ -357,7 +345,7 @@ function LanguageRow({
               name,
             })}
           >
-            <MoreVertical className="size-4" aria-hidden />
+            <MoreVertical className="size-4 material:size-6" aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className={styles.menu}>
@@ -420,20 +408,13 @@ function SwitchRow({
 }) {
   const id = useId();
   return (
-    <div className={rowStyles.row}>
-      <div>
-        <label htmlFor={id} className={cn("text-sm", rowStyles.title)}>
-          {title}
-        </label>
-        <p className="text-sm opacity-75">{hint}</p>
-      </div>
+    <SettingRow title={title} hint={hint} htmlFor={id}>
       <Switch
         id={id}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onCheckedChange}
-        className="mt-1 shrink-0"
       />
-    </div>
+    </SettingRow>
   );
 }

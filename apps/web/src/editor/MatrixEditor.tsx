@@ -88,7 +88,7 @@ export function MatrixEditor({
       </div>
 
       <MatrixPreview rows={rows} cols={cols} />
-      <div className="text-xs tabular-nums text-muted-foreground">
+      <div className="chrome-text-sm tabular-nums text-muted-foreground">
         {rows} × {cols}
       </div>
     </div>
@@ -113,12 +113,15 @@ export function MatrixEditor({
           <div className="mx-auto w-full max-w-sm">
             <DrawerHeader>
               <DrawerTitle className="flex items-center gap-2">
-                <Grid3x3 className="h-4 w-4 text-muted-foreground" />
+                <Grid3x3
+                  aria-hidden="true"
+                  className="size-5 text-muted-foreground"
+                />
                 {title}
               </DrawerTitle>
               <DrawerDescription>{description}</DrawerDescription>
             </DrawerHeader>
-            {content}
+            <div className="px-5 pb-6">{content}</div>
           </div>
         </DrawerContent>
       </Drawer>
@@ -127,10 +130,13 @@ export function MatrixEditor({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-xs sm:max-w-sm">
+      <DialogContent className="max-w-xs sm:max-w-xs">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Grid3x3 className="h-4 w-4 text-muted-foreground" />
+            <Grid3x3
+              aria-hidden="true"
+              className="size-4 text-muted-foreground"
+            />
             {title}
           </DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -156,7 +162,7 @@ function MatrixPreview({ rows, cols }: { rows: number; cols: number }) {
         {Array.from({ length: rows * cols }, (_, i) => (
           <div
             key={i}
-            className="size-5 rounded-sm border border-border bg-muted/50"
+            className="size-5 rounded-[5px] bg-pressed shadow-edge"
           />
         ))}
       </div>
@@ -183,7 +189,7 @@ function Stepper({
 }: StepperProps) {
   return (
     <div className="flex items-center justify-between">
-      <span className="text-sm font-medium text-foreground">{label}</span>
+      <span className="font-medium text-foreground">{label}</span>
       <div className="flex items-center gap-1">
         <StepperButton
           aria-label={decrementLabel}
@@ -192,7 +198,7 @@ function Stepper({
         >
           <Minus className="size-4" />
         </StepperButton>
-        <span className="w-6 text-center text-sm tabular-nums text-foreground">
+        <span className="w-7 text-center tabular-nums text-foreground">
           {value}
         </span>
         <StepperButton
@@ -227,10 +233,10 @@ function StepperButton({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={cn(
-        "flex size-8 items-center justify-center rounded-md border border-border text-foreground transition-colors",
-        disabled
-          ? "opacity-30"
-          : "hover:bg-accent hover:text-accent-foreground active:bg-muted",
+        // The grey fill of a secondary button: 28px on desktop, a 44px round
+        // tap target on phone.
+        "flex size-(--control-h-sm) items-center justify-center rounded-(--radius-button-sm) bg-pressed text-foreground outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring mobile:size-11",
+        disabled ? "opacity-30" : "hover:bg-foreground/15 press-fill [--press-fill:color-mix(in_oklab,var(--foreground)_15%,transparent)]",
       )}
       {...rest}
     >

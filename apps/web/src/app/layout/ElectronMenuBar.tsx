@@ -18,8 +18,8 @@ export function ElectronMenuBar() {
   const devToolsEnabled = useDevToolsEnabled();
 
   return (
-    <div className="flex items-center h-9 shrink-0 w-full bg-background border-b" style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
-      <MenubarPrimitive.Root className="flex items-center h-full text-xs text-muted-foreground px-1" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+    <div className="flex items-center h-9 shrink-0 w-full bg-background" style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
+      <MenubarPrimitive.Root className="chrome-text-sm flex items-center h-full text-muted-foreground px-1.5" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <Menu label={t("menu.file", "File")}>
           <Item label={t("menu.quit", "Quit")} keys={["Ctrl", "Q"]} onSelect={() => invoke("app:quit")} />
         </Menu>
@@ -41,21 +41,27 @@ export function ElectronMenuBar() {
       <div className="flex items-center ms-auto h-full" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         {!isTilingWm && (
           <button
+            type="button"
+            aria-label={t("menu.minimize", "Minimize")}
             onClick={() => invoke("app:minimize")}
-            className="inline-flex items-center justify-center h-full w-11 text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+            className="inline-flex items-center justify-center h-full w-11 text-muted-foreground hover:bg-hover hover:text-foreground transition-colors"
           >
             <Minus className="size-3.5" />
           </button>
         )}
         {!isTilingWm && (
           <button
+            type="button"
+            aria-label={t("menu.maximize", "Maximize")}
             onClick={() => invoke("app:maximize")}
-            className="inline-flex items-center justify-center h-full w-11 text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+            className="inline-flex items-center justify-center h-full w-11 text-muted-foreground hover:bg-hover hover:text-foreground transition-colors"
           >
             <Square className="size-3" />
           </button>
         )}
         <button
+          type="button"
+          aria-label={t("common.close", "Close")}
           onClick={() => invoke("app:close")}
           className="inline-flex items-center justify-center h-full w-11 text-muted-foreground hover:bg-destructive hover:text-white transition-colors"
         >
@@ -69,14 +75,14 @@ export function ElectronMenuBar() {
 function Menu({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <MenubarPrimitive.Menu>
-      <MenubarPrimitive.Trigger className="flex items-center px-2.5 py-1 rounded-sm cursor-default select-none outline-none hover:bg-accent hover:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground">
+      <MenubarPrimitive.Trigger className="flex h-6 items-center rounded-control-sm px-2 cursor-default select-none outline-none hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring data-[state=open]:bg-selected data-[state=open]:text-foreground">
         {label}
       </MenubarPrimitive.Trigger>
       <MenubarPrimitive.Portal>
         <MenubarPrimitive.Content
           align="start"
           sideOffset={4}
-          className="animate-in fade-in-0 zoom-in-95 z-50 min-w-[200px] rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
+          className="surface-popup rounded-popup animate-in fade-in-0 zoom-in-95 z-50 min-w-[200px] p-1 text-foreground"
         >
           {children}
         </MenubarPrimitive.Content>
@@ -88,7 +94,7 @@ function Menu({ label, children }: { label: string; children: React.ReactNode })
 function Item({ label, keys, checked, onSelect }: { label: string; keys?: string[]; checked?: boolean; onSelect: () => void }) {
   return (
     <MenubarPrimitive.Item
-      className="flex items-center gap-4 rounded-sm px-2 py-1.5 text-sm cursor-default select-none outline-none focus:bg-accent focus:text-accent-foreground"
+      className="chrome-text flex h-(--menu-row-h) items-center gap-4 rounded-control-sm px-2 cursor-default select-none outline-none focus:bg-hover"
       onSelect={onSelect}
     >
       {checked !== undefined && (
@@ -101,5 +107,5 @@ function Item({ label, keys, checked, onSelect }: { label: string; keys?: string
 }
 
 function Separator() {
-  return <MenubarPrimitive.Separator className="bg-border -mx-1 my-1 h-px" />;
+  return <MenubarPrimitive.Separator className="bg-hairline -mx-1 my-1 h-px" />;
 }

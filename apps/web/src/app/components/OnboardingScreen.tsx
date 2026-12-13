@@ -17,8 +17,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Camera,
   Check,
+  ChevronRight,
   Copy,
-  Fingerprint,
   ImagePlus,
   Loader2,
   Lock,
@@ -46,12 +46,25 @@ import {
   pairErrorMessage,
   pairRetryDelay,
 } from "../pairing";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { getPlatform } from "@/platform";
 import type { SpaceInvite } from "@/platform/types";
 import { AvatarCropDialog } from "./AvatarCropDialog";
 import "./OnboardingScreen.css";
 import { QRScannerView } from "./QRScannerView";
+
+/**
+ * What this flow adds to the shared `Input` / `Textarea`. Desktop and Apple
+ * keep the hairline they were drawn with, and Apple fills the field with the
+ * panel colour. Material is the shared outlined field, untouched.
+ */
+const FIELD =
+  "border-hairline focus-visible:border-hairline apple-phone:bg-panel";
 
 const STEPS = ["identity", "profile", "space"] as const;
 type Step = (typeof STEPS)[number];
@@ -106,11 +119,40 @@ function useSpacesArrive() {
   }, [queryClient]);
 }
 
+/** "Skip setup" for the step on screen: one request, shared by wherever the
+ *  button sits (the card head on desktop, under the main button on phone). */
+const SkipContext = React.createContext<ReturnType<typeof useSkipSetup> | null>(
+  null,
+);
+
+/* ── step card: the box every step draws in ────────────────────────────── */
+function StepCard({ children }: { children: React.ReactNode }) {
+  const skip = useSkipSetup();
+  return (
+    <SkipContext.Provider value={skip}>
+      <div className="ob-card">{children}</div>
+    </SkipContext.Provider>
+  );
+}
+
+/** The Tasfer mark that opens the flow. Decorative: the heading says the rest. */
+function TasferMark() {
+  return (
+    <svg className="ob-mark" viewBox="0 0 100 140" aria-hidden="true">
+      <path
+        d="M 63.7 9.87 Q 90.61 33.27 97.68 65.09 A 7.61 7.61 0 0 1 95.63 72.12 Q 66.54 101.21 43.95 129.17 A 7.61 7.61 0 0 1 31.34 128.02 Q 17.14 101.8 2.94 73.41 A 7.61 7.61 0 0 1 3.85 65.19 Q 28.02 35.52 53.31 10.23 A 7.61 7.61 0 0 1 63.7 9.87 Z"
+        fill="var(--brand-mark-color)"
+      />
+    </svg>
+  );
+}
+
 /* ── card head: progress + escape hatch ────────────────────────────────── */
 function CardHead() {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
   const step = React.useContext(StepContext);
-  const { skip, isPending, error } = useSkipSetup();
+  const skip = React.useContext(SkipContext);
   const idx = STEPS.indexOf(step);
 
   return (
@@ -134,23 +176,86 @@ function CardHead() {
             />
           ))}
         </div>
-        {/* Not on the last step: skipping there does exactly what "Create
-            space" with an empty name does, so it would be a second button for
-            the same thing. */}
-        {step !== "space" && (
-          <button className="ob-skip" onClick={skip} disabled={isPending}>
-            {isPending && (
-              <Loader2 size={13} strokeWidth={2} className="ob-spin-icon" />
-            )}
-            {t("onboarding.skipSetup", "Skip setup")}
-          </button>
-        )}
       </div>
-      {error && (
+      {!isMobile && skip?.error && (
         <p className="ob-error" role="alert">
-          {error}
+          {skip.error}
         </p>
       )}
+    </>
+  );
+}
+
+/* ── action row: main button, with Back (and Skip on phone) beside it ──── */
+/**
+ * Desktop: Back then the main button, bottom right. Phone: the main button is
+ * a full-width pill and the quiet ones sit under it as text.
+ */
+function StepActions({
+  onBack,
+  backDisabled,
+  children,
+}: {
+  onBack?: () => void;
+  backDisabled?: boolean;
+  /** The step's main button. */
+  children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
+  const step = React.useContext(StepContext);
+  const skip = React.useContext(SkipContext);
+  // Not on the last step: skipping there does exactly what "Create space" with
+  // an empty name does, so it would be a second button for the same thing.
+  const canSkip = skip !== null && step !== "space";
+  const showSkip = isMobile && canSkip;
+
+  return (
+    <>
+      {isMobile && skip?.error && (
+        <p className="ob-error" role="alert">
+          {skip.error}
+        </p>
+      )}
+      <div className="ob-actions">
+        {/* Desktop: Skip at the start of the row, Back and the main button at
+            its end. Phone: Skip is grey text under the main pill. */}
+        {!isMobile && canSkip && (
+          <Button
+            variant="ghost"
+            className="ob-skip"
+            onClick={skip.skip}
+            loading={skip.isPending}
+          >
+            {t("onboarding.skipSetup", "Skip setup")}
+          </Button>
+        )}
+        {(onBack || showSkip) && (
+          <div className="ob-actions-quiet">
+            {onBack && (
+              <Button
+                variant={isMobile ? "ghost" : "secondary"}
+                className="ob-btn-quiet"
+                onClick={onBack}
+                disabled={backDisabled}
+              >
+                {t("common.back", "Back")}
+              </Button>
+            )}
+            {showSkip && (
+              <Button
+                variant="ghost"
+                className="ob-btn-quiet"
+                onClick={skip.skip}
+                loading={skip.isPending}
+              >
+                {t("onboarding.skipSetup", "Skip setup")}
+              </Button>
+            )}
+          </div>
+        )}
+        {children}
+      </div>
     </>
   );
 }
@@ -167,49 +272,46 @@ function IdentityStep({
   const { t } = useTranslation();
 
   return (
-    <div className="ob-card">
+    <StepCard>
       <CardHead />
-      <div className="ob-icon-wrap">
-        <Fingerprint size={22} strokeWidth={1.5} />
-      </div>
-      <h2 className="ob-title">
-        {t("onboarding.identityTitle", "An identity was created for you.")}
-      </h2>
+      <div className="ob-hero">
+        <TasferMark />
+        <h2 className="ob-title">
+          {t("onboarding.identityTitle", "An identity was created for you.")}
+        </h2>
 
-      {/* No intro paragraph: the bullets already say it, and shorter wins. */}
-      <ul className="ob-bullets">
-        <li>
-          <Check size={14} strokeWidth={1.5} />
-          {t(
-            "onboarding.bulletOnDevice",
-            "Everything stays on this device — until you choose to share.",
-          )}
-        </li>
-        <li>
-          <Check size={14} strokeWidth={1.5} />
+        {/* One grey line under the headline, as drawn. */}
+        <p className="ob-sub">
           {t("onboarding.bulletNoAccount", "No account, no cloud, no sign-up.")}
-        </li>
-        <li>
-          <Check size={14} strokeWidth={1.5} />
-          {t(
-            "onboarding.bulletRecovery",
-            "Export a recovery file anytime to back it up.",
-          )}
-        </li>
-      </ul>
-
-      <div className="ob-actions ob-actions-split">
-        <span className="ob-alt">
-          {t("onboarding.alreadyHaveTasfer", "Already using Tasfer?")}{" "}
-          <button className="ob-alt-link" onClick={onLink}>
-            {t("onboarding.bringThisDeviceIn", "Link this device")}
-          </button>
-        </span>
-        <button className="ob-btn ob-btn-primary" onClick={onNext}>
-          {t("common.continue", "Continue")}
-        </button>
+        </p>
       </div>
-    </div>
+
+      <div className="ob-start">
+        {/* The other way in, as a row of its own rather than a link in a
+            sentence: one tap target, question on top, answer under it.
+            Material draws the same row as a tile: a grey icon at the start,
+            the answer first, the question under it, no chevron. The
+            stylesheet shows the icon, flips the two lines and hides the
+            chevron there. */}
+        <div className="list-card ob-choices">
+          <button type="button" className="list-row ob-choice" onClick={onLink}>
+            <QrCode className="ob-choice-lead" />
+            <span className="ob-choice-text">
+              <span>
+                {t("onboarding.alreadyHaveTasfer", "Already using Tasfer?")}
+              </span>
+              <b>{t("onboarding.bringThisDeviceIn", "Link this device")}</b>
+            </span>
+            <ChevronRight className="ob-choice-chev rtl:rotate-180" />
+          </button>
+        </div>
+        <StepActions>
+          <Button className="ob-btn-primary" onClick={onNext}>
+            {t("common.continue", "Continue")}
+          </Button>
+        </StepActions>
+      </div>
+    </StepCard>
   );
 }
 
@@ -363,7 +465,7 @@ function LinkExistingStep({
   if (status === "connecting") {
     return (
       <div className="ob-card">
-        <div className="ob-status">
+        <div className="ob-status" role="status">
           <div className="ob-status-ico spin">
             <Loader2 size={24} strokeWidth={2} />
           </div>
@@ -380,8 +482,9 @@ function LinkExistingStep({
                 )
               : t("device.keepBothOpen", "Keep both devices open.")}
           </div>
-          <button
-            className="ob-btn ob-btn-outline"
+          <Button
+            variant="secondary"
+            className="ob-btn-status"
             onClick={() => {
               cancelActiveLink();
               setReconnecting(false);
@@ -390,7 +493,7 @@ function LinkExistingStep({
             }}
           >
             {t("common.cancel", "Cancel")}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -404,101 +507,101 @@ function LinkExistingStep({
     return (
       <div className="ob-card">
         <div className="ob-status">
-          <div className="ob-status-error">
+          <div className="ob-status-error" role="alert">
             {errorMsg || t("common.error", "An error occurred")}
           </div>
-          <button
-            className="ob-btn ob-btn-outline"
+          <Button
+            className="ob-btn-status"
             onClick={() => {
               setStatus("input");
             }}
           >
             {t("common.tryAgain", "Try again")}
-          </button>
+          </Button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="ob-card">
+    <StepCard>
       <CardHead />
-      <div className="ob-icon-wrap">
-        <MonitorSmartphone size={22} strokeWidth={1.5} />
-      </div>
-      <h2 className="ob-title">
-        {t("onboarding.linkTitle", "Bring this device in.")}
-      </h2>
-      <p className="ob-sub">
-        {t(
-          "onboarding.linkIntro",
-          "On your other device, open Profile → Link a device to get a code.",
-        )}
-      </p>
-
-      <div className="ob-seg" role="tablist">
-        <button
-          role="tab"
-          aria-current={method === "scan"}
-          onClick={() => setMethod("scan")}
-        >
-          <QrCode size={16} strokeWidth={1.5} />
-          {t("scanner.scanQR", "Scan QR")}
-        </button>
-        <button
-          role="tab"
-          aria-current={method === "code"}
-          onClick={() => setMethod("code")}
-        >
-          <Copy size={16} strokeWidth={1.5} />
-          {t("onboarding.pasteCode", "Paste code")}
-        </button>
-      </div>
-
-      {/* No decorative scan frame here: "Open camera" below already is the
-          action, and the card has to clear the fold on a phone. */}
-      {method === "scan" ? (
-        <p className="ob-hint">
+      <div className="ob-hero">
+        <div className="ob-icon-wrap">
+          <MonitorSmartphone size={22} strokeWidth={1.5} />
+        </div>
+        <h2 className="ob-title">
+          {t("onboarding.linkTitle", "Bring this device in.")}
+        </h2>
+        <p className="ob-sub">
           {t(
-            "onboarding.linkScanHint",
-            "Point your camera at the code your other device is showing.",
+            "onboarding.linkIntro",
+            "On your other device, open Profile → Link a device to get a code.",
           )}
         </p>
-      ) : (
-        <>
-          <label className="ob-label">
-            {t("onboarding.deviceCode", "Device code")}
-          </label>
-          <textarea
-            className="ob-input ob-textarea ob-mono"
-            placeholder={t("device.codePlaceholder", "Paste the device code")}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-        </>
-      )}
 
-      <div className="ob-actions">
-        <button className="ob-btn ob-btn-ghost" onClick={onBack}>
-          {t("common.back", "Back")}
-        </button>
+        {/* Material marks the chosen segment with a tick (the shared Tabs
+            draws it), so the segments' own icons are left out there. */}
+        <Tabs
+          value={method}
+          onValueChange={(value) => setMethod(value as LinkMethod)}
+        >
+          <TabsList className="ob-seg w-full">
+            <TabsTrigger value="scan">
+              <QrCode size={16} strokeWidth={1.5} className="material:hidden" />
+              {t("scanner.scanQR", "Scan QR")}
+            </TabsTrigger>
+            <TabsTrigger value="code">
+              <Copy size={16} strokeWidth={1.5} className="material:hidden" />
+              {t("onboarding.pasteCode", "Paste code")}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {/* No decorative scan frame here: "Open camera" below already is the
+            action, and the card has to clear the fold on a phone. */}
         {method === "scan" ? (
-          <button
-            className="ob-btn ob-btn-primary"
-            onClick={() => setCamera(true)}
-          >
-            <Camera size={15} strokeWidth={1.5} />{" "}
-            {t("onboarding.openCamera", "Open camera")}
-          </button>
+          <p className="ob-hint">
+            {t(
+              "onboarding.linkScanHint",
+              "Point your camera at the code your other device is showing.",
+            )}
+          </p>
         ) : (
-          <button
-            className="ob-btn ob-btn-primary"
-            disabled={!code.trim()}
-            onClick={() => runLink(code)}
-          >
-            {t("device.link", "Link device")}
-          </button>
+          <>
+            <label className="ob-label">
+              {t("onboarding.deviceCode", "Device code")}
+            </label>
+            <Textarea
+              className={cn(
+                FIELD,
+                "min-h-[76px] resize-y font-mono text-(length:--chrome-size-sm) leading-[1.6] mobile:min-h-24 mobile:text-[16px]",
+              )}
+              placeholder={t("device.codePlaceholder", "Paste the device code")}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </>
         )}
+      </div>
+
+      <div className="ob-start">
+        <StepActions onBack={onBack}>
+          {method === "scan" ? (
+            <Button className="ob-btn-primary" onClick={() => setCamera(true)}>
+              <Camera strokeWidth={1.5} />
+              {t("onboarding.openCamera", "Open camera")}
+            </Button>
+          ) : (
+            <Button
+              className="ob-btn-primary"
+              disabled={!code.trim()}
+              onClick={() => runLink(code)}
+            >
+              {t("device.link", "Link device")}
+            </Button>
+          )}
+        </StepActions>
       </div>
 
       {camera && (
@@ -512,7 +615,7 @@ function LinkExistingStep({
           )}
         />
       )}
-    </div>
+    </StepCard>
   );
 }
 
@@ -534,7 +637,7 @@ function LinkedCard({ onSetUpSpace }: { onSetUpSpace: () => void }) {
 
   return (
     <div className="ob-card">
-      <div className="ob-status">
+      <div className="ob-status" role="status">
         <div className="ob-status-ico">
           <Check size={24} strokeWidth={2} />
         </div>
@@ -553,9 +656,13 @@ function LinkedCard({ onSetUpSpace }: { onSetUpSpace: () => void }) {
                 "Nothing has arrived yet. Keep your other device open and awake.",
               )}
             </div>
-            <button className="ob-btn ob-btn-outline" onClick={onSetUpSpace}>
+            <Button
+              variant="secondary"
+              className="ob-btn-status"
+              onClick={onSetUpSpace}
+            >
               {t("onboarding.setUpSpaceInstead", "Set up a space instead")}
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -623,84 +730,86 @@ function ProfileStep({
   }
 
   return (
-    <div className="ob-card">
+    <StepCard>
       <CardHead />
-      <div className="ob-icon-wrap">
-        <User size={22} strokeWidth={1.5} />
-      </div>
-      <h2 className="ob-title">
-        {t("onboarding.profileTitle", "A face for sharing, if you want one.")}
-      </h2>
-      <p className="ob-sub">
-        {t(
-          "onboarding.profileIntro",
-          "Only people in your shared spaces see it.",
-        )}
-      </p>
-
-      {/* No accordion: these fields are the whole step, and hiding them left
-          a page with nothing to do. The label says it is optional. */}
-      <div className="ob-avatar-row">
-        <div className={`ob-avatar${avatarUrl || initial ? "" : " empty"}`}>
-          {avatarUrl ? (
-            <img src={avatarUrl} alt="" />
-          ) : initial ? (
-            initial
-          ) : (
-            <ImagePlus size={20} strokeWidth={1.5} />
+      <div className="ob-hero">
+        <div className="ob-icon-wrap">
+          <User size={22} strokeWidth={1.5} />
+        </div>
+        <h2 className="ob-title">
+          {t("onboarding.profileTitle", "A face for sharing, if you want one.")}
+        </h2>
+        <p className="ob-sub">
+          {t(
+            "onboarding.profileIntro",
+            "Only people in your shared spaces see it.",
           )}
-        </div>
-        <div className="ob-avatar-actions">
-          <button
-            className="ob-avatar-btn"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-          >
-            <ImagePlus size={14} strokeWidth={1.5} />
-            {avatarId
-              ? t("onboarding.replacePhoto", "Replace photo")
-              : t("onboarding.addPhoto", "Add photo")}
-          </button>
-          <span className="ob-avatar-hint">
-            {t("onboarding.pngOrJpg", "PNG or JPG")}
-          </span>
-        </div>
-      </div>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/gif,image/webp"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) setPendingFile(file);
-          if (fileInputRef.current) fileInputRef.current.value = "";
-        }}
-        hidden
-      />
-      <label className="ob-label">
-        {t("onboarding.displayNameOptional", "Display name (optional)")}
-      </label>
-      <input
-        className="ob-input"
-        placeholder={t("onboarding.yourName", "Your name")}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
+        </p>
 
-      <div className="ob-actions">
-        <button className="ob-btn ob-btn-ghost" onClick={onBack}>
-          {t("common.back", "Back")}
-        </button>
-        <button
-          className="ob-btn ob-btn-primary"
-          onClick={handleNext}
-          disabled={saving || uploading}
-        >
-          {/* Always "Continue": the step is optional either way, and "Skip"
-              here would collide with "Skip setup" in the head, which leaves the
-              whole flow. */}
-          {t("common.continue", "Continue")}
-        </button>
+        {/* No accordion: these fields are the whole step, and hiding them left
+            a page with nothing to do. The label says it is optional. */}
+        <div className="ob-avatar-row">
+          <div className={`ob-avatar${avatarUrl || initial ? "" : " empty"}`}>
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="" />
+            ) : initial ? (
+              initial
+            ) : (
+              <ImagePlus size={20} strokeWidth={1.5} />
+            )}
+          </div>
+          <div className="ob-avatar-actions">
+            <Button
+              variant="secondary"
+              className="ob-avatar-btn"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+            >
+              <ImagePlus strokeWidth={1.5} />
+              {avatarId
+                ? t("onboarding.replacePhoto", "Replace photo")
+                : t("onboarding.addPhoto", "Add photo")}
+            </Button>
+            <span className="ob-avatar-hint">
+              {t("onboarding.pngOrJpg", "PNG or JPG")}
+            </span>
+          </div>
+        </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/gif,image/webp"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) setPendingFile(file);
+            if (fileInputRef.current) fileInputRef.current.value = "";
+          }}
+          hidden
+        />
+        <label className="ob-label">
+          {t("onboarding.displayNameOptional", "Display name (optional)")}
+        </label>
+        <Input
+          className={FIELD}
+          placeholder={t("onboarding.yourName", "Your name")}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </div>
+
+      <div className="ob-start">
+        <StepActions onBack={onBack}>
+          <Button
+            className="ob-btn-primary"
+            onClick={handleNext}
+            disabled={saving || uploading}
+          >
+            {/* Always "Continue": the step is optional either way, and "Skip"
+                here would collide with "Skip setup", which leaves the whole
+                flow. */}
+            {t("common.continue", "Continue")}
+          </Button>
+        </StepActions>
       </div>
 
       <AvatarCropDialog
@@ -708,7 +817,7 @@ function ProfileStep({
         onCropped={handleCropped}
         onCancel={() => setPendingFile(null)}
       />
-    </div>
+    </StepCard>
   );
 }
 
@@ -745,64 +854,58 @@ function SpaceStep({
   }
 
   return (
-    <div className="ob-card">
+    <StepCard>
       <CardHead />
-      <div className="ob-icon-wrap">
-        <Plus size={22} strokeWidth={1.5} />
-      </div>
-      <h2 className="ob-title">
-        {t("onboarding.createSpaceTitle", "Create your space.")}
-      </h2>
-      {/* No intro: the note below already says it stays on this device. */}
-      <label className="ob-label">
-        {t("onboarding.spaceNameOptional", "Space name (optional)")}
-      </label>
-      <input
-        className="ob-input"
-        placeholder={t("common.personal", "Personal")}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !isCreating) handleCreate();
-        }}
-      />
+      <div className="ob-hero">
+        <div className="ob-icon-wrap">
+          <Plus size={22} strokeWidth={1.5} />
+        </div>
+        <h2 className="ob-title">
+          {t("onboarding.createSpaceTitle", "Create your space.")}
+        </h2>
+        {/* No intro: the note below already says it stays on this device. */}
+        <label className="ob-label">
+          {t("onboarding.spaceNameOptional", "Space name (optional)")}
+        </label>
+        <Input
+          className={FIELD}
+          placeholder={t("common.personal", "Personal")}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !isCreating) handleCreate();
+          }}
+        />
 
-      <div className="ob-note">
-        <Lock size={14} strokeWidth={1.5} />
-        <span>
-          {t(
-            "onboarding.createSpaceNote",
-            "Nothing leaves your device until you generate an invite from inside the space.",
-          )}
-        </span>
+        <div className="ob-note">
+          <Lock size={14} strokeWidth={1.5} />
+          <span>
+            {t(
+              "onboarding.createSpaceNote",
+              "Nothing leaves your device until you generate an invite from inside the space.",
+            )}
+          </span>
+        </div>
+
+        {createError && (
+          <p className="ob-error" role="alert">
+            {createError}
+          </p>
+        )}
       </div>
 
-      {createError && (
-        <p className="ob-error" role="alert">
-          {createError}
-        </p>
-      )}
-
-      <div className="ob-actions">
-        <button
-          className="ob-btn ob-btn-ghost"
-          onClick={onBack}
-          disabled={isCreating}
-        >
-          {t("common.back", "Back")}
-        </button>
-        <button
-          className="ob-btn ob-btn-primary"
-          onClick={handleCreate}
-          disabled={isCreating}
-        >
-          {isCreating && (
-            <Loader2 size={15} strokeWidth={2} className="ob-spin-icon" />
-          )}
-          {t("space.createNewSpace", "Create space")}
-        </button>
+      <div className="ob-start">
+        <StepActions onBack={onBack} backDisabled={isCreating}>
+          <Button
+            className="ob-btn-primary"
+            onClick={handleCreate}
+            loading={isCreating}
+          >
+            {t("space.createNewSpace", "Create space")}
+          </Button>
+        </StepActions>
       </div>
-    </div>
+    </StepCard>
   );
 }
 
@@ -828,13 +931,15 @@ function CameraDrawer({
   const head = (
     <div className="ob-drawer-head">
       {isMobile ? <h3>{heading}</h3> : <DialogTitle>{heading}</DialogTitle>}
-      <button
+      <Button
+        variant="ghost"
+        size="icon"
         className="ob-icon-btn"
         onClick={onClose}
         aria-label={t("common.close", "Close")}
       >
-        <X size={18} strokeWidth={1.5} />
-      </button>
+        <X strokeWidth={1.5} />
+      </Button>
     </div>
   );
 
@@ -842,10 +947,10 @@ function CameraDrawer({
     <>
       <p className="ob-drawer-sub">{hint}</p>
       <QRScannerView onScan={onScan} onClose={onClose} hideClose />
-      <div className="ob-drawer-foot">
-        <button className="ob-btn ob-btn-outline" onClick={onClose}>
+      <div className="ob-drawer-foot" data-buttons="text">
+        <Button variant="secondary" size="lg" onClick={onClose}>
           {t("common.close", "Close")}
-        </button>
+        </Button>
       </div>
     </>
   );

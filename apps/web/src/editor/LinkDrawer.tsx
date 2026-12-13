@@ -13,6 +13,8 @@ import useMobileLayout from "../app/hooks/useMobileLayout";
 import { usePreventMobileKeyboard } from "../app/hooks/usePreventMobileKeyboard";
 import { useOpenExternalUrl } from "../app/components/ExternalLinkDialog";
 import { useTranslation } from "react-i18next";
+import { cn } from "../lib/utils";
+import { POPUP_PANEL } from "./menuStyles";
 
 interface LinkDrawerProps {
   x: number;
@@ -86,16 +88,24 @@ export const LinkDrawer: React.FC<LinkDrawerProps> = ({
   const hasUnappliedUrl = editedUrl.trim() !== url.trim();
 
   // Shared content for both drawer and popover
+  const openLink = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    // The field's live value, so this previews what is being typed —
+    // still protocol-checked and confirmed like any other open.
+    openExternalUrl(editedUrl);
+  };
+
   const content = (
     <>
-      {/* Form Fields */}
-      <div className="space-y-3">
-        <div className="space-y-1.5">
+      {/* Form Fields. Material: a sheet's label, field and button all sit
+          24px in from its edges. */}
+      <div className="flex flex-col gap-3 material:px-3">
+        <div className="flex flex-col gap-1.5">
           <label
             htmlFor="link-url"
-            className="text-xs font-medium text-muted-foreground"
+            className="chrome-text-sm font-medium text-muted-foreground mobile:px-4 material:px-0"
           >
-            URL
+            {t("image.url", "URL")}
           </label>
           <Input
             id="link-url"
@@ -104,14 +114,13 @@ export const LinkDrawer: React.FC<LinkDrawerProps> = ({
             onChange={(e) => setEditedUrl(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="https://example.com"
-            className="h-9"
             autoFocus={!isMobile}
           />
         </div>
 
         <Button
           variant="default"
-          size="sm"
+          size={isMobile ? "lg" : "default"}
           onClick={handleSubmit}
           onMouseDown={(e) => e.preventDefault()}
           disabled={isButtonDisabled}
@@ -122,36 +131,63 @@ export const LinkDrawer: React.FC<LinkDrawerProps> = ({
       </div>
 
       {/* Actions */}
-      {url && (
-        <div className="flex items-center justify-between pt-2 border-t border-border">
-          <button
-            type="button"
-            onTouchEnd={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              // The field's live value, so this previews what is being typed —
-              // still protocol-checked and confirmed like any other open.
-              openExternalUrl(editedUrl);
-            }}
-            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 hover:bg-accent hover:text-accent-foreground h-8 px-3"
-          >
-            <ExternalLink className="w-4 h-4" />
-            {t("editor.link.openLinkTitle", "Open Link")}
-          </button>
-          {onClear && (
+      {url &&
+        (isMobile ? (
+          // Phone: the other actions are rows in one curved card.
+          <div className="list-card">
+            <button
+              type="button"
+              data-icon
+              onTouchEnd={(e) => e.stopPropagation()}
+              onClick={openLink}
+              className="list-row"
+            >
+              <ExternalLink aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                {t("editor.link.openLinkTitle", "Open Link")}
+              </span>
+            </button>
+            {onClear && (
+              <button
+                type="button"
+                data-icon
+                onClick={handleClear}
+                onMouseDown={(e) => e.preventDefault()}
+                className="list-row text-destructive"
+              >
+                <Trash2 aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">
+                  {t("editor.link.clearLink", "Clear Link")}
+                </span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="-mx-3 -mb-3 flex items-center justify-between border-t border-hairline px-2 py-1.5">
             <Button
+              type="button"
               variant="ghost"
               size="sm"
-              onClick={handleClear}
-              onMouseDown={(e) => e.preventDefault()}
-              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+              onTouchEnd={(e) => e.stopPropagation()}
+              onClick={openLink}
             >
-              <Trash2 className="w-4 h-4 me-2" />
-              {t("editor.link.clearLink", "Clear Link")}
+              <ExternalLink className="text-muted-foreground" />
+              {t("editor.link.openLinkTitle", "Open Link")}
             </Button>
-          )}
-        </div>
-      )}
+            {onClear && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleClear}
+                onMouseDown={(e) => e.preventDefault()}
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 />
+                {t("editor.link.clearLink", "Clear Link")}
+              </Button>
+            )}
+          </div>
+        ))}
     </>
   );
 
@@ -166,22 +202,26 @@ export const LinkDrawer: React.FC<LinkDrawerProps> = ({
         shouldScaleBackground={false}
       >
         <DrawerContent>
-          <div className="mx-auto w-full max-w-sm">
+          <div className="mx-auto w-full max-w-sm material:max-w-none">
             <DrawerHeader>
+              {/* Material: a sheet's title is plain text, no icon. */}
               <DrawerTitle className="flex items-center gap-2">
-                <Link2 className="w-4 h-4 text-muted-foreground" />
+                <Link2
+                  aria-hidden="true"
+                  className="size-5 text-muted-foreground material:hidden"
+                />
                 {url ? t("editor.link.editLinkTitle", "Edit Link") : t("editor.link.addLink", "Add Link")}
               </DrawerTitle>
             </DrawerHeader>
-            <div className="space-y-4 p-4">
+            <div className="flex flex-col gap-4 px-3 pb-4">
               {content}
               {/* The swipe is blocked while the field is dirty, so leaving has
-                  to be something the user asks for. */}
+                  to be something the user asks for. Material: a text button
+                  at the end of the sheet. */}
               <Button
                 variant="ghost"
-                size="sm"
                 onClick={onClose}
-                className="w-full"
+                className="w-full material:w-auto material:self-end"
               >
                 {t("common.cancel", "Cancel")}
               </Button>
@@ -206,7 +246,10 @@ export const LinkDrawer: React.FC<LinkDrawerProps> = ({
       />
       <Popover.Portal container={container}>
         <Popover.Content
-          className="bg-popover border border-border rounded-lg shadow-lg p-4 min-w-[320px] max-w-[400px] z-50 select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+          className={cn(
+            POPUP_PANEL,
+            "z-50 w-[320px] max-w-[400px] p-3 pointer-events-auto animate-in fade-in zoom-in-95 duration-150",
+          )}
           side="bottom"
           align="start"
           sideOffset={8}
@@ -217,11 +260,14 @@ export const LinkDrawer: React.FC<LinkDrawerProps> = ({
           onEscapeKeyDown={onClose}
           onPointerDownOutside={onClose}
         >
-          <div className="space-y-4">
+          <div className="flex flex-col gap-3">
             {/* Header */}
-            <div className="flex items-center gap-2 pb-2 border-b border-border">
-              <Link2 className="w-4 h-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold text-foreground">
+            <div className="flex items-center gap-2">
+              <Link2
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+              <h3 className="font-semibold text-foreground">
                 {url ? t("editor.link.editLinkTitle", "Edit Link") : t("editor.link.addLink", "Add Link")}
               </h3>
             </div>

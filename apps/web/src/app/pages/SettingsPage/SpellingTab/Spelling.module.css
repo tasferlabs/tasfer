@@ -1,59 +1,48 @@
-.container {
-  max-width: 800px;
-}
+/* Spelling settings: the switch, the card of languages you have added, and
+   the personal dictionary. Language-specific options live in each row's menu,
+   never at this level — most people never write Arabic and should never be
+   shown an Arabic switch. */
 
-/* Spelling settings: a header row, the list of languages you have added, and
-   the options that apply to every language. Language-specific options live in
-   each row's menu, never at this level — most people never write Arabic and
-   should never be shown an Arabic switch. */
-
-/* A group sits a clear step above the switch rows inside it: the rows are
-   0.875rem/600, the section heading above is 1.25rem, and this lands between
-   them. The space above is what actually separates one group from the last. */
-.groupHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1.5rem;
-  margin: 2rem 0 0.875rem;
-}
-
-.groupTitle {
-  font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--foreground);
-  margin: 0;
-}
-
-.groupHint {
-  font-size: 0.875rem;
-  line-height: 1.5;
-  color: var(--muted-foreground);
-  max-width: 46ch;
-  margin: 0.25rem 0 0;
-}
-
-/* The added languages read as one object, not a stack of separate controls. */
+/* The added languages are rows of the card they sit in. */
 .list {
   list-style: none;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  overflow: hidden;
+}
+
+/* The row that adds a language closes the card, under a hairline of its own
+   since what sits above it is a list, not a sibling row. */
+.addRow {
+  position: relative;
+}
+
+.addRow::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 14px;
+  height: 1px;
+  background-color: var(--hairline);
 }
 
 .item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.625rem 0.75rem;
-  border-top: 1px solid var(--border);
+  gap: 12px;
+  min-height: 44px;
+  padding: 7px 14px;
+  /* The menu button sits closer to the edge than the text does. */
+  padding-inline-end: 8px;
 }
 
-.item:first-child {
-  border-top: 0;
+.item + .item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 14px;
+  height: 1px;
+  background-color: var(--hairline);
 }
 
 .itemText {
@@ -66,28 +55,28 @@
 }
 
 .name {
-  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--foreground);
 }
 
 /* The language's own name, so someone can find their language even when the
    interface is in one they do not read well. */
 .endonym {
-  font-size: 0.875rem;
   color: var(--muted-foreground);
 }
 
 .meta {
   flex-basis: 100%;
-  font-size: 0.75rem;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
   margin: 0;
 }
 
 .empty {
-  padding: 1.25rem 0.75rem;
+  padding: 20px 16px;
   text-align: center;
-  font-size: 0.875rem;
   color: var(--muted-foreground);
   margin: 0;
 }
@@ -119,7 +108,7 @@
 }
 
 .retry {
-  font-size: 0.75rem;
+  font-size: inherit;
   text-decoration: underline;
   color: inherit;
   background: none;
@@ -129,10 +118,21 @@
   margin-inline-start: 0.5rem;
 }
 
-@media (max-width: 640px) {
-  .groupHeader {
-    flex-direction: column;
-    align-items: stretch;
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .item {
+    min-height: 52px;
+    padding: 10px 16px;
+    padding-inline-end: 6px;
+  }
+
+  .item + .item::before,
+  .addRow::before {
+    inset-inline: 16px;
+  }
+
+  .meta {
+    font-size: var(--chrome-size-xs);
+    line-height: var(--chrome-leading-xs);
   }
 }
 
@@ -151,18 +151,38 @@
 }
 
 .optionHint {
-  font-size: 0.75rem;
-  line-height: 1.4;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
   white-space: normal;
 }
 
-/* Once the pane is within a hair of the page container's own width the gutters
-   are gone and its 1rem of padding is all that is left, so holding the tab at a
-   reading width would strand it against the start edge with the rest of the row
-   empty. See `.scrollHost` in SettingsPage.module.css. */
-@container settings (max-width: 1232px) {
-  .container {
-    max-width: none;
+/* ── Material look ────────────────────────────────────────────────────────
+   An added language is a two-line row straight on the sheet, 24px in, with
+   no rule above it; its menu button's icon lines up with that inset. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) .item {
+    gap: 16px;
+    min-height: 72px;
+    padding: 8px 24px;
+    padding-inline-end: 12px;
+  }
+
+  :global([data-look="material"]) .item + .item::before,
+  :global([data-look="material"]) .addRow::before {
+    content: none;
+  }
+
+  :global([data-look="material"]) .name {
+    font-weight: 400;
+  }
+
+  :global([data-look="material"]) .meta {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+  }
+
+  :global([data-look="material"]) .empty {
+    padding: 16px 24px;
   }
 }

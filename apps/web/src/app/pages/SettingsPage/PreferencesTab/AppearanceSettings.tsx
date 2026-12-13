@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { useTheme, type Theme } from "@/app/hooks/useTheme";
 import { useConfirmation } from "@/app/components/ConfirmationDialog";
 import { setNativeLocale } from "@/platform/bridge";
@@ -8,6 +9,7 @@ import {
   DENSITY_STOPS,
   DEFAULT_DENSITY,
 } from "@/app/contexts/PageSettingsContext";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
 import { Section } from "../shared/Section";
 import styles from "./AppearanceSettings.module.css";
 
@@ -26,29 +28,42 @@ const nearestStopIndex = (value: number) => {
   return best;
 };
 
-// Relative bar widths (% of card). Bar height and gap grow from dense →
-// spacious, so the three cards read as tighter/looser at a glance.
-const DENSITY_CARDS = [
+// The lines of "text" in each preview card: widths in % of the card, with a
+// gap that grows from dense to spacious so the three read as tighter or looser
+// at a glance. Desktop draws them as the canvas does, every line the same
+// weight; the phone's outlined previews also thicken the lines.
+interface DensityCard {
+  zone: "dense" | "default" | "spacious";
+  targetIndex: number;
+  barHeight: number;
+  gap: number;
+  bars: number[];
+}
+
+const DENSITY_CARDS: DensityCard[] = [
+  { zone: "dense", targetIndex: 0, barHeight: 5, gap: 5, bars: [100, 70, 100, 70, 100] },
+  { zone: "default", targetIndex: 3, barHeight: 5, gap: 9, bars: [100, 70, 100, 70] },
+  { zone: "spacious", targetIndex: 6, barHeight: 5, gap: 14, bars: [100, 70, 100] },
+];
+
+const DENSITY_CARDS_PHONE: DensityCard[] = [
   {
-    zone: "dense" as const,
+    zone: "dense",
     targetIndex: 0,
-    colClass: "colDense",
     barHeight: 4,
     gap: 4,
     bars: [56, 100, 94, 98, 88, 96, 62],
   },
   {
-    zone: "default" as const,
+    zone: "default",
     targetIndex: 3,
-    colClass: "colDefault",
     barHeight: 5,
     gap: 8,
     bars: [52, 100, 92, 60],
   },
   {
-    zone: "spacious" as const,
+    zone: "spacious",
     targetIndex: 6,
-    colClass: "colSpacious",
     barHeight: 6,
     gap: 13,
     bars: [48, 100, 58],
@@ -57,6 +72,7 @@ const DENSITY_CARDS = [
 
 export function DisplayDensity() {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
   const { density, setDensity } = usePageSettings();
 
   const activeIndex = nearestStopIndex(density);
@@ -70,6 +86,7 @@ export function DisplayDensity() {
 
   return (
     <Section
+      plain
       title={t("settings.density.title", "Display density")}
       description={t(
         "settings.density.description",
@@ -77,92 +94,57 @@ export function DisplayDensity() {
       )}
     >
       <div className={styles.previews}>
-        {DENSITY_CARDS.map((card) => {
-          const active = zone === card.zone;
-          return (
+        {(isMobile ? DENSITY_CARDS_PHONE : DENSITY_CARDS).map((card) => (
+          <button
+            type="button"
+            key={card.zone}
+            className={styles.card}
+            aria-pressed={zone === card.zone}
+            onClick={() => setDensity(DENSITY_STOPS[card.targetIndex])}
+          >
+            <span className={styles.cardBox} style={{ gap: card.gap }}>
+              {card.bars.map((width, i) => (
+                <i
+                  key={i}
+                  className={styles.bar}
+                  style={{ height: card.barHeight, width: `${width}%` }}
+                />
+              ))}
+            </span>
+            <span className={styles.cardLabel}>{cardLabel[card.zone]}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* `data-buttons` makes Reset a text button on Material. */}
+      <div className={styles.dens} data-buttons="text">
+        <div className={styles.track}>
+          {DENSITY_STOPS.map((stop, i) => (
             <button
               type="button"
-              key={card.zone}
-              className={cn(styles.card, styles[card.colClass])}
-              aria-pressed={active}
-              onClick={() => setDensity(DENSITY_STOPS[card.targetIndex])}
+              key={stop}
+              className={styles.stop}
+              onClick={() => setDensity(stop)}
+              aria-pressed={i === activeIndex}
+              aria-label={formatScale(stop)}
             >
-              <div
-                className={cn(
-                  styles.cardBox,
-                  active
-                    ? "border-primary text-primary"
-                    : "border-border text-muted-foreground",
-                )}
-                style={{ gap: card.gap }}
-              >
-                {card.bars.map((width, i) => (
-                  <div
-                    key={i}
-                    className={styles.bar}
-                    style={{ height: card.barHeight, width: `${width}%` }}
-                  />
-                ))}
-              </div>
-              <span
-                className={cn(
-                  styles.cardLabel,
-                  active ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {cardLabel[card.zone]}
+              <span className={styles.stopDot} />
+              <span className={styles.stopLabel} aria-hidden>
+                {formatScale(stop)}
               </span>
             </button>
-          );
-        })}
-      </div>
-
-      <div className={styles.track}>
-        <div className={styles.trackLine} />
-        <div className={styles.stops}>
-          {DENSITY_STOPS.map((stop, i) => {
-            const isActive = i === activeIndex;
-            return (
-              <button
-                type="button"
-                key={stop}
-                className={styles.stop}
-                onClick={() => setDensity(stop)}
-                aria-pressed={isActive}
-                aria-label={formatScale(stop)}
-              >
-                <span className={styles.stopDotWrap}>
-                  <span
-                    className={cn(
-                      styles.stopDot,
-                      isActive
-                        ? "border-primary border-[4px]"
-                        : "border-muted-foreground border-[1.5px]",
-                    )}
-                  />
-                </span>
-                <span
-                  className={cn(
-                    styles.stopLabel,
-                    isActive ? "text-foreground" : "text-muted-foreground",
-                  )}
-                >
-                  {formatScale(stop)}
-                </span>
-              </button>
-            );
-          })}
+          ))}
         </div>
-      </div>
-
-      <div className={styles.footer}>
-        <button
+        <span className={styles.value}>
+          {formatScale(DENSITY_STOPS[activeIndex])}
+        </span>
+        <Button
           type="button"
-          className={styles.reset}
+          variant={isMobile ? "outline" : "ghost"}
           onClick={() => setDensity(DEFAULT_DENSITY)}
         >
           {t("settings.density.reset", "Reset")}
-        </button>
+        </Button>
       </div>
     </Section>
   );
@@ -204,6 +186,7 @@ export function LanguageSelect() {
 
   return (
     <Section
+      plain
       title={t("settings.language.title", "Language")}
       description={t(
         "settings.language.description",
@@ -219,15 +202,11 @@ export function LanguageSelect() {
               key={lang.id}
               dir={lang.dir}
               aria-pressed={active}
-              className={cn(styles.langPill, active && styles.langPillActive)}
+              className={styles.langPill}
               onClick={() => selectLanguage(lang.id)}
             >
-              <span className={styles.langNative}>{lang.native}</span>
-              <span
-                className={cn(styles.langCode, active && styles.langCodeActive)}
-              >
-                {lang.code}
-              </span>
+              <span className={styles.langCode}>{lang.code}</span>
+              {lang.native}
             </button>
           );
         })}
@@ -239,6 +218,12 @@ export function LanguageSelect() {
 // ── Theme ───────────────────────────────────────────────────────────────────
 // Illustrative "paper" swatches. These depict light/dark regardless of the
 // active theme, so the colors are fixed literals, not theme tokens.
+const PAPER_CLASS: Record<Theme, string> = {
+  light: styles.paperLight,
+  dark: styles.paperDark,
+  system: styles.paperSystem,
+};
+
 interface ThemePane {
   width: string;
   background: string;
@@ -272,8 +257,46 @@ const THEME_DEFS: Array<{ id: Theme; panes: ThemePane[] }> = [
   { id: "system", panes: [LIGHT_PANE("50%"), DARK_PANE("50%")] },
 ];
 
+/** The phone's picture of a theme: a frame around one or two panes of lines. */
+function ThemeFramePhone({ panes }: { panes: ThemePane[] }) {
+  return (
+    <span className={styles.themeFrame}>
+      <span className={styles.themePaper}>
+        {panes.map((pane, i) => (
+          <span
+            key={i}
+            className={styles.themePane}
+            style={{ width: pane.width, background: pane.background }}
+          >
+            <span
+              className={styles.themeBar}
+              style={{
+                height: 5,
+                width: `${pane.headWidth}%`,
+                background: pane.head,
+              }}
+            />
+            {pane.lines.map((width, j) => (
+              <span
+                key={j}
+                className={styles.themeBar}
+                style={{
+                  height: 4,
+                  width: `${width}%`,
+                  background: pane.line,
+                }}
+              />
+            ))}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 export function ThemeSelect() {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
   const { theme, setTheme } = useTheme();
 
   const label: Record<Theme, string> = {
@@ -284,6 +307,7 @@ export function ThemeSelect() {
 
   return (
     <Section
+      plain
       title={t("settings.theme.title", "Theme")}
       description={t(
         "settings.theme.description",
@@ -291,63 +315,26 @@ export function ThemeSelect() {
       )}
     >
       <div className={styles.themeGrid}>
-        {THEME_DEFS.map((def) => {
-          const active = theme === def.id;
-          return (
-            <button
-              type="button"
-              key={def.id}
-              className={styles.card}
-              aria-pressed={active}
-              onClick={() => setTheme(def.id)}
-            >
-              <div
-                className={cn(
-                  styles.themeFrame,
-                  active && styles.themeFrameActive,
-                )}
-              >
-                <div className={styles.themePaper}>
-                  {def.panes.map((pane, i) => (
-                    <div
-                      key={i}
-                      className={styles.themePane}
-                      style={{ width: pane.width, background: pane.background }}
-                    >
-                      <div
-                        className={styles.themeBar}
-                        style={{
-                          height: 5,
-                          width: `${pane.headWidth}%`,
-                          background: pane.head,
-                        }}
-                      />
-                      {pane.lines.map((width, j) => (
-                        <div
-                          key={j}
-                          className={styles.themeBar}
-                          style={{
-                            height: 4,
-                            width: `${width}%`,
-                            background: pane.line,
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <span
-                className={cn(
-                  styles.cardLabel,
-                  active ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {label[def.id]}
+        {THEME_DEFS.map((def) => (
+          <button
+            type="button"
+            key={def.id}
+            className={styles.card}
+            aria-pressed={theme === def.id}
+            onClick={() => setTheme(def.id)}
+          >
+            {isMobile ? (
+              <ThemeFramePhone panes={def.panes} />
+            ) : (
+              <span className={cn(styles.paper, PAPER_CLASS[def.id])}>
+                <i />
+                <i />
+                <i />
               </span>
-            </button>
-          );
-        })}
+            )}
+            <span className={styles.cardLabel}>{label[def.id]}</span>
+          </button>
+        ))}
       </div>
     </Section>
   );

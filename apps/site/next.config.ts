@@ -10,12 +10,20 @@ import { fileURLToPath } from "node:url";
  * same Traefik/CDN as the editor SPA). All pages are pre-rendered to plain
  * HTML; client components hydrate for interactivity (theme, search, scroll-spy).
  */
+// The live notes on the landing and download pages run the real editor. There
+// is no workspace, so tsconfig `paths` points `@tasfer/editor` at the package's
+// build (`npm run packages` makes it; the site build already needs it for the
+// API reference). The package sits outside this app, so the repo is the root
+// the bundler may read from.
+const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+
 const nextConfig: NextConfig = {
   output: "export",
   trailingSlash: true,
-  // This app has its own lockfile; pin the tracing root so Next doesn't pick the
-  // repo-root lockfile (the monorepo has no root package).
-  outputFileTracingRoot: import.meta.dirname,
+  // Pinned, so Next doesn't guess a root from whichever lockfile it finds. It
+  // is the repo and not this app because of the editor import above.
+  outputFileTracingRoot: repoRoot,
+  turbopack: { root: repoRoot },
   // next/image optimization needs a server; the static export uses plain <img>.
   images: { unoptimized: true },
   // TypeScript 7 has no JS compiler API; invoke the native tsc CLI instead.
@@ -23,6 +31,11 @@ const nextConfig: NextConfig = {
   // The repo curates its own AGENTS.md/CLAUDE.md at the root; don't let
   // `next dev` generate per-app ones.
   agentRules: false,
+  // `next dev` refuses its own scripts to any host but localhost, so a phone
+  // opening the site by the Mac's LAN address gets a page that never hydrates
+  // (no button works). Allow private-network addresses and Bonjour names.
+  // Dev only: the static export ignores it.
+  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "172.*.*.*", "*.local"],
   // NEXT_PUBLIC_APP_URL overrides the editor origin outside Vercel's
   // microfrontend routing and is exposed automatically by the public prefix.
   // VERCEL itself is server-only, so mirror it into a public flag the client

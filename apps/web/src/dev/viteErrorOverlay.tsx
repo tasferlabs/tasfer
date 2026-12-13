@@ -106,7 +106,7 @@ function ViteErrorOverlay() {
   return (
     <div
       style={{ zIndex: 2147483000, ...FULLSCREEN_SAFE_AREA }}
-      className="fixed inset-0 flex flex-col bg-background/98 font-sans text-foreground backdrop-blur-sm"
+      className="fixed inset-0 flex flex-col bg-background/98 font-chrome text-foreground backdrop-blur-sm"
     >
       {/* Chrome bar — draggable window region on desktop, inset past traffic lights */}
       <div

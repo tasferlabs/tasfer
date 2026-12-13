@@ -1,2 +1,4 @@
-- Copy and paste keep your text as you wrote it.
+- A new look across the app, with a new icon.
+- Menus, alerts and date pickers are now the iPhone's own.
+- Search runs actions too: for the open page, spaces, import and export.
 - Bug fixes and improvements.

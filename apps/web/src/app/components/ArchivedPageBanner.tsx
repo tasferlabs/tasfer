@@ -50,16 +50,21 @@ export function ArchivedPageBanner({
       // Text strip, not a control row: the desktop title bar keeps its drag
       // region across the banner (see .appHeaderSlot in Layout.module.css).
       data-window-drag
-      className="flex min-w-0 flex-1 items-center gap-2.5"
+      // Material: the action is a text button at the end of the bar.
+      data-buttons="text"
+      className="flex min-w-0 flex-1 items-center gap-2.5 material:gap-3"
     >
-      <Archive className="size-4 shrink-0 text-warning" aria-hidden />
-      <span className="truncate text-[13px] font-semibold text-foreground">
+      <Archive
+        className="size-4 shrink-0 text-warning material:size-6"
+        aria-hidden
+      />
+      <span className="chrome-text truncate font-semibold text-foreground material:font-medium">
         {title}
       </span>
       {/* Drops out first on a narrow bar: the button and the state it describes
           matter more than when it happened. */}
       {archivedAgo && (
-        <span className="hidden truncate text-[12px] text-muted-foreground sm:inline">
+        <span className="chrome-text-sm hidden truncate text-muted-foreground sm:inline">
           {t("archive.bannerMeta", "Read-only · archived {{time}}", {
             time: archivedAgo,
           })}
@@ -69,9 +74,9 @@ export function ArchivedPageBanner({
         size="sm"
         onClick={onRestore}
         disabled={restoring}
-        className="ms-auto shrink-0"
+        className="ms-auto shrink-0 material:h-12"
       >
-        <RotateCcw className="me-1.5 size-4" />
+        <RotateCcw data-icon="inline-start" aria-hidden />
         {pageArchived
           ? t("archive.restorePage", "Restore page")
           : t("archive.restoreSpace", "Restore space")}

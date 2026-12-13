@@ -28,6 +28,10 @@ import {
 import i18next from "i18next";
 import { useEffect } from "react";
 import { cssVarsToTheme } from "../editorTheme";
+import {
+  DEFAULT_DENSITY,
+  editorThemeForDensity,
+} from "./contexts/PageSettingsContext";
 import { getAppFontRegistry, onAppFontRegistryChange } from "../fonts";
 
 /**
@@ -88,8 +92,10 @@ export function editorNodeStrings(): Record<string, Record<string, string>> {
  * styles (todo checkbox, image handles) instead of replacing them.
  */
 export function appEditorTheme(overrides?: Partial<EditorTheme>): EditorTheme {
+  // The document type at 1.0× goes in at mount so the first frame is already
+  // set in it; the body editor then re-pushes it at the user's density.
   const base: EditorTheme = {
-    ...cssVarsToTheme(),
+    ...mergeTheme(cssVarsToTheme(), editorThemeForDensity(DEFAULT_DENSITY)),
     fonts: getAppFontRegistry(),
     nodeStrings: editorNodeStrings(),
   };

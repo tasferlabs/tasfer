@@ -1,21 +1,28 @@
 import DateTimePicker from "@/components/datetimepickers/DateTimePicker";
 import { useConfirmation } from "@/app/components/ConfirmationDialog";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { createDoc, type Block, type Doc } from "@tasfer/editor";
+import {
+  createDoc,
+  type Block,
+  type Doc,
+  type EditorTheme,
+} from "@tasfer/editor";
 import {
   cleanSnapshotForSave,
   extractTitleFromBlocks,
@@ -33,26 +40,37 @@ import {
   recordParentUse,
   type RecentParent,
 } from "@/lib/parentUsage";
-import { DURATION_OPTIONS, formatDurationLabel } from "@/lib/utils";
+import { cn, DURATION_OPTIONS, formatDurationLabel } from "@/lib/utils";
+import {
+  formatDatePreferred,
+  formatTimePreferred,
+} from "@/lib/dateTimePreferences";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
+  ArrowLeft,
+  ArrowRightLeft,
   Calendar,
   CalendarDays,
   Box,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
   Clock,
   Copy,
+  ExternalLink,
+  File,
+  FileText,
+  Folder,
   FolderOpen,
-  GripHorizontal,
+  GripVertical,
   Info,
-  Maximize2,
+  ListTodo,
   Search,
   Type,
   X,
 } from "lucide-react";
-import { DateTime } from "luxon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -72,21 +90,30 @@ import { useSidebarPanel } from "../../contexts/SidebarPanelContext";
 import { useSpaces } from "../../contexts/SpaceContext";
 import { useDebouncedSave } from "../../hooks/useDebouncedSave";
 import useMobileLayout from "../../hooks/useMobileLayout";
+import usePhoneLook from "../../hooks/usePhoneLook";
 import { MountedEditor } from "../../MountedEditor";
 import { TitleEditor } from "../../TitleEditor";
-import { appSchema } from "../../../editorSchema";
+import { appSchema, type AppMountedEditor } from "../../../editorSchema";
 import { DraftParentSearch, DraftTagPicker } from "./DraftTagPicker";
 import type { PageFrontier } from "@/platform/types";
 import type { DraftEvent } from "./CalendarPage";
+import { formatEventTime, zonedWallDate } from "./utils";
 import style from "./CalendarPage.module.css";
 
-const DEFAULT_WIDTH = 400;
-const DEFAULT_HEIGHT = 420;
+const DEFAULT_WIDTH = 340;
+const DEFAULT_HEIGHT = 460;
 const MIN_WIDTH = 300;
 const MIN_HEIGHT = 300;
 const GAP = 8;
+// How far the popover stands from the event it belongs to: the event's own
+// 6px gutter, then 8px past the column's edge.
+const ANCHOR_GAP = 14;
 const POPOVER_AUTO_TOP_GAP = 72;
 const DRAG_OUT_BUFFER = 40;
+
+/** Makes a phone drawer as tall as what is in it (see `PhoneSheet`). */
+const DRAWER_FIT_CONTENT =
+  "data-[vaul-drawer-direction=bottom]:top-auto data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-var(--drawer-top,0px))]";
 
 function clampPopoverTop(top: number, height: number, topGap = GAP) {
   const maxTop = window.innerHeight - height - GAP;
@@ -122,8 +149,8 @@ function computePosition(
   let clampedW = width;
 
   // Available space on each side of the anchor
-  const spaceRight = window.innerWidth - anchor.right - 2 * GAP;
-  const spaceLeft = anchor.left - 2 * GAP;
+  const spaceRight = window.innerWidth - anchor.right - ANCHOR_GAP - GAP;
+  const spaceLeft = anchor.left - ANCHOR_GAP - GAP;
 
   // In RTL, prefer placing the popover to the left (inline-start) of the anchor
   const spaceInlineEnd = isRtl ? spaceLeft : spaceRight;
@@ -131,20 +158,28 @@ function computePosition(
 
   // Try inline-end of event first
   if (clampedW <= spaceInlineEnd) {
-    left = isRtl ? anchor.left - GAP - clampedW : anchor.right + GAP;
+    left = isRtl
+      ? anchor.left - ANCHOR_GAP - clampedW
+      : anchor.right + ANCHOR_GAP;
   }
   // Try inline-start of event
   else if (clampedW <= spaceInlineStart) {
-    left = isRtl ? anchor.right + GAP : anchor.left - GAP - clampedW;
+    left = isRtl
+      ? anchor.right + ANCHOR_GAP
+      : anchor.left - ANCHOR_GAP - clampedW;
   }
   // Pick the larger side and shrink to fit if MIN_WIDTH fits
   else if (spaceInlineEnd >= MIN_WIDTH || spaceInlineStart >= MIN_WIDTH) {
     if (spaceInlineEnd >= spaceInlineStart) {
       clampedW = Math.max(MIN_WIDTH, spaceInlineEnd);
-      left = isRtl ? anchor.left - GAP - clampedW : anchor.right + GAP;
+      left = isRtl
+        ? anchor.left - ANCHOR_GAP - clampedW
+        : anchor.right + ANCHOR_GAP;
     } else {
       clampedW = Math.max(MIN_WIDTH, spaceInlineStart);
-      left = isRtl ? anchor.right + GAP : anchor.left - GAP - clampedW;
+      left = isRtl
+        ? anchor.right + ANCHOR_GAP
+        : anchor.left - ANCHOR_GAP - clampedW;
     }
   }
   // Neither side fits MIN_WIDTH — position above or below the anchor instead
@@ -227,7 +262,8 @@ export function EventPreview({
   // The three edits below are reported to the host so it can put them on the
   // calendar's undo stack — it owns that history, and holds the mutations that
   // reverse them.
-  onArchived?: (pageId: string) => void;
+  /** `askedFirst` says a dialog was confirmed, so no Undo toast is owed. */
+  onArchived?: (pageId: string, options?: { askedFirst?: boolean }) => void;
   onScheduleEdited?: (
     pageId: string,
     before: { scheduledAt: string | null; duration: number | null },
@@ -242,6 +278,9 @@ export function EventPreview({
   useDateTimePrefs();
   const isRtl = i18next.dir() === "rtl";
   const { isMobile } = useMobileLayout();
+  // Only to swap one control: the new-page sheet's Cancel is a round X button
+  // on Apple and a text button on Material.
+  const material = usePhoneLook() === "material";
   // const isFinePointer = useResponsive("(pointer: fine)");
   const queryClient = useQueryClient();
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -271,10 +310,10 @@ export function EventPreview({
   // Desktop draft parent picker: search mode swaps in for the drill-down rows.
   const [parentSearchOpen, setParentSearchOpen] = useState(false);
 
-  // Mobile drawer: the schedule fields (date, duration, space, type) collapse
-  // into a single summary line and expand on tap. Collapsed by default so the
-  // title editor leads; reset whenever a different preview opens.
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  // Phone sheet of an existing event: the cards, or the parent picker that
+  // the "Parent page" row opens in their place. Reset whenever a different
+  // preview opens.
+  const [mobileView, setMobileView] = useState<"main" | "parent">("main");
 
   // The draft edits a lightweight, local-only CRDT doc through the compact
   // TitleEditor (a single-heading window) instead of mounting the full page
@@ -395,7 +434,7 @@ export function EventPreview({
       };
       pickSpace();
       setParentSearchOpen(false);
-      setDetailsOpen(false);
+      setMobileView("main");
       // Right after launch the preferences may not have been read yet, and
       // the remembered space and stats read as absent until they are. Choose
       // again once they land, unless the person has already chosen.
@@ -994,23 +1033,28 @@ export function EventPreview({
   const handleDelete = useCallback(async () => {
     if (!pageId || !previewPage || isDeleting) return;
 
+    // Same rule as the sidebar: one page with nothing under it goes at once
+    // and leaves an Undo behind. A page with subpages still asks first.
+    if (!previewPage.hasChildren) {
+      deletePage({ id: pageId }, { onSuccess: () => onArchived?.(pageId) });
+      return;
+    }
+
     const confirmed = await getConfirmation({
       title: t("calendar.archiveEvent", "Archive page"),
-      description: previewPage.hasChildren
-        ? t(
-            "calendar.eventHasSubPagesArchive",
-            "This page has sub-pages. Archiving it moves them to the Timeline too, where you can restore them anytime.",
-          )
-        : t(
-            "calendar.confirmArchiveEvent",
-            "Archiving deletes nothing. This page moves to the Timeline, where you can restore it anytime.",
-          ),
+      description: t(
+        "calendar.eventHasSubPagesArchive",
+        "This page has sub-pages. Archiving it moves them to the Timeline too, where you can restore them anytime.",
+      ),
       cancelText: t("common.cancel", "Cancel"),
       confirmText: t("common.archive", "Archive"),
     });
     if (!confirmed) return;
 
-    deletePage({ id: pageId }, { onSuccess: () => onArchived?.(pageId) });
+    deletePage(
+      { id: pageId },
+      { onSuccess: () => onArchived?.(pageId, { askedFirst: true }) },
+    );
   }, [
     deletePage,
     getConfirmation,
@@ -1049,58 +1093,78 @@ export function EventPreview({
 
   const isTask = isDraft ? draftIsTask : previewPage?.task;
 
+  // A page with sub-pages cannot become a task: the row is off and an info
+  // button at its end says why.
+  const convertBlocked = !isDraft && !isTask && !!previewPage?.hasChildren;
+  const convertLabel = isTask
+    ? t("calendar.convertToEvent", "Convert to page")
+    : t("calendar.convertToTask", "Convert to Task");
+
   const taskEventRow = isDraft ? (
     <div className={style.previewRow}>
-      <CalendarDays size={14} className={style.previewRowIcon} />
+      <CalendarDays className={style.previewRowIcon} aria-hidden />
 
-      <div className={style.previewTypeToggleGroup}>
+      <div
+        role="group"
+        aria-label={t("calendar.eventType", "Page type")}
+        className={style.previewTypeToggleGroup}
+      >
         <button
+          type="button"
           className={`${style.previewTypeToggleButton} ${draftIsTask ? style.previewTypeToggleActive : ""}`}
+          aria-pressed={draftIsTask}
           onClick={() => setDraftIsTask(true)}
         >
           {t("calendar.task", "Task")}
         </button>
         <button
+          type="button"
           className={`${style.previewTypeToggleButton} ${!draftIsTask ? style.previewTypeToggleActive : ""}`}
+          aria-pressed={!draftIsTask}
           onClick={() => setDraftIsTask(false)}
         >
           {t("calendar.event", "Page")}
         </button>
       </div>
     </div>
-  ) : (
+  ) : convertBlocked ? (
     <div className={style.previewRow}>
-      <CalendarDays size={14} className={style.previewRowIcon} />
-
-      <button
-        className={style.previewTaskToggle}
-        onClick={
-          !isTask && previewPage?.hasChildren ? undefined : handleTaskToggle
-        }
-        disabled={!isTask && previewPage?.hasChildren}
-      >
-        {isTask
-          ? t("calendar.convertToEvent", "Convert to page")
-          : t("calendar.convertToTask", "Convert to Task")}
+      <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
+      <button type="button" className={style.previewRowText} disabled>
+        {convertLabel}
       </button>
-      {!isTask && previewPage?.hasChildren && (
-        <TooltipProvider delayDuration={0}>
-          <Tooltip>
-            <TooltipTrigger onClick={(e) => e.preventDefault()} asChild>
-              <button type="button" className={style.previewTaskInfoIcon}>
-                <Info size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t(
+      <TooltipProvider delayDuration={0}>
+        <Tooltip>
+          <TooltipTrigger onClick={(e) => e.preventDefault()} asChild>
+            <button
+              type="button"
+              className={style.previewTaskInfoIcon}
+              aria-label={t(
                 "calendar.moveSubPagesToConvert",
                 "Move sub-pages to convert to task",
               )}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
+            >
+              <Info aria-hidden />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {t(
+              "calendar.moveSubPagesToConvert",
+              "Move sub-pages to convert to task",
+            )}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
+  ) : (
+    <button
+      type="button"
+      className={cn(style.previewRow, style.previewRowButton)}
+      onClick={handleTaskToggle}
+    >
+      <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
+      <span className={style.previewRowText}>{convertLabel}</span>
+    </button>
   );
 
   // Display time zone from Settings: the stored instant is unchanged, it is
@@ -1140,26 +1204,60 @@ export function EventPreview({
     }
   };
 
+  // The page inside its card: 14px above and below, 16px at the sides.
   const editorPadding = useMemo(
     () => ({
-      paddingTop: 8,
-      paddingBottom: 16,
-      paddingLeft: 12,
-      paddingRight: 12,
+      paddingTop: 14,
+      paddingBottom: 14,
+      paddingLeft: 16,
+      paddingRight: 16,
     }),
     [],
   );
 
+  // The page in its card is set a step under the page's own type: a 20px
+  // title, then 14 on a 21 line.
   const editorBlockStyleOverrides = useMemo(
     () => ({
-      // Compact preview: opt out of the page theme's prose space-above-headings
-      // (paddingTop) — this surface is deliberately tight, and heading1 is the
-      // event title sitting at the very top.
-      heading1: { fontSize: 20, paddingTop: 0, paddingBottom: 6 },
-      heading2: { fontSize: 20, paddingTop: 0, paddingBottom: 6 },
-      heading3: { fontSize: 20, paddingTop: 0, paddingBottom: 6 },
+      // heading1 is the event title sitting at the very top, so it takes no
+      // space above.
+      heading1: {
+        fontSize: 20,
+        lineHeight: 1.4,
+        paddingTop: 0,
+        paddingBottom: 10,
+      },
+      heading2: {
+        fontSize: 17,
+        lineHeight: 24 / 17,
+        paddingTop: 6,
+        paddingBottom: 6,
+      },
+      heading3: {
+        fontSize: 15,
+        lineHeight: 22 / 15,
+        paddingTop: 4,
+        paddingBottom: 6,
+      },
+      paragraph: { fontSize: 14, lineHeight: 1.5 },
+      bulletList: { fontSize: 14, lineHeight: 1.5 },
+      numberedList: { fontSize: 14, lineHeight: 1.5 },
+      todoList: { fontSize: 14, lineHeight: 1.5 },
+      quote: { fontSize: 14, lineHeight: 1.5 },
     }),
     [],
+  );
+
+  // MountedEditor pushes the page's own type and gutter into every editor it
+  // mounts, on top of the two options above, so the card puts its compact
+  // ones back once the editor is up.
+  const applyPreviewTheme = useCallback(
+    (previewEditor: AppMountedEditor["editor"] | null) => {
+      previewEditor?.setTheme({
+        styles: { canvas: editorPadding, blocks: editorBlockStyleOverrides },
+      } as EditorTheme);
+    },
+    [editorPadding, editorBlockStyleOverrides],
   );
 
   const previewPlaceholderOverrides = useMemo(
@@ -1205,7 +1303,7 @@ export function EventPreview({
 
   const draftFooter = isDraft ? (
     <div className={style.previewDraftFooter}>
-      <Button variant="ghost" size="sm" onClick={discardDraft}>
+      <Button variant="secondary" size="sm" onClick={discardDraft}>
         {t("common.cancel", "Cancel")}
       </Button>
       <Button size="sm" onClick={handleDraftSaveClick}>
@@ -1224,7 +1322,7 @@ export function EventPreview({
     // the engine).
     draftDoc ? (
       <div className={style.previewTitleRow}>
-        <Type size={14} className={style.previewRowIcon} aria-hidden />
+        <Type className={style.previewRowIcon} aria-hidden />
         <TitleEditor
           doc={draftDoc}
           autoFocus={!isMobile}
@@ -1249,36 +1347,9 @@ export function EventPreview({
       padding={editorPadding}
       blockStyleOverrides={editorBlockStyleOverrides}
       placeholderOverrides={previewPlaceholderOverrides}
+      onEditorReady={applyPreviewTheme}
     />
   ) : null;
-
-  // One-line summary of the collapsed schedule fields for the mobile accordion.
-  const summaryDate = dateValue
-    ? DateTime.fromISO(dateValue, { zone: tz ?? undefined })
-    : null;
-  const scheduleSummary = {
-    when:
-      summaryDate && summaryDate.isValid
-        ? summaryDate.toLocaleString({
-            month: "short",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-          })
-        : t("calendar.noDate", "No date"),
-    duration: formatDurationLabel(currentDuration, t),
-    parent: currentParent?.title?.trim() || t("common.none", "None"),
-    type: isTask ? t("calendar.task", "Task") : t("calendar.event", "Page"),
-  };
-  // Space leads the meta line: with several spaces on one grid it is the coarsest
-  // thing about the event, and it drops out entirely when there is only one.
-  const scheduleSummaryMeta = [
-    spaces.length > 1 ? eventSpaceName : null,
-    scheduleSummary.parent,
-    scheduleSummary.type,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   const duplicateButton =
     pageId && onDuplicate ? (
@@ -1300,43 +1371,6 @@ export function EventPreview({
   // to the start.
   const canOpenPage = Boolean(pageId) && Boolean(previewPage) && !isTask;
 
-  const mobileHeader = (
-    <div className={`${style.previewPopoverHeader} shrink-0`}>
-      {canOpenPage ? (
-        <Link to={`/page/${pageId}`} className={style.previewOpenLink}>
-          <Maximize2 size={14} />
-          {t("page.openPage", "Open page")}
-        </Link>
-      ) : (
-        <span />
-      )}
-      <div className={style.previewHeaderActions}>
-        {duplicateButton}
-        {pageId && (
-          <button
-            type="button"
-            className={style.previewDeleteIconBtn}
-            onClick={handleDelete}
-            disabled={isDeleting}
-            aria-label={t("calendar.archiveEvent", "Archive page")}
-            title={t("calendar.archiveEvent", "Archive page")}
-          >
-            <Archive size={16} />
-          </button>
-        )}
-        <button
-          type="button"
-          className={style.previewCloseBtn}
-          onClick={handleClose}
-          aria-label={t("editor.closePreview", "Close preview")}
-          title={t("editor.closePreview", "Close preview")}
-        >
-          <X size={16} />
-        </button>
-      </div>
-    </div>
-  );
-
   // The parent picker is the same drill-down everywhere — new draft or existing
   // event, sheet or popover: rows of tags drilled top-to-bottom, with a search
   // accelerator in the header. The magnifier swaps the tag rows for a flat
@@ -1347,7 +1381,11 @@ export function EventPreview({
     !hasParentCandidates ? null : (
       <>
         <div className={style.draftSectionHeader}>
-          <FolderOpen size={iconSize} className={style.previewRowIcon} />
+          {isMobile ? (
+            <FolderOpen size={iconSize} className={style.previewRowIcon} />
+          ) : (
+            <File className={style.previewRowIcon} aria-hidden />
+          )}
           <span>{t("calendar.parentPage", "Parent page")}</span>
           <button
             type="button"
@@ -1394,7 +1432,7 @@ export function EventPreview({
   const spaceRow =
     spaces.length > 1 && eventSpaceId ? (
       <div className={style.previewRow}>
-        <Box size={14} className={style.previewRowIcon} />
+        <Box className={style.previewRowIcon} aria-hidden />
         {isDraft ? (
           <SpaceSelect
             value={eventSpaceId}
@@ -1414,122 +1452,203 @@ export function EventPreview({
       </div>
     ) : null;
 
-  const mobileScheduleFields = (
-    <div className={style.previewDetailsBody}>
-      <div className={style.previewRow}>
-        <Calendar size={14} className={style.previewRowIcon} />
-        <DateTimePicker
-          type="datetime"
-          value={dateValue}
-          onChange={handleDateChange}
-          timezone={tz}
-          size="small"
-          fullWidth
-        />
-      </div>
-      <div className={style.previewRow}>
-        <Clock size={14} className={style.previewRowIcon} />
-        <Combobox
-          items={durationLabels}
-          value={formatDurationLabel(currentDuration, t)}
-          onValueChange={(val) => {
-            if (val != null) handleDurationChange(val);
-          }}
-        >
-          <ComboboxInput
-            placeholder={formatDurationLabel(currentDuration, t)}
-            className={"w-full"}
-          />
-          <ComboboxContent>
-            <ComboboxList>
-              {(item) => (
-                <ComboboxItem key={item} value={item}>
-                  {item}
-                </ComboboxItem>
-              )}
-            </ComboboxList>
-          </ComboboxContent>
-        </Combobox>
-      </div>
-      {spaceRow}
-      {hasParentCandidates && (
-        <div className={style.draftSection}>{renderParentPicker(14)}</div>
-      )}
-      {taskEventRow}
-    </div>
+  // ── Phone sheets ──
+  //
+  // Both phone sheets are built from the same parts, one tree for both looks.
+  // Apple: a round button, a centred title and an optional green pill on top,
+  // then curved cards of rows. Material: the title at the start, text buttons,
+  // then plain 56px rows with a leading icon, the groups parted by a rule.
+  // The stylesheet does the redrawing; the markup only carries what Material
+  // adds (the row icons), hidden on Apple.
+
+  // Apple only: the empty slot that keeps the title centred.
+  const sheetSide = (
+    <span className="w-11 shrink-0 material:hidden" aria-hidden />
   );
 
-  // Google-Calendar-style draft chrome (mobile). A top action bar (Cancel /
-  // Save) sits above a scrollable body: title, then the date + duration rows,
-  // the drill-down parent tags, and finally the Task/Event toggle. The sheet
-  // itself drags up to a taller detent, so there's no separate full-screen mode.
+  // A row's leading icon. Material rows start with one; Apple rows do not.
+  const rowIcon = "hidden material:block";
+
+  // Page / Task, as the two-part switch that leads the sheet. A page with
+  // sub-pages cannot become a task, so that half is off for it.
+  const cannotBecomeTask = !isDraft && !isTask && !!previewPage?.hasChildren;
+  // The shared segmented control. Apple keeps the 2px between the halves and
+  // their full height; Material sets the switch 24px in from the sheet's
+  // edges. The 36px switch still takes a 44px tap: the shared press layer
+  // grows the tap area of any control smaller than that.
+  const typeTab =
+    "disabled:text-muted-foreground disabled:opacity-60 apple-phone:h-full apple-phone:px-3";
+  const typeSwitch = (
+    <Tabs
+      value={isTask ? "task" : "page"}
+      // Switching the type rewrites the page, so it takes a tap (or Enter),
+      // never just keyboard focus moving across the halves.
+      activationMode="manual"
+      onValueChange={(value) => {
+        if ((value === "task") !== !!isTask) handleTaskToggle();
+      }}
+      className="shrink-0"
+    >
+      <TabsList
+        aria-label={t("calendar.eventType", "Page type")}
+        className="w-auto apple-phone:gap-0.5 material:mx-6 material:my-2"
+      >
+        <TabsTrigger value="page" className={typeTab}>
+          {t("calendar.event", "Page")}
+        </TabsTrigger>
+        <TabsTrigger
+          value="task"
+          disabled={cannotBecomeTask}
+          className={typeTab}
+        >
+          {t("calendar.task", "Task")}
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+
+  // "Dec 7 · 10:00 – 11:30": the day, then the whole time range.
+  const whenLabel = dateValue
+    ? `${formatDatePreferred(zonedWallDate(dateValue), {
+        month: "short",
+        day: "numeric",
+      })} · ${formatEventTime(dateValue, currentDuration)}`
+    : undefined;
+
+  // The date row is the shared picker's own button, which takes no icon: on
+  // Material the icon stands over the button's start instead (as in the
+  // desktop popover), so the whole row stays the hit area. It comes first in
+  // the card, before the row, so the rows stay next to each other.
+  const dateRow = (
+    <>
+      <Calendar className={style.sheetDateIcon} aria-hidden />
+      <DateTimePicker
+        variant="row"
+        type="datetime"
+        label={t("settings.dateTime.title", "Date & Time")}
+        value={dateValue}
+        onChange={handleDateChange}
+        timezone={tz}
+        valueLabel={isDraft ? undefined : whenLabel}
+        className={style.sheetDateRow}
+      />
+    </>
+  );
+
+  const durationRow = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="list-row">
+          <Clock className={rowIcon} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            {t("calendar.duration", "Duration")}
+          </span>
+          <span
+            className={cn(
+              style.sheetRowValue,
+              "shrink-0 text-muted-foreground tabular-nums",
+            )}
+          >
+            {formatDurationLabel(currentDuration, t)}
+          </span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-80 w-auto">
+        <DropdownMenuRadioGroup
+          value={formatDurationLabel(currentDuration, t)}
+          onValueChange={handleDurationChange}
+        >
+          {durationLabels.map((label) => (
+            <DropdownMenuRadioItem key={label} value={label}>
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  // A draft still picks its space; an existing page's space shows as the
+  // parent row's value when it has no parent (see below).
+  const draftSpaceRow =
+    isDraft && spaces.length > 1 && eventSpaceId ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="list-row"
+            aria-label={t("space.selectSpace", "Select space")}
+          >
+            <Box className={rowIcon} aria-hidden />
+            <span className="min-w-0 flex-1 truncate">
+              {t("space.space", "Space")}
+            </span>
+            <span
+              className={cn(
+                style.sheetRowValue,
+                "min-w-0 shrink truncate text-muted-foreground",
+              )}
+            >
+              {eventSpaceName}
+            </span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-h-80 w-auto">
+          <DropdownMenuRadioGroup
+            value={eventSpaceId}
+            onValueChange={handleDraftSpaceChange}
+          >
+            {spaces.map((space) => (
+              <DropdownMenuRadioItem key={space.id} value={space.id}>
+                {space.name?.trim() || t("space.untitled", "Untitled space")}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : null;
+
+  // New event. Apple: close, "New page", and Save as the sheet's one green
+  // pill. Material: "New page" at the start, then Cancel and Save as text
+  // buttons at the end. Both are the shared Button: `data-buttons="text"`
+  // makes them text buttons on Material, where Cancel also moves after the
+  // title.
   const draftTopBar = (
-    <div className={style.draftTopBar}>
-      <button
+    <div className={style.sheetTop} data-actions data-buttons="text">
+      <Button
         type="button"
-        className={style.draftTopBarAction}
+        variant="secondary"
+        size={material ? "default" : "icon"}
+        className="material:order-1"
+        aria-label={t("common.cancel", "Cancel")}
         onClick={discardDraft}
       >
-        {t("common.cancel", "Cancel")}
-      </button>
-      <button
+        {material ? t("common.cancel", "Cancel") : <X />}
+      </Button>
+      <h2 className={style.sheetTitle}>{t("page.newPage", "New page")}</h2>
+      {/* Apple: the header pill is a little tighter than a standalone one. */}
+      <Button
         type="button"
-        className={`${style.draftTopBarAction} ${style.draftTopBarSave}`}
+        className="apple-phone:px-4 material:order-2"
         onClick={handleDraftSaveClick}
       >
         {t("common.save", "Save")}
-      </button>
+      </Button>
     </div>
   );
 
   const draftBody = (
     <div className={style.draftScroll}>
       <div className={style.draftTitleWrap}>{editor}</div>
-
-      <div className={style.draftSection}>
-        <div className={style.previewRow}>
-          <Calendar size={16} className={style.previewRowIcon} />
-          <DateTimePicker
-            type="datetime"
-            value={dateValue}
-            onChange={handleDateChange}
-            timezone={tz}
-            size="small"
-            fullWidth
-          />
-        </div>
-        <div className={style.previewRow}>
-          <Clock size={16} className={style.previewRowIcon} />
-          <Combobox
-            items={durationLabels}
-            value={formatDurationLabel(currentDuration, t)}
-            onValueChange={(val) => {
-              if (val != null) handleDurationChange(val);
-            }}
-          >
-            <ComboboxInput
-              placeholder={formatDurationLabel(currentDuration, t)}
-              className={"w-full"}
-            />
-            <ComboboxContent>
-              <ComboboxList>
-                {(item) => (
-                  <ComboboxItem key={item} value={item}>
-                    {item}
-                  </ComboboxItem>
-                )}
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
-        </div>
-        {spaceRow}
+      {typeSwitch}
+      <div className="list-card shrink-0">
+        {dateRow}
+        {durationRow}
+        {draftSpaceRow}
       </div>
-
       {hasParentCandidates && (
         <div className={style.draftSection}>{renderParentPicker(16)}</div>
       )}
-
-      <div className={style.draftSection}>{taskEventRow}</div>
     </div>
   );
 
@@ -1550,106 +1669,263 @@ export function EventPreview({
   }
 
   if (isMobile) {
-    // Existing event: collapsible schedule summary, then the page body.
+    // Existing event: the sheet is named after it and holds cards of rows. A
+    // page opens in full from "Open page"; a task has no page of its own, so
+    // its text is edited right here.
+    const eventTitle =
+      previewPage?.title?.trim() || t("common.untitled", "Untitled");
+    const Back = isRtl ? ChevronRight : ChevronLeft;
+    const pickingParent = mobileView === "parent" && hasParentCandidates;
+
+    // Material: back is an arrow in a bare icon button, and the sheet has no
+    // close button to see (it closes on a swipe down or a tap outside); the
+    // button stays for a screen reader.
+    const top = (title: React.ReactNode) => (
+      <div className={style.sheetTop} data-nav={pickingParent ? "" : undefined}>
+        {pickingParent ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            className={style.sheetNav}
+            aria-label={t("common.back", "Back")}
+            onClick={() => setMobileView("main")}
+          >
+            <Back className="material:hidden" />
+            <ArrowLeft className="hidden rtl:-scale-x-100 material:block" />
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            className={style.sheetClose}
+            aria-label={t("common.close", "Close")}
+            onClick={handleClose}
+          >
+            <X />
+          </Button>
+        )}
+        {title}
+        {sheetSide}
+      </div>
+    );
+    const titleText = pickingParent
+      ? t("calendar.parentPage", "Parent page")
+      : eventTitle;
+
+    const cards = pickingParent ? (
+      <div className={style.sheetBody}>
+        <div className={style.draftSection}>{renderParentPicker(16)}</div>
+      </div>
+    ) : (
+      <div className={style.sheetBody}>
+        {typeSwitch}
+        {isTask && <div className={style.sheetEditor}>{editor}</div>}
+        <div className="list-card shrink-0">
+          {dateRow}
+          {durationRow}
+          <button
+            type="button"
+            className="list-row"
+            disabled={!hasParentCandidates}
+            onClick={() => setMobileView("parent")}
+          >
+            <Folder className={rowIcon} aria-hidden />
+            <span className="min-w-0 flex-1 truncate">
+              {t("calendar.parentPage", "Parent page")}
+            </span>
+            <span
+              className={cn(
+                style.sheetRowValue,
+                "min-w-0 shrink truncate text-muted-foreground",
+              )}
+            >
+              {currentParent?.title?.trim() ||
+                (currentParent
+                  ? t("common.untitled", "Untitled")
+                  : (eventSpaceName ?? t("common.none", "None")))}
+            </span>
+            {hasParentCandidates && (
+              <span className="shrink-0 text-muted-foreground/60 material:hidden">
+                <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden />
+              </span>
+            )}
+          </button>
+        </div>
+        <div className="list-card shrink-0">
+          {canOpenPage && (
+            <Link to={`/page/${pageId}`} className="list-row">
+              <ExternalLink className={rowIcon} aria-hidden />
+              {t("page.openPage", "Open page")}
+            </Link>
+          )}
+          <button
+            type="button"
+            className="list-row"
+            disabled={cannotBecomeTask}
+            onClick={handleTaskToggle}
+          >
+            {isTask ? (
+              <FileText className={rowIcon} aria-hidden />
+            ) : (
+              <ListTodo className={rowIcon} aria-hidden />
+            )}
+            <span className="flex min-w-0 flex-col">
+              <span>
+                {isTask
+                  ? t("calendar.convertToEvent", "Convert to page")
+                  : t("calendar.convertToTask", "Convert to Task")}
+              </span>
+              {cannotBecomeTask && (
+                <span className="chrome-text-xs text-muted-foreground">
+                  {t(
+                    "calendar.moveSubPagesToConvert",
+                    "Move sub-pages to convert to task",
+                  )}
+                </span>
+              )}
+            </span>
+          </button>
+          {pageId && onDuplicate && (
+            <button
+              type="button"
+              className="list-row"
+              onClick={handleDuplicate}
+            >
+              <Copy className={rowIcon} aria-hidden />
+              {t("calendar.duplicateEvent", "Duplicate page")}
+            </button>
+          )}
+        </div>
+        <div className="list-card shrink-0">
+          <button
+            type="button"
+            className="list-row text-destructive"
+            onClick={handleDelete}
+            disabled={isDeleting}
+          >
+            <Archive className={rowIcon} aria-hidden />
+            {t("calendar.archiveEvent", "Archive page")}
+          </button>
+        </div>
+      </div>
+    );
+
+    // A task keeps the sheet that leaves the editor's touches alone; a page's
+    // sheet is only rows, so it is a drawer as tall as what is in it.
+    if (isTask) {
+      return (
+        <BottomSheet
+          open={isActive}
+          onOpenChange={(open) => {
+            if (!open) handleClose();
+          }}
+          variant="sheet"
+          className="p-0"
+        >
+          {top(<h2 className={style.sheetTitle}>{titleText}</h2>)}
+          {cards}
+        </BottomSheet>
+      );
+    }
+
     return (
-      <BottomSheet
+      <Drawer
         open={isActive}
         onOpenChange={(open) => {
           if (!open) handleClose();
         }}
-        variant="sheet"
-        className="p-0"
       >
-        {mobileHeader}
-        <div className={`${style.previewDetails} shrink-0`}>
-          <button
-            type="button"
-            className={style.previewDetailsSummary}
-            onClick={() => setDetailsOpen((open) => !open)}
-            aria-expanded={detailsOpen}
-          >
-            <Calendar size={14} className={style.previewRowIcon} />
-            <span className={style.previewDetailsSummaryText}>
-              <span className={style.previewDetailsSummaryPrimary}>
-                {scheduleSummary.when} · {scheduleSummary.duration}
-              </span>
-              <span className={style.previewDetailsSummaryMeta}>
-                {scheduleSummaryMeta}
-              </span>
-            </span>
-            <ChevronDown
-              size={18}
-              className={`${style.previewDetailsChevron} ${detailsOpen ? style.previewDetailsChevronOpen : ""}`}
-            />
-          </button>
-          <AnimatePresence initial={false}>
-            {detailsOpen && (
-              <motion.div
-                key="details"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2, ease: "easeInOut" }}
-              >
-                {mobileScheduleFields}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-        <div className="flex-1 min-h-0 overflow-hidden border-t border-border">
-          {editor}
-        </div>
-      </BottomSheet>
+        <DrawerContent className={DRAWER_FIT_CONTENT}>
+          {top(
+            <DrawerTitle className={cn(style.sheetTitle, "truncate")}>
+              {titleText}
+            </DrawerTitle>,
+          )}
+          {cards}
+        </DrawerContent>
+      </Drawer>
     );
   }
 
+  // "Mon, Dec 7 · 10:00": the day and the start, as the popover's date row
+  // reads. The length has its own row under it.
+  const startLabel = dateValue
+    ? (() => {
+        const wall = zonedWallDate(dateValue);
+        const day = formatDatePreferred(wall, {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        });
+        const time = formatTimePreferred(wall, {
+          hour: "numeric",
+          minute: "2-digit",
+        });
+        return `${day} · ${time}`;
+      })()
+    : t("calendar.noDate", "No date");
+
+  // The popover's rows, top to bottom as drawn: when, how long, which space,
+  // the parent page with its tags, then the two things to do with the page.
   const scheduleRows = (
     <>
-      <div className={style.previewRow}>
-        <Calendar size={14} className={style.previewRowIcon} />
+      <div className={style.previewPickRow}>
+        <Calendar className={style.previewRowIcon} aria-hidden />
         <DateTimePicker
+          variant="row"
           type="datetime"
+          label={startLabel}
+          valueLabel=""
           value={dateValue}
           onChange={handleDateChange}
           timezone={tz}
-          size="small"
-          fullWidth
+          className={cn(style.previewRow, style.previewRowButton)}
         />
       </div>
-      <div className={style.previewRow}>
-        <Clock size={14} className={style.previewRowIcon} />
-        <Combobox
-          items={durationLabels}
-          value={formatDurationLabel(currentDuration, t)}
-          onValueChange={(val) => {
-            if (val != null) handleDurationChange(val);
-          }}
-        >
-          <ComboboxInput
-            placeholder={formatDurationLabel(currentDuration, t)}
-            className={"w-full"}
-          />
-          <ComboboxContent>
-            <ComboboxList>
-              {(item) => (
-                <ComboboxItem key={item} value={item}>
-                  {item}
-                </ComboboxItem>
-              )}
-            </ComboboxList>
-          </ComboboxContent>
-        </Combobox>
-      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className={cn(style.previewRow, style.previewRowButton)}
+          >
+            <Clock className={style.previewRowIcon} aria-hidden />
+            <span className="sr-only">
+              {t("calendar.duration", "Duration")}
+            </span>
+            <span className={style.previewRowText}>
+              {formatDurationLabel(currentDuration, t)}
+            </span>
+            <ChevronsUpDown className={style.previewRowIcon} aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-h-80 w-auto">
+          <DropdownMenuRadioGroup
+            value={formatDurationLabel(currentDuration, t)}
+            onValueChange={handleDurationChange}
+          >
+            {durationLabels.map((label) => (
+              <DropdownMenuRadioItem key={label} value={label}>
+                {label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {spaceRow}
       {renderParentPicker(14)}
       {taskEventRow}
       {canOpenPage && (
-        <div className={style.previewRow}>
-          <Maximize2 size={14} className={style.previewRowIcon} />
-          <Link to={`/page/${pageId}`} className={style.previewOpenLink}>
+        <Link
+          to={`/page/${pageId}`}
+          className={cn(style.previewRow, style.previewRowButton)}
+        >
+          <ExternalLink className={style.previewRowIcon} aria-hidden />
+          <span className={style.previewRowText}>
             {t("page.openPage", "Open page")}
-          </Link>
-        </div>
+          </span>
+        </Link>
       )}
     </>
   );
@@ -1660,7 +1936,7 @@ export function EventPreview({
   // An existing event keeps the page body below the schedule rows.
   const desktopBody = isDraft ? (
     <>
-      <div className={style.previewDraftScroll}>
+      <div className={cn(style.previewRows, style.previewDraftScroll)}>
         <div className={style.previewDraftTitleArea}>{editor}</div>
         {scheduleRows}
       </div>
@@ -1668,7 +1944,7 @@ export function EventPreview({
     </>
   ) : (
     <>
-      {scheduleRows}
+      <div className={style.previewRows}>{scheduleRows}</div>
       <div className={style.previewEditorArea}>{editor}</div>
     </>
   );
@@ -1690,7 +1966,11 @@ export function EventPreview({
               className={style.previewPopoverHeader}
               onPointerDown={handleDragPointerDown}
             >
-              <GripHorizontal size={16} className={style.previewGripIcon} />
+              <GripVertical
+                size={16}
+                className={style.previewGripIcon}
+                aria-hidden
+              />
               <div className={style.previewHeaderActions}>
                 {duplicateButton}
                 {pageId && (
@@ -1742,7 +2022,10 @@ export function EventPreview({
               top: currentPos.top,
               left: currentPos.left,
               width: currentSize.width,
-              height: currentSize.height,
+              // A new page's popover is only rows: as tall as they are, up
+              // to the size it would otherwise have.
+              height: isDraft ? "auto" : currentSize.height,
+              maxHeight: isDraft ? currentSize.height : undefined,
             }}
             onPointerDown={(e) => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.95 }}
@@ -1754,7 +2037,11 @@ export function EventPreview({
               className={style.previewPopoverHeader}
               onPointerDown={handleDragPointerDown}
             >
-              <GripHorizontal size={16} className={style.previewGripIcon} />
+              <GripVertical
+                size={16}
+                className={style.previewGripIcon}
+                aria-hidden
+              />
               <div className={style.previewHeaderActions}>
                 {duplicateButton}
                 {pageId && (

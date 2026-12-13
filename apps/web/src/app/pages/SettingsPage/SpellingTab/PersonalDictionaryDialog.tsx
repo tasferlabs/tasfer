@@ -162,12 +162,12 @@ export function PersonalDictionaryDialog({
         // instead of a full-height box framing one sentence. Import sits here
         // rather than in the footer menu: it is the only thing to do from
         // inside the dialog until the first word arrives.
-        <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-border px-6 py-8 text-center">
+        <div className="surface-well rounded-control flex flex-col items-center gap-2 px-6 py-8 text-center">
           <BookPlus className="size-6 text-muted-foreground" aria-hidden />
-          <p className="text-sm font-medium">
+          <p className="font-medium">
             {t("settings.spelling.dictionaryDialog.emptyTitle", "No words yet")}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="chrome-text-sm text-muted-foreground">
             {t(
               "settings.spelling.dictionaryDialog.empty",
               "Right-click a flagged word in your text and choose “Add to dictionary”.",
@@ -185,7 +185,7 @@ export function PersonalDictionaryDialog({
           </Button>
         </div>
       ) : words.length === 0 ? (
-        <p className="rounded-md border border-border p-4 text-sm text-muted-foreground">
+        <p className="surface-well rounded-control p-4 text-muted-foreground">
           {t(
             "settings.spelling.dictionaryDialog.noMatches",
             "No words match “{{query}}”.",
@@ -209,7 +209,7 @@ export function PersonalDictionaryDialog({
           shifting layout would be felt — under a list, not under the card. */}
       <p
         className={cn(
-          "text-xs text-muted-foreground",
+          "chrome-text-xs text-muted-foreground",
           sorted.length > 0 && "min-h-[1.25rem]",
         )}
         role="status"
@@ -250,7 +250,7 @@ export function PersonalDictionaryDialog({
               "Import or export",
             )}
           >
-            <MoreVertical className="size-4" aria-hidden />
+            <MoreVertical className="size-4 material:size-6" aria-hidden />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
@@ -275,16 +275,17 @@ export function PersonalDictionaryDialog({
               <DrawerTitle>{title}</DrawerTitle>
               <DrawerDescription>{description}</DrawerDescription>
             </DrawerHeader>
-            <div className="flex min-h-0 flex-1 flex-col gap-4 px-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 material:px-6">
               {body}
             </div>
             {filePicker}
             <DrawerFooter>
-              <div className="flex items-center gap-2">
+              {/* Material: Done is a text button at the end of the sheet. */}
+              <div className="flex items-center gap-2" data-buttons="text">
                 {transferMenu}
                 <Button
                   type="button"
-                  className="flex-1"
+                  className="flex-1 material:ms-auto material:flex-none"
                   onClick={() => onOpenChange(false)}
                 >
                   {t("common.done", "Done")}
@@ -374,7 +375,7 @@ function WordRows({
     <div
       ref={viewportRef}
       onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-md border border-border"
+      className="surface-well rounded-control min-h-0 flex-1 overflow-y-auto overscroll-contain"
     >
       <ul className="relative" style={{ height: words.length * ROW_HEIGHT }}>
         {words.slice(first, last).map((word, i) => (
@@ -382,8 +383,8 @@ function WordRows({
             key={word}
             style={{ top: (first + i) * ROW_HEIGHT, height: ROW_HEIGHT }}
             className={cn(
-              "absolute inset-x-0 flex items-center justify-between gap-2 px-3 text-sm",
-              first + i < words.length - 1 && "border-b border-border",
+              "absolute inset-x-0 flex items-center justify-between gap-2 px-3",
+              first + i < words.length - 1 && "border-b border-hairline",
             )}
           >
             <span dir="auto" className="min-w-0 truncate">

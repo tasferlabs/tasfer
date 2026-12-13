@@ -1,13 +1,11 @@
 import React, { useState, useRef, useCallback } from "react";
 import JSZip from "jszip";
+import useMobileLayout from "../hooks/useMobileLayout";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "../../components/ui/dialog";
+  ProgressBlock,
+  ResponsiveDialog,
+  SheetButtons,
+} from "./PageDialogShell";
 import { Button } from "../../components/ui/button";
 import { getPages, getPage } from "../api/pages.api";
 import { useSpaces } from "../contexts/SpaceContext";
@@ -43,6 +41,7 @@ export function ExportAllDialog({
 }: ExportAllDialogProps) {
   const { t } = useTranslation();
   const { spaces } = useSpaces();
+  const { isMobile } = useMobileLayout();
 
   const allSpaces: SpaceOption[] = React.useMemo(() => {
     return spaces.map((s) => ({ id: s.id, name: s.name }));
@@ -133,136 +132,119 @@ export function ExportAllDialog({
     onOpenChange(false);
   }, [phase, onOpenChange]);
 
+  const exporting = phase === "exporting";
+  const cancel = (
+    <Button
+      variant="secondary"
+      size={isMobile ? "lg" : "default"}
+      onClick={handleCancel}
+    >
+      {t("common.cancel", "Cancel")}
+    </Button>
+  );
+  const run = (
+    <Button
+      size={isMobile ? "lg" : "default"}
+      onClick={handleExport}
+      disabled={page ? !pageSpace : selected.size === 0}
+      // Material: the sheet's content sits 24px in from its edges.
+      className="material:mx-3 material:w-auto"
+    >
+      {t("export.title", "Export")}
+    </Button>
+  );
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        // Work in flight is stopped by Cancel and nothing else: an
-        // outside click or Escape would only hide the progress while
-        // the run kept going.
-        onInteractOutside={(e) => {
-          if (phase === "exporting") e.preventDefault();
-        }}
-        onEscapeKeyDown={(e) => {
-          if (phase === "exporting") e.preventDefault();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>
-            {page
-              ? t("export.page", "Export page")
-              : t("export.all", "Export all")}
-          </DialogTitle>
-          <DialogDescription>
-            {phase !== "select"
-              ? t("export.exportingPages", "Exporting your pages...")
-              : page
-                ? t(
-                    "export.pageAsZip",
-                    "Export this page and its subpages as a ZIP file.",
-                  )
-                : t(
-                    "export.selectSpaces",
-                    "Select spaces to export as a ZIP file.",
-                  )}
-          </DialogDescription>
-        </DialogHeader>
-
-        {phase === "select" && (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      // Work in flight is stopped by Cancel and nothing else: an outside
+      // click, a swipe or Escape would only hide the progress while the run
+      // kept going.
+      locked={exporting}
+      hideClose={exporting}
+      onClose={handleCancel}
+      title={page ? t("export.page", "Export page") : t("export.all", "Export all")}
+      description={
+        exporting
+          ? t("export.exportingPages", "Exporting your pages...")
+          : page
+            ? t(
+                "export.pageAsZip",
+                "Export this page and its subpages as a ZIP file.",
+              )
+            : t("export.selectSpaces", "Select spaces to export as a ZIP file.")
+      }
+      footer={
+        exporting ? (
+          cancel
+        ) : (
           <>
-            {page ? (
-              <div className="flex items-center gap-2 text-sm">
-                <span className="whitespace-nowrap text-muted-foreground">
-                  {t("export.exportingFrom", "Exporting")}
-                </span>
-                <span className="flex min-w-0 items-center gap-1 font-medium">
-                  <span className="truncate">
-                    {pageSpace?.name || t("common.untitled", "Untitled")}
-                  </span>
-                  <ChevronRight
-                    size={14}
-                    className="shrink-0 text-muted-foreground rtl:rotate-180"
-                  />
-                  <span className="truncate">
-                    <TitlePreview title={page.title} titleMd={page.titleMd} />
-                  </span>
-                </span>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {allSpaces.map((space) => (
-                  <label
-                    key={space.id}
-                    className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-accent cursor-pointer transition-colors"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected.has(space.id)}
-                      onChange={() => toggleSpace(space.id)}
-                      className="size-4 rounded border-border accent-primary"
-                    />
-                    <span className="text-sm font-medium">
-                      {space.name || t("common.untitled", "Untitled")}
-                    </span>
-                    <span className="text-xs text-muted-foreground ms-auto">
-                      {t("space.space", "Space")}
-                    </span>
-                  </label>
-                ))}
-                {allSpaces.length === 0 && (
-                  <p className="text-sm text-muted-foreground py-2">
-                    {t("space.noSpacesFound", "No spaces found.")}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {error && <p className="text-sm text-destructive">{error}</p>}
-
-            <DialogFooter>
-              <Button variant="outline" onClick={handleCancel}>
-                {t("common.cancel", "Cancel")}
-              </Button>
-              <Button
-                onClick={handleExport}
-                disabled={page ? !pageSpace : selected.size === 0}
-              >
-                {t("export.title", "Export")}
-              </Button>
-            </DialogFooter>
+            {cancel}
+            {run}
           </>
-        )}
-
-        {phase === "exporting" && (
-          <>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="size-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                <span className="text-sm text-muted-foreground">
-                  {t("export.exporting", "Exporting...")} {progress.done}/
-                  {progress.total}
-                </span>
-              </div>
-              <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-primary transition-all duration-300 rounded-full"
-                  style={{
-                    width:
-                      progress.total > 0
-                        ? `${Math.round((progress.done / progress.total) * 100)}%`
-                        : "0%",
-                  }}
+        )
+      }
+      // Cancel alone: one wide pill on Apple, a text button at the end on
+      // Material.
+      sheetFooter={exporting ? <SheetButtons>{cancel}</SheetButtons> : run}
+    >
+      {!exporting &&
+        (page ? (
+          <div className="flex items-center gap-2 mobile:px-3">
+            <span className="whitespace-nowrap text-muted-foreground">
+              {t("export.exportingFrom", "Exporting")}
+            </span>
+            <span className="flex min-w-0 items-center gap-1 font-medium">
+              <span className="truncate">
+                {pageSpace?.name || t("common.untitled", "Untitled")}
+              </span>
+              <ChevronRight
+                size={14}
+                className="shrink-0 text-muted-foreground rtl:rotate-180"
+              />
+              <span className="truncate">
+                <TitlePreview title={page.title} titleMd={page.titleMd} />
+              </span>
+            </span>
+          </div>
+        ) : allSpaces.length === 0 ? (
+          <p className="text-muted-foreground mobile:px-3">
+            {t("space.noSpacesFound", "No spaces found.")}
+          </p>
+        ) : (
+          <div className={isMobile ? "list-card" : "flex flex-col gap-px"}>
+            {allSpaces.map((space) => (
+              <label key={space.id} className="list-row cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selected.has(space.id)}
+                  onChange={() => toggleSpace(space.id)}
+                  // Material: a 24px slot like a row icon, ticked in green.
+                  className="size-4 shrink-0 rounded accent-foreground mobile:size-5 material:mx-0.5 material:accent-primary"
                 />
-              </div>
-            </div>
+                <span className="min-w-0 flex-1 truncate">
+                  {space.name || t("common.untitled", "Untitled")}
+                </span>
+                <span className="chrome-text-sm text-muted-foreground">
+                  {t("space.space", "Space")}
+                </span>
+              </label>
+            ))}
+          </div>
+        ))}
 
-            <DialogFooter>
-              <Button variant="outline" onClick={handleCancel}>
-                {t("common.cancel", "Cancel")}
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+      {!exporting && error && (
+        <p className="text-destructive mobile:px-3">{error}</p>
+      )}
+
+      {exporting && (
+        <ProgressBlock
+          label={t("export.exporting", "Exporting...")}
+          done={progress.done}
+          total={progress.total}
+        />
+      )}
+    </ResponsiveDialog>
   );
 }

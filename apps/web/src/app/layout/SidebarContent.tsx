@@ -17,16 +17,24 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
 import {
-  ChevronDown,
+  ArrowLeft,
+  Calendar,
+  ChevronLeft,
   ChevronUp,
+  Ellipsis,
   FileText,
-  PanelLeftClose,
+  MoreVertical,
+  PanelLeft,
+  Pencil,
   Plus,
   Search,
+  Settings,
+  SquarePen,
   User,
 } from "lucide-react";
 import { TimelineIcon } from "../components/TimelineIcon";
 import React, { useState } from "react";
+import { flushSync } from "react-dom";
 import { NavLink, useMatch, useNavigate, useParams } from "react-router-dom";
 import { Button } from "../../components/ui/button";
 import {
@@ -40,6 +48,7 @@ import { ScrollArea } from "../../components/ui/scroll-area";
 import {
   useCreatePage,
   useDeletePage,
+  useGetPage,
   useMovePage,
   useReorderPage,
   type IListPage,
@@ -48,15 +57,18 @@ import {
 import { useAssetUrl } from "../api/images.api";
 import { useArchiveSpace } from "../api/spaces.api";
 import { AvatarPreviewDialog } from "../components/AvatarPreviewDialog";
+import { NewPageSpaceSheet } from "../components/NewPageSpaceSheet";
 import { DesktopUpdateBanner } from "../components/DesktopUpdateBanner";
 import { MobileUpdateBanner } from "../components/MobileUpdateBanner";
 import { PeerVersionBanner } from "../components/PeerVersionBanner";
 import { StorageProtectionBanner } from "../components/StorageProtectionBanner";
 import { useConfirmation } from "../components/ConfirmationDialog";
 import { useToast, type ToastHandle } from "../components/Toast";
+import { useArchivedToast } from "../hooks/useArchivedToast";
 import { movePageAcrossSpaces } from "@/lib/spaceMove";
 import Icons from "../components/uiKit/Icons/Icons";
 import { useActionCenter } from "../contexts/ActionCenterContext";
+import { AddSpaceIcon } from "../components/AddSpaceIcon";
 import { useAuth } from "../contexts/AuthContext";
 import { useSpaces } from "../contexts/SpaceContext";
 import { useOrderedSpaces, useSpacePrefs } from "../contexts/SpacePrefsContext";
@@ -67,13 +79,17 @@ import {
 } from "../contexts/PageSelectionContext";
 import { setRecentDragEnd } from "./components/PageLink";
 import { TitlePreview } from "../TitlePreview";
-import { SpaceSection } from "./components/SpaceSection";
+import { SpaceMenuItems, SpaceSection } from "./components/SpaceSection";
+import { MobileHome } from "./components/MobileSpaces";
+import { PagesArea } from "./components/PagesArea";
+import { useSpacePagesFlat } from "./components/spaceSummary";
+import { isApplePlatform } from "@tasfer/editor";
 import { SidebarTailDrop } from "./components/SidebarTailDrop";
 import type { IParentsStack } from "./components/PagesLinks";
-// import pageLinkStyle from "./components/PagesLinks.module.css";
+import pageLinkStyle from "./components/PagesLinks.module.css";
+import { DragLift, DropSettle, SlideApart } from "./components/DragLift";
 import { detectAdapterDetailed } from "@/platform";
 import { ShortcutTooltip } from "../components/ShortcutTooltip";
-import { CommandShortcutKeys } from "../components/ShortcutKeys";
 import {
   logicalTreeKey,
   readTreeRows,
@@ -82,7 +98,14 @@ import {
 } from "./components/treeKeyboard";
 import { useTranslation } from "react-i18next";
 import { useSidebarPanel } from "../contexts/SidebarPanelContext";
+import useLocalStorage from "../hooks/useLocalStorage";
 import useResponsive from "../hooks/useResponsive";
+import usePhoneLook from "../hooks/usePhoneLook";
+import {
+  releaseScreen,
+  slideScreen,
+  type DrawerBack,
+} from "../hooks/useDrawerSwipe";
 import style from "./Layout.module.css";
 import EmptyStateIllustration from "../components/illustrations/empty-state";
 
@@ -100,8 +123,7 @@ const pageCollisionDetection: CollisionDetection = (args) => {
 
   const dataFor = (id: string | number) =>
     args.droppableContainers.find((c) => c.id === id)?.data.current as
-      | { type?: string; position?: string }
-      | undefined;
+      { type?: string; position?: string } | undefined;
 
   // Spaces and pages share one DndContext. When a space is being dragged, only
   // the space insertion zones are valid targets — ignore page drop zones.
@@ -123,20 +145,40 @@ const pageCollisionDetection: CollisionDetection = (args) => {
   const nest = hits.find((h) => dataFor(h.id)?.type === "drop-zone");
   if (nest) return [nest];
 
+  // The middle of the dragged page's own row. Its nest zone is switched off
+  // (a page cannot go into itself), so without this the list behind the row
+  // would answer, and letting go there — or holding the row for its menu and
+  // never moving — would send the page to the end of its list. Answer with the
+  // row's own "before" zone instead, which is a drop that changes nothing.
+  const ownBefore = `before-${args.active.id}`;
+  const top = args.droppableRects.get(ownBefore);
+  const bottom = args.droppableRects.get(`after-${args.active.id}`);
+  const pointer = args.pointerCoordinates;
+  if (
+    top &&
+    bottom &&
+    pointer &&
+    pointer.x >= top.left &&
+    pointer.x <= top.right &&
+    pointer.y >= top.top &&
+    pointer.y <= bottom.bottom
+  ) {
+    return [{ id: ownBefore }];
+  }
+
   return hits;
 };
 
 /** The `data.current` of an in-progress drag — a page or a space header. */
 type ActiveDrag =
-  | (IListPage & { type?: "pageLink" })
+  | (IListPage & { type?: "pageLink"; liftColor?: string | null })
   | { type: "spaceLink"; spaceId: string; name: string };
 
 /**
  * Nav rows keep their CSS-module look and borrow the shared Button base for the
- * press ripple and focus ring. The base centers its content and bolds it, which
- * a nav row does not want — hence the two overrides.
+ * press ripple and focus ring.
  */
-const navLinkClass = clsx(style.appNavigationLink, "justify-start font-normal");
+const navLinkClass = style.appNavigationLink;
 
 /** Sort by order, tiebroken by id to match the server's deterministic order. */
 const byOrder = (a: IListPage, b: IListPage) =>
@@ -162,25 +204,52 @@ function spreadOrders(
   return Array.from({ length: count }, (_, i) => lower + step * (i + 1));
 }
 
+// Its own chunk, like the Settings page it stands in for on a phone.
+const loadSettingsPhone = () => import("../pages/SettingsPage/SettingsPhone");
+const SettingsPhone = React.lazy(loadSettingsPhone);
+
 export function SidebarContent({
   setOpen,
   onAddSpace,
   onSpaceSettings,
   onInviteMembers,
   isMobile,
+  open = true,
+  settingsRequest = 0,
+  newPageRequest = 0,
+  backRef,
 }: {
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onAddSpace: () => void;
   onSpaceSettings: (spaceId: string) => void;
   onInviteMembers: (spaceId: string) => void;
   isMobile?: boolean;
+  /** Phone drawer only: whether the drawer is on screen. */
+  open?: boolean;
+  /**
+   * Phone drawer only: goes up by one each time something outside the drawer
+   * (the command palette, a link to Settings) asks for the Settings screen.
+   */
+  settingsRequest?: number;
+  /**
+   * Phone drawer only: goes up by one each time the command palette asks for
+   * the sheet that asks where a new page goes.
+   */
+  newPageRequest?: number;
+  /** Phone drawer only: how the drawer's swipe goes back a screen. */
+  backRef?: React.Ref<DrawerBack | null>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isFine = useResponsive("(pointer: fine)");
+  // The phone drawer on a device that is not Apple's: search is a bar at the
+  // top, the bars dock to the screen edges and the new-page button is a FAB.
+  // Everything else about the two looks is in the stylesheet.
+  const material = usePhoneLook() === "material" && !!isMobile;
   const { getConfirmation } = useConfirmation();
   const { toast } = useToast();
+  const showArchivedToast = useArchivedToast();
   const { panelRef, hasPanel, setSlotMounted } = useSidebarPanel();
   const { setOpen: setActionCenterOpen } = useActionCenter();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -220,6 +289,10 @@ export function SidebarContent({
           "pages",
           { spaceId: variables.spaceId, parentId: variables.parentId },
         ],
+      });
+      // The phone screens count a space's pages from their own flat list.
+      queryClient.invalidateQueries({
+        queryKey: ["pages", { spaceId: variables.spaceId, flat: true }],
       });
       // Navigate to the newly created page
       navigate(`/page/${newPage.id}`);
@@ -343,9 +416,8 @@ export function SidebarContent({
   }
 
   function openSearch() {
-    // On mobile the sidebar covers the screen, so it has to step aside for the
-    // palette the way navigating away from it does.
-    if (isMobile) setOpen(false);
+    // The mobile sidebar stays open under the full-screen palette, so closing
+    // the palette lands back here. Picking a result is what closes it.
     setActionCenterOpen(true);
   }
 
@@ -539,36 +611,38 @@ export function SidebarContent({
     // /timeline). Same confirmation and navigate-away behavior as the
     // context-menu delete.
     if (overData?.type === "archive-drop-zone") {
-      const confirmed = await getConfirmation({
-        title: t("page.archivePages", {
-          count,
-          defaultValue_one: "Archive page",
-          defaultValue_other: "Archive pages",
-        }),
-        description: t("page.confirmArchivePages", {
-          count,
-          defaultValue_one:
-            "Archiving deletes nothing. This page and its subpages move to the Timeline, where you can restore them anytime.",
-          defaultValue_other:
-            "Archiving deletes nothing. These {{count, number}} pages and their subpages move to the Timeline, where you can restore them anytime.",
-        }),
-        cancelText: t("common.cancel", "Cancel"),
-        confirmText: t("common.archive", "Archive"),
-      });
+      // Same rule as the page menu: one page with nothing under it goes at
+      // once and leaves an Undo behind. More than that still asks first.
+      const lone =
+        moving.length === 1 && count === 1 && !moving[0].page.hasChildren
+          ? moving[0].page
+          : null;
+      const confirmed =
+        lone !== null ||
+        (await getConfirmation({
+          title: t("page.archivePages", {
+            count,
+            defaultValue_one: "Archive page",
+            defaultValue_other: "Archive pages",
+          }),
+          description: t("page.confirmArchivePages", {
+            count,
+            defaultValue_one:
+              "Archiving deletes nothing. This page and its subpages move to the Timeline, where you can restore them anytime.",
+            defaultValue_other:
+              "Archiving deletes nothing. These {{count, number}} pages and their subpages move to the Timeline, where you can restore them anytime.",
+          }),
+          cancelText: t("common.cancel", "Cancel"),
+          confirmText: t("common.archive", "Archive"),
+        }));
       if (!confirmed) return;
 
-      if (currentPageId && movingIds.has(currentPageId)) {
-        const remaining = getSiblings(moving[0].spaceId, null).filter(
-          (p) => !movingIds.has(p.id),
-        );
-        if (remaining.length > 0) {
-          navigate(`/page/${remaining[0].id}`);
-        } else {
-          navigate("/page");
-        }
-      }
+      // Leave the archived page, but open nothing in its place.
+      const wasOpen = !!currentPageId && movingIds.has(currentPageId);
+      if (wasOpen) navigate("/page", { state: { keepDrawer: true } });
       for (const m of moving) deletePage({ id: m.page.id });
       selection.clear();
+      if (lone) showArchivedToast(lone.id, { reopen: wasOpen });
       return;
     }
 
@@ -801,38 +875,424 @@ export function SidebarContent({
 
   const avatarUrl = useAssetUrl(user?.avatar);
   const adapter = detectAdapterDetailed();
-  const isElectron = adapter.startsWith("electron");
   // On the macOS app the sidebar header is the traffic-light strip, so an
   // account row there sits right next to the window buttons. The footer row
   // carries the identity instead — and, being the only one, the menu with it.
   const isMacApp = adapter === "electron-macos";
   const shouldShowTheProfileAtTop = hasSidebarProfile && !isMacApp;
   const hasAccountMenuInFooter = isMacApp && hasSidebarProfile;
-  const shouldOverlaySidebarClose =
-    !hasSidebarProfile && !isMobile && !isElectron;
-  // The bare /page route is the editor's "no page" empty state (and, without a
-  // space, the screen that stands in for it) — the one place where closing the
-  // drawer uncovers nothing to come back to.
-  const hasOpenPage = !useMatch("/page");
+  const avatarMark = (
+    <span className={style.avatar}>
+      {avatarUrl ? (
+        <img src={avatarUrl} alt="" />
+      ) : (
+        initials || <User aria-hidden />
+      )}
+    </span>
+  );
 
-  // Whichever row carries the account menu shows the same items.
+  // ── Phone drawer: which of its screens is showing ──
+  // The spaces screen, with one space's pages or Settings pushed over it. The
+  // drawer always comes back on the screen it was left on, and never moves by
+  // itself: not when the open page changes while it is shut, and not after the
+  // app restarts, which is why the space on screen is kept in storage.
+  const [storedViewSpaceId, setViewSpaceId] = useLocalStorage<string | null>(
+    "phoneDrawerSpaceId",
+    null,
+  );
+  const viewSpaceId = storedViewSpaceId ?? null;
+  const { setLastSpaceId } = useSpaces();
+  // The Recent card is a search with no query, which nothing else refreshes.
+  React.useEffect(() => {
+    if (isMobile && open) {
+      queryClient.invalidateQueries({ queryKey: ["pages-search"] });
+    }
+  }, [isMobile, open, queryClient]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const showSettings = !!isMobile && settingsOpen;
+  const viewSpace =
+    isMobile && !showSettings
+      ? (orderedSpaces.find((s) => s.id === viewSpaceId) ?? null)
+      : null;
+  /** A screen is showing over the spaces screen, and has a way back. */
+  const pushed = showSettings || !!viewSpace;
+
+  const seenSettingsRequest = React.useRef(settingsRequest);
+  React.useEffect(() => {
+    if (settingsRequest === seenSettingsRequest.current) return;
+    seenSettingsRequest.current = settingsRequest;
+    setSettingsOpen(true);
+  }, [settingsRequest]);
+  // Settings does not wait for the next visit the way a space's pages do. It
+  // goes once the drawer has slid away, not while it is still on its way out.
+  React.useEffect(() => {
+    if (open || !settingsOpen) return;
+    const timer = window.setTimeout(() => setSettingsOpen(false), 600);
+    return () => window.clearTimeout(timer);
+  }, [open, settingsOpen]);
+  // Fetched as the drawer opens, so the screen has its rows when it slides in.
+  React.useEffect(() => {
+    if (isMobile && open) void loadSettingsPhone();
+  }, [isMobile, open]);
+
+  // ── Phone drawer: moving between its screens ──
+  // A pushed screen slides in over the spaces screen and slides away again,
+  // under the back button or under a finger (useDrawerSwipe). The spaces
+  // screen is drawn beneath it only for as long as it can be seen.
+  const screenRef = React.useRef<HTMLDivElement | null>(null);
+  const [homeBeneath, setHomeBeneath] = useState(false);
+  const isRtl = i18n.dir() === "rtl";
+  const slideEnd = React.useRef<{ timer: number; finish: () => void } | null>(
+    null,
+  );
+  React.useEffect(
+    () => () => {
+      if (slideEnd.current) window.clearTimeout(slideEnd.current.timer);
+    },
+    [],
+  );
+  // A second tap does not wait for the first slide: that one lands at once.
+  const finishSlide = () => {
+    if (!slideEnd.current) return;
+    window.clearTimeout(slideEnd.current.timer);
+    slideEnd.current.finish();
+  };
+  const slideTo = (away: number, from: number, done: () => void) => {
+    const finish = () => {
+      slideEnd.current = null;
+      flushSync(done);
+      if (screenRef.current) releaseScreen(screenRef.current);
+    };
+    const screen = screenRef.current;
+    const durationMs = screen ? slideScreen(screen, away, isRtl, { from }) : 0;
+    if (!durationMs) {
+      finish();
+      return;
+    }
+    slideEnd.current = { timer: window.setTimeout(finish, durationMs), finish };
+  };
+  const popScreen = () => {
+    setSettingsOpen(false);
+    setViewSpaceId(null);
+  };
+  const pushScreen = (show: () => void) => {
+    finishSlide();
+    flushSync(() => {
+      show();
+      setHomeBeneath(true);
+    });
+    const screen = screenRef.current;
+    if (screen) {
+      slideScreen(screen, 1, isRtl);
+      // Read back so the slide starts from off screen, not from in place.
+      void screen.offsetWidth;
+    }
+    slideTo(0, 1, () => setHomeBeneath(false));
+  };
+  const goBack = () => {
+    finishSlide();
+    flushSync(() => setHomeBeneath(true));
+    slideTo(1, 0, () => {
+      popScreen();
+      setHomeBeneath(false);
+    });
+  };
+  React.useImperativeHandle<DrawerBack | null, DrawerBack | null>(
+    backRef,
+    () =>
+      pushed
+        ? {
+            screen: () => screenRef.current,
+            onStart: () => {
+              finishSlide();
+              flushSync(() => setHomeBeneath(true));
+            },
+            onEnd: (wentBack) => {
+              flushSync(() => {
+                if (wentBack) popScreen();
+                setHomeBeneath(false);
+              });
+              if (screenRef.current) releaseScreen(screenRef.current);
+            },
+          }
+        : null,
+    // The handlers only reach for refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pushed],
+  );
+  const { data: viewSpacePages } = useSpacePagesFlat(viewSpace?.id);
+  // The round button at the bottom: a sheet that asks where the new page
+  // goes. It starts inside the space on screen, or the only space there is;
+  // on the spaces screen with several, it asks which one first.
+  const [newPageSheetOpen, setNewPageSheetOpen] = useState(false);
+  // The command palette opens the same sheet, also with the drawer shut. The
+  // screen is then the open page, so the sheet starts in that page's space.
+  const seenNewPageRequest = React.useRef(newPageRequest);
+  React.useEffect(() => {
+    if (newPageRequest === seenNewPageRequest.current) return;
+    seenNewPageRequest.current = newPageRequest;
+    setNewPageSheetOpen(true);
+  }, [newPageRequest]);
+  const { data: openPage } = useGetPage(
+    isMobile && !open ? currentPageId : undefined,
+  );
+  const openPageSpace = orderedSpaces.find((s) => s.id === openPage?.spaceId);
+  const newPageSpaceId =
+    (open ? viewSpace?.id : openPageSpace?.id) ??
+    (orderedSpaces.length === 1 ? orderedSpaces[0].id : null);
+
+  const banners = (
+    <div className={style.appSidebarBanners}>
+      <PeerVersionBanner />
+
+      <DesktopUpdateBanner />
+
+      <MobileUpdateBanner />
+
+      <StorageProtectionBanner />
+    </div>
+  );
+
+  const closeSidebarButton = (
+    <ShortcutTooltip label={t("sidebar.close", "Close sidebar")} commandKey=";">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-foreground"
+        onClick={() => setOpen(false)}
+      >
+        <PanelLeft className="rtl:-scale-x-100" />
+        <span className="sr-only">{t("sidebar.close", "Close sidebar")}</span>
+      </Button>
+    </ShortcutTooltip>
+  );
+
+  // Whichever row carries the account menu shows the same items. A Material
+  // menu starts every row with its icon; the Apple and desktop ones are text
+  // only (and in the iOS app the system would pick the icons up).
   const accountMenuItems = (
     <>
       {avatarUrl && (
         <>
           <DropdownMenuItem onSelect={() => setAvatarPreviewOpen(true)}>
+            {material && <User aria-hidden />}
             {t("profile.viewAvatar", "View avatar")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
         </>
       )}
-      <DropdownMenuItem onSelect={() => navigate("/settings")}>
+      <DropdownMenuItem
+        onSelect={() =>
+          isMobile
+            ? pushScreen(() => setSettingsOpen(true))
+            : navigate("/settings")
+        }
+      >
+        {material && <Settings aria-hidden />}
         {t("settings.title", "Settings")}
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => navigate("/timeline")}>
+        {material && <TimelineIcon aria-hidden />}
         {t("timeline.title", "Timeline")}
       </DropdownMenuItem>
     </>
+  );
+
+  // A phone picks the row itself up, the way its own lists do; a mouse keeps
+  // the small chip that follows the pointer.
+  const liftsRow = !!isMobile && !isFine;
+  const dragPreview =
+    activeId && activeDragData ? (
+      activeDragData.type === "spaceLink" ? (
+        liftsRow ? (
+          <DragLift listRow>
+            <Icons.Box aria-hidden />
+            <span className={style.mobileRowLabel}>
+              {activeDragData.name || t("common.untitled", "Untitled")}
+            </span>
+          </DragLift>
+        ) : (
+          <div className={style.dragOverlay}>
+            <Icons.Box width={16} height={16} />
+            <span>
+              {activeDragData.name || t("common.untitled", "Untitled")}
+            </span>
+          </div>
+        )
+      ) : dragCount > 1 ? (
+        /* A batch has no one title to show, so it is counted. */
+        <div className={style.dragOverlay}>
+          <FileText size={16} />
+          <span>
+            {t("page.pagesCount", {
+              count: dragCount,
+              defaultValue_one: "{{count, number}} page",
+              defaultValue_other: "{{count, number}} pages",
+            })}
+          </span>
+        </div>
+      ) : liftsRow ? (
+        <DragLift>
+          <span
+            className={pageLinkStyle.touchBlob}
+            style={{
+              backgroundColor:
+                activeDragData.liftColor || "var(--page-color-default)",
+            }}
+          />
+          <div className={pageLinkStyle.linkTitle}>
+            <span>
+              <TitlePreview
+                title={activeDragData.title}
+                titleMd={activeDragData.titleMd}
+              />
+            </span>
+          </div>
+        </DragLift>
+      ) : (
+        <div className={style.dragOverlay}>
+          <FileText size={16} />
+          <span>
+            <TitlePreview
+              title={activeDragData.title}
+              titleMd={activeDragData.titleMd}
+            />
+          </span>
+        </div>
+      )
+    ) : null;
+
+  // The spaces screen's parts, named so the copy drawn beneath a pushed screen
+  // is made of the very same pieces.
+  const accountMenu = !hasAccountMenuInFooter && (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="unstyled"
+          size="unstyled"
+          className="bar-button"
+          aria-label={t("sidebar.accountMenu", "Account menu")}
+        >
+          {avatarMark}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={material ? "end" : "start"}>
+        {accountMenuItems}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const mobileHomeHeader = material ? (
+    /* Material: search is the bar itself, with the account at its end. Adding
+       a space moves down to the "Spaces" label (see MobileHome). */
+    <div className={style.mobileSearchBar}>
+      <Button
+        type="button"
+        variant="unstyled"
+        size="unstyled"
+        className={style.mobileSearchField}
+        onClick={openSearch}
+      >
+        <Search aria-hidden />
+        <span>{t("editor.searchPages", "Search pages...")}</span>
+      </Button>
+      {accountMenu}
+    </div>
+  ) : (
+    <>
+      {/* The macOS app moves this menu to the footer row, leaving
+                      the traffic lights alone in the strip they share with the
+                      header. */}
+      {accountMenu}
+      <span className={style.appSidebarHeaderSpacer} />
+      <Button
+        type="button"
+        variant="unstyled"
+        size="unstyled"
+        className="bar-button"
+        aria-label={t("space.addSpace", "Add space")}
+        onClick={() => onAddSpace()}
+      >
+        <Plus aria-hidden />
+      </Button>
+    </>
+  );
+  // Back from a pushed screen: an arrow on Material, a chevron on Apple.
+  const mobileBackButton = (
+    <Button
+      type="button"
+      variant="unstyled"
+      size="unstyled"
+      className="bar-button"
+      aria-label={t("common.back", "Back")}
+      onClick={goBack}
+    >
+      {material ? (
+        <ArrowLeft aria-hidden className="rtl:-scale-x-100" />
+      ) : (
+        <ChevronLeft aria-hidden className="rtl:-scale-x-100" />
+      )}
+    </Button>
+  );
+  const mobileHome = (
+    <MobileHome
+      spaces={orderedSpaces}
+      open={open}
+      onOpenSpace={(id) =>
+        pushScreen(() => {
+          setViewSpaceId(id);
+          setLastSpaceId(id);
+        })
+      }
+      onAddSpace={onAddSpace}
+      onSpaceSettings={onSpaceSettings}
+      onInviteMembers={onInviteMembers}
+      onArchive={archiveGroup}
+    />
+  );
+  const mobileNoSpaces = (
+    <div className={style.appSidebarNoSpaces}>
+      <EmptyStateIllustration
+        className={style.appSidebarNoSpacesIllustration}
+      />
+      <Button
+        className={style.appSidebarNoSpacesButton}
+        onClick={() => onAddSpace()}
+      >
+        <Plus className="size-4" />
+        {t("space.createSpace", "Create space")}
+      </Button>
+    </div>
+  );
+  const mobileBottomBar = (
+    <div className={style.mobileBottomBar}>
+      {/* Material has its search in the top bar. */}
+      {!material && (
+        <Button
+          type="button"
+          variant="unstyled"
+          size="unstyled"
+          className={clsx("bar-button", style.mobileSearch)}
+          onClick={openSearch}
+        >
+          <Search aria-hidden />
+          {t("sidebar.search", "Search")}
+        </Button>
+      )}
+      {(viewSpace || orderedSpaces.length > 0) && (
+        <Button
+          type="button"
+          variant="unstyled"
+          size="unstyled"
+          className={clsx("bar-button fab", style.mobileNewPage)}
+          aria-label={t("page.newPage", "New page")}
+          aria-haspopup="dialog"
+          disabled={isCreating}
+          onClick={() => setNewPageSheetOpen(true)}
+        >
+          {material ? <Pencil aria-hidden /> : <SquarePen aria-hidden />}
+        </Button>
+      )}
+    </div>
   );
 
   return (
@@ -843,427 +1303,404 @@ export function SidebarContent({
           panelRef.current = el;
           setSlotMounted(!!el);
         }}
-        className={clsx(style.sidebarPanelSlot, "bg-popover")}
+        className={style.sidebarPanelSlot}
         style={{ display: hasPanel ? "flex" : "none" }}
       />
 
       {!hasPanel && (
-        <>
-          {isMobile ? (
-            /* Mobile collapses the nav list into one toolbar row: the avatar
-               opens a menu holding Settings and Timeline, while Search, Calendar
-               and Add space stay visible, so spaces start near the top. */
-            <div
-              className={clsx(
-                style.appSidebarHeader,
-                style.appSidebarHeaderMobile,
-              )}
-            >
-              {/* The macOS app moves this menu to the footer row, leaving the
-                  traffic lights alone in the strip they share with the header. */}
-              {!hasAccountMenuInFooter && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="unstyled"
-                      size="unstyled"
-                      className={clsx(
-                        style.mobileAccountTrigger,
-                        "justify-start",
-                      )}
-                    >
-                      <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-medium shrink-0 overflow-hidden">
-                        {avatarUrl ? (
-                          <img
-                            src={avatarUrl}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          initials || <User size={16} className="size-4" />
-                        )}
-                      </div>
-                      {displayName && (
-                        <span className="text-sm font-medium text-foreground truncate">
-                          {displayName}
-                        </span>
-                      )}
-                      <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
-                      <span className="sr-only">
-                        {t("sidebar.accountMenu", "Account menu")}
-                      </span>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    {accountMenuItems}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              <span className="flex-1" />
-              <Button
-                type="button"
-                variant="unstyled"
-                size="unstyled"
-                className={style.mobileHeaderButton}
-                onClick={openSearch}
-              >
-                <Search className="size-[22px]" />
-                <span className="sr-only">{t("sidebar.search", "Search")}</span>
-              </Button>
-              <MobileHeaderNavLink to="/calendar">
-                <Icons.Calendar className="size-6" />
-                <span className="sr-only">
-                  {t("calendar.title", "Calendar")}
-                </span>
-              </MobileHeaderNavLink>
-              <Button
-                type="button"
-                variant="unstyled"
-                size="unstyled"
-                className={style.mobileHeaderButton}
-                onClick={() => onAddSpace()}
-              >
-                <Plus className="size-[22px]" />
-                <span className="sr-only">
-                  {t("space.addSpace", "Add space")}
-                </span>
-              </Button>
-              {/* The drawer covers the whole screen, so there is no page left
-                  showing to tap on the way out. Anyone not swiping needs this —
-                  but only while there is a page behind it: with none open, the
-                  button leads to an empty state and nothing else. */}
-              {hasOpenPage && (
-                <Button
-                  type="button"
-                  variant="unstyled"
-                  size="unstyled"
-                  className={style.mobileHeaderButton}
-                  onClick={() => setOpen(false)}
-                >
-                  <PanelLeftClose className="size-[22px] rtl:-scale-x-100" />
-                  <span className="sr-only">
-                    {t("sidebar.close", "Close sidebar")}
-                  </span>
-                </Button>
-              )}
-            </div>
-          ) : shouldShowTheProfileAtTop ? (
-            <div className={clsx(style.appSidebarHeader, "gap-3")}>
-              <Button
-                variant="unstyled"
-                size="unstyled"
-                className={clsx(
-                  style.appSidebarProfile,
-                  "justify-start gap-2 rounded-md px-1.5 py-1 hover:bg-accent/50",
-                )}
-                onClick={() => avatarUrl && setAvatarPreviewOpen(true)}
-                style={{ cursor: avatarUrl ? "pointer" : "default" }}
-              >
-                <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-medium shrink-0 overflow-hidden">
-                  {avatarUrl ? (
-                    <img
-                      src={avatarUrl}
-                      alt=""
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    initials
-                  )}
-                </div>
-                <span className="text-sm font-medium text-foreground truncate">
-                  {displayName}
-                </span>
-              </Button>
-              {!isMobile && (
-                <ShortcutTooltip
-                  label={t("sidebar.close", "Close sidebar")}
-                  commandKey=";"
-                >
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground hover:text-foreground ms-auto"
-                    onClick={() => setOpen(false)}
-                  >
-                    <PanelLeftClose className="h-4 w-4 rtl:-scale-x-100" />
-                    <span className="sr-only">
-                      {t("sidebar.close", "Close sidebar")}
-                    </span>
-                  </Button>
-                </ShortcutTooltip>
-              )}
-            </div>
-          ) : !isMobile && !shouldOverlaySidebarClose ? (
-            <div className={style.appSidebarHeader}>
-              <ShortcutTooltip
-                label={t("sidebar.close", "Close sidebar")}
-                commandKey=";"
-              >
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="text-muted-foreground hover:text-foreground"
-                  onClick={() => setOpen(false)}
-                >
-                  <PanelLeftClose className="h-4 w-4 rtl:-scale-x-100" />
-                  <span className="sr-only">
-                    {t("sidebar.close", "Close sidebar")}
-                  </span>
-                </Button>
-              </ShortcutTooltip>
-            </div>
-          ) : null}
-          {shouldOverlaySidebarClose && (
-            <ShortcutTooltip
-              label={t("sidebar.close", "Close sidebar")}
-              commandKey=";"
-            >
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={clsx(
-                  style.appSidebarCloseOverlay,
-                  "text-muted-foreground hover:text-foreground",
-                )}
-                onClick={() => setOpen(false)}
-              >
-                <PanelLeftClose className="h-4 w-4 rtl:-scale-x-100" />
-                <span className="sr-only">
-                  {t("sidebar.close", "Close sidebar")}
-                </span>
-              </Button>
-            </ShortcutTooltip>
-          )}
-          {/* The DndContext wraps the nav links too, so the Timeline link can act
-              as a drop target for pages dragged out of the spaces tree. */}
-          <DndContext
-            sensors={sensors}
-            collisionDetection={pageCollisionDetection}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-          >
-            {/* Mobile folds these into the header toolbar above. */}
-            {!isMobile && (
+        /* The DndContext wraps the nav links too, so the Timeline link can act
+           as a drop target for pages dragged out of the spaces tree. */
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pageCollisionDetection}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+        >
+          <div className={style.sidebarStack}>
+            {isMobile && pushed && homeBeneath && (
+              /* The spaces screen, shown while the screen over it is moving. */
               <div
-                className={clsx(
-                  style.appNavigationLinks,
-                  shouldOverlaySidebarClose &&
-                    style.appNavigationLinksWithClose,
-                )}
+                className={style.sidebarScreenUnder}
+                data-screen="home"
+                aria-hidden
+                inert={true as unknown as boolean}
               >
-                <Button
-                  type="button"
-                  variant="unstyled"
-                  size="unstyled"
-                  className={navLinkClass}
-                  onClick={openSearch}
+                <div
+                  className={clsx(
+                    style.appSidebarHeader,
+                    style.appSidebarHeaderMobile,
+                  )}
                 >
-                  <div className={style.appNavigationLinkIcon}>
-                    <Search size={20} />
-                  </div>
-                  {t("sidebar.search", "Search")}
-                  {isFine && <CommandShortcutKeys commandKey="K" />}
-                </Button>
-                <SidebarNavLink to="/settings">
-                  <div className={style.appNavigationLinkIcon}>
-                    <Icons.Gear width={24} height={24} />
-                  </div>
-                  {t("settings.title", "Settings")}
-                </SidebarNavLink>
-                <SidebarNavLink to="/calendar">
-                  <div className={style.appNavigationLinkIcon}>
-                    <Icons.Calendar width={24} height={24} />
-                  </div>
-                  {t("calendar.title", "Calendar")}
-                </SidebarNavLink>
-                <TimelineNavLink />
-
-                <Button
-                  variant="unstyled"
-                  size="unstyled"
-                  className={navLinkClass}
-                  onClick={() => {
-                    onAddSpace();
-                  }}
-                >
-                  <div className={style.appNavigationLinkIcon}>
-                    <Icons.AddGroup />
-                  </div>
-                  {t("space.addSpace", "Add space")}
-                </Button>
+                  {mobileHomeHeader}
+                </div>
+                <div className={style.appSidebarMain}>
+                  <ScrollArea
+                    className={style.appSidebarScrollArea}
+                    type="scroll"
+                  >
+                    {!material && (
+                      <h1 className={style.mobileTitle}>
+                        {t("sidebar.spaces", "Spaces")}
+                      </h1>
+                    )}
+                    {orderedSpaces.length > 0 ? mobileHome : mobileNoSpaces}
+                    {/* Stands in for the drop area that fills the real
+                        screen, so the notices sit at the bottom here too. */}
+                    {orderedSpaces.length > 0 && (
+                      <div className={style.appSidebarTail} />
+                    )}
+                    {banners}
+                  </ScrollArea>
+                  {mobileBottomBar}
+                </div>
               </div>
             )}
+            <div
+              className={style.sidebarScreen}
+              ref={screenRef}
+              // Which of the drawer's screens this is; the Material top bar is
+              // taller on the spaces screen, where it holds the search bar.
+              data-screen={
+                !isMobile
+                  ? undefined
+                  : showSettings
+                    ? "settings"
+                    : viewSpace
+                      ? "pages"
+                      : "home"
+              }
+            >
+              {isMobile ? (
+                /* The phone drawer's top bar. Apple: round buttons floating
+               over the list; the avatar opens a menu holding Settings and
+               Timeline, Add space stays one tap away, and search is the
+               capsule at the bottom of the drawer. Material: a bar docked to
+               the top edge; search on the spaces screen, a back arrow and the
+               title on the others. */
+                <div
+                  className={clsx(
+                    style.appSidebarHeader,
+                    style.appSidebarHeaderMobile,
+                  )}
+                >
+                  {showSettings ? (
+                    <>
+                      {mobileBackButton}
+                      {/* Material names the screen in its bar; Apple opens the
+                          list on a big title instead (below). */}
+                      {material && (
+                        <h1 className={style.mobileBarTitle}>
+                          <b className="truncate">
+                            {t("settings.title", "Settings")}
+                          </b>
+                        </h1>
+                      )}
+                    </>
+                  ) : viewSpace ? (
+                    <>
+                      {mobileBackButton}
+                      <div className={style.mobileBarTitle}>
+                        <b className="truncate">
+                          {viewSpace.name || t("common.untitled", "Untitled")}
+                        </b>
+                        {viewSpacePages && (
+                          <span>
+                            {t("page.pagesCount", {
+                              count: viewSpacePages.length,
+                              defaultValue_one: "{{count, number}} page",
+                              defaultValue_other: "{{count, number}} pages",
+                            })}
+                          </span>
+                        )}
+                      </div>
+                      {material && (
+                        <Button
+                          type="button"
+                          variant="unstyled"
+                          size="unstyled"
+                          className="bar-button"
+                          aria-label={t("sidebar.search", "Search")}
+                          onClick={openSearch}
+                        >
+                          <Search aria-hidden />
+                        </Button>
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="unstyled"
+                            size="unstyled"
+                            className="bar-button"
+                            aria-label={t("space.settings", "Space settings")}
+                          >
+                            {material ? (
+                              <MoreVertical aria-hidden />
+                            ) : (
+                              <Ellipsis aria-hidden />
+                            )}
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <SpaceMenuItems
+                            space={viewSpace}
+                            onSpaceSettings={onSpaceSettings}
+                            onInviteMembers={onInviteMembers}
+                            onArchive={archiveGroup}
+                          />
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </>
+                  ) : (
+                    mobileHomeHeader
+                  )}
+                </div>
+              ) : shouldShowTheProfileAtTop ? (
+                <div className={style.appSidebarHeader}>
+                  <Button
+                    variant="unstyled"
+                    size="unstyled"
+                    className={style.appSidebarProfile}
+                    onClick={() => setAvatarPreviewOpen(true)}
+                  >
+                    {avatarMark}
+                    <span className="truncate">{displayName}</span>
+                  </Button>
+                  {closeSidebarButton}
+                </div>
+              ) : (
+                <div className={style.appSidebarHeader}>
+                  {closeSidebarButton}
+                </div>
+              )}
+              {/* Mobile folds these into the header toolbar above. */}
+              {!isMobile && (
+                <nav className={style.appNavigationLinks}>
+                  <Button
+                    type="button"
+                    variant="unstyled"
+                    size="unstyled"
+                    className={navLinkClass}
+                    onClick={openSearch}
+                  >
+                    <Search
+                      aria-hidden
+                      className={style.appNavigationLinkIcon}
+                    />
+                    <span className={style.appNavigationLinkLabel}>
+                      {t("sidebar.search", "Search")}
+                    </span>
+                    {isFine && (
+                      // A key name, so it is not translated.
+                      <kbd aria-hidden className={style.appNavigationLinkKeys}>
+                        {isApplePlatform() ? "⌘K" : "Ctrl+K"}
+                      </kbd>
+                    )}
+                  </Button>
+                  <SidebarNavLink to="/settings">
+                    <Settings
+                      aria-hidden
+                      className={style.appNavigationLinkIcon}
+                    />
+                    <span className={style.appNavigationLinkLabel}>
+                      {t("settings.title", "Settings")}
+                    </span>
+                  </SidebarNavLink>
+                  <SidebarNavLink to="/calendar">
+                    <Calendar
+                      aria-hidden
+                      className={style.appNavigationLinkIcon}
+                    />
+                    <span className={style.appNavigationLinkLabel}>
+                      {t("calendar.title", "Calendar")}
+                    </span>
+                  </SidebarNavLink>
+                  <TimelineNavLink />
 
-            <div className={style.appSidebarMain}>
-              <ScrollArea
-                className={style.appSidebarScrollArea}
-                // Scope for arrow-key navigation between page rows. The value
-                // tells the editor whether a click here keeps focus in the
-                // tree (docked) or hands it over once the drawer closes.
-                data-page-tree={isMobile ? "drawer" : "docked"}
-                // Focusable by click, not by Tab: a click on the tree's
-                // background keeps the keyboard in the tree instead of
-                // dropping it on the document, where the arrows would only
-                // scroll. Tab still lands on the rows themselves.
-                tabIndex={-1}
-                onKeyDown={(e) => {
-                  // Keys from the rows and buttons inside are theirs; this is
-                  // only the tree itself, which steps into the open page's
-                  // row the way a file explorer does.
-                  if (e.target !== e.currentTarget) return;
-                  if (e.metaKey || e.ctrlKey || e.altKey) return;
-                  const rtl =
-                    getComputedStyle(e.currentTarget).direction === "rtl";
-                  const rows = visibleTreeRows(readTreeRows(e.currentTarget));
-                  const index = treeEntryIndex(
-                    logicalTreeKey(e.key, rtl),
-                    rows,
-                    currentPageId,
-                  );
-                  if (index === null) return;
-                  e.preventDefault();
-                  rows[index].element.focus();
-                  rows[index].element.scrollIntoView({ block: "nearest" });
-                }}
-                // Anywhere in the tree that is not a page row is a way out of
-                // a selection, the same as clicking the desktop.
-                onPointerDownCapture={(e) => {
-                  if (!(e.target as HTMLElement).closest("[data-page-row]")) {
-                    selection.clear();
-                  }
-                }}
-              >
-                {orderedSpaces.length === 0 ? (
-                  /* Every space archived. Nothing here is droppable and no tree
+                  <Button
+                    variant="unstyled"
+                    size="unstyled"
+                    className={navLinkClass}
+                    onClick={() => {
+                      onAddSpace();
+                    }}
+                  >
+                    <AddSpaceIcon
+                      aria-hidden
+                      className={style.appNavigationLinkIcon}
+                    />
+                    <span className={style.appNavigationLinkLabel}>
+                      {t("space.addSpace", "Add space")}
+                    </span>
+                  </Button>
+                </nav>
+              )}
+
+              <div className={style.appSidebarMain}>
+                <ScrollArea
+                  className={style.appSidebarScrollArea}
+                  // A phone shows the scrollbar only while the list moves.
+                  type={isMobile ? "scroll" : "hover"}
+                  // Scope for arrow-key navigation between page rows. The value
+                  // tells the editor whether a click here keeps focus in the
+                  // tree (docked) or hands it over once the drawer closes.
+                  data-page-tree={isMobile ? "drawer" : "docked"}
+                  // Focusable by click, not by Tab: a click on the tree's
+                  // background keeps the keyboard in the tree instead of
+                  // dropping it on the document, where the arrows would only
+                  // scroll. Tab still lands on the rows themselves.
+                  tabIndex={-1}
+                  onKeyDown={(e) => {
+                    // Keys from the rows and buttons inside are theirs; this is
+                    // only the tree itself, which steps into the open page's
+                    // row the way a file explorer does.
+                    if (e.target !== e.currentTarget) return;
+                    if (e.metaKey || e.ctrlKey || e.altKey) return;
+                    const rtl =
+                      getComputedStyle(e.currentTarget).direction === "rtl";
+                    const rows = visibleTreeRows(readTreeRows(e.currentTarget));
+                    const index = treeEntryIndex(
+                      logicalTreeKey(e.key, rtl),
+                      rows,
+                      currentPageId,
+                    );
+                    if (index === null) return;
+                    e.preventDefault();
+                    rows[index].element.focus();
+                    rows[index].element.scrollIntoView({ block: "nearest" });
+                  }}
+                  // Anywhere in the tree that is not a page row is a way out of
+                  // a selection, the same as clicking the desktop.
+                  onPointerDownCapture={(e) => {
+                    if (!(e.target as HTMLElement).closest("[data-page-row]")) {
+                      selection.clear();
+                    }
+                  }}
+                >
+                  {/* The phone drawer opens on a big title, the way the phone's
+                    own lists do. */}
+                  {isMobile && !viewSpace && !material && (
+                    <h1 className={style.mobileTitle}>
+                      {showSettings
+                        ? t("settings.title", "Settings")
+                        : t("sidebar.spaces", "Spaces")}
+                    </h1>
+                  )}
+                  {showSettings ? (
+                    <React.Suspense fallback={null}>
+                      <SettingsPhone />
+                    </React.Suspense>
+                  ) : isMobile && viewSpace ? (
+                    /* One space's pages, in one card. */
+                    <>
+                      <PagesArea parentId={null} spaceId={viewSpace.id} />
+                      <SidebarTailDrop lastSpaceId={viewSpace.id} />
+                    </>
+                  ) : isMobile && orderedSpaces.length > 0 ? (
+                    <>
+                      {mobileHome}
+                      <SidebarTailDrop
+                        lastSpaceId={orderedSpaces[orderedSpaces.length - 1].id}
+                      />
+                    </>
+                  ) : orderedSpaces.length === 0 ? (
+                    /* Every space archived. Nothing here is droppable and no tree
                      can be drawn. On desktop a line of text is all this column
                      owes — the content area beside it already shows the
                      illustration and the way back, so repeating them here would
                      only double the same offer. On mobile that content area is
                      hidden behind the sidebar, so this column carries it. */
-                  isMobile ? (
-                    <div className={style.appSidebarNoSpaces}>
-                      <EmptyStateIllustration className={style.appSidebarNoSpacesIllustration} />
-                      <Button
-                        className={style.appSidebarNoSpacesButton}
-                        onClick={() => onAddSpace()}
-                      >
-                        <Plus className="size-4" />
-                        {t("space.createSpace", "Create space")}
-                      </Button>
-                    </div>
+                    isMobile ? (
+                      mobileNoSpaces
+                    ) : (
+                      <p className={style.appSidebarNoSpacesText}>
+                        {t("space.noSpacesYet", "No spaces yet")}
+                      </p>
+                    )
                   ) : (
-                    <p className={style.appSidebarNoSpacesText}>
-                      {t("space.noSpacesYet", "No spaces yet")}
-                    </p>
-                  )
-                ) : (
-                  <>
-                    {orderedSpaces.map((space) => (
-                      <SpaceSection
-                        key={space.id}
-                        space={space}
-                        isCreating={isCreating}
-                        onSpaceSettings={onSpaceSettings}
-                        onInviteMembers={onInviteMembers}
-                        onArchive={archiveGroup}
-                        onAddPage={(spaceId) => handleAdd(null, spaceId)}
-                      />
-                    ))}
-                    {/* Fills the space below the last space and stays droppable:
+                    <>
+                      {orderedSpaces.map((space) => (
+                        <SpaceSection
+                          key={space.id}
+                          space={space}
+                          isCreating={isCreating}
+                          onSpaceSettings={onSpaceSettings}
+                          onInviteMembers={onInviteMembers}
+                          onArchive={archiveGroup}
+                          onAddPage={(spaceId) => handleAdd(null, spaceId)}
+                        />
+                      ))}
+                      {/* Fills the space below the last space and stays droppable:
                         append a page to the last space, or move a space to the
                         end. */}
-                    <SidebarTailDrop
-                      lastSpaceId={orderedSpaces[orderedSpaces.length - 1].id}
-                    />
-                  </>
-                )}
-              </ScrollArea>
-              <DragOverlay>
-                {activeId && activeDragData ? (
-                  activeDragData.type === "spaceLink" ? (
-                    <div className={style.dragOverlay}>
-                      <Icons.Box width={20} height={20} />
-                      <span>
-                        {activeDragData.name ||
-                          t("common.untitled", "Untitled")}
-                      </span>
-                    </div>
-                  ) : dragCount > 1 ? (
-                    /* A batch has no one title to show, so it is counted. */
-                    <div className={style.dragOverlay}>
-                      <FileText size={20} />
-                      <span>
-                        {t("page.pagesCount", {
-                          count: dragCount,
-                          defaultValue_one: "{{count, number}} page",
-                          defaultValue_other: "{{count, number}} pages",
-                        })}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className={style.dragOverlay}>
-                      <FileText size={20} />
-                      <span>
-                        <TitlePreview
-                          title={activeDragData.title}
-                          titleMd={activeDragData.titleMd}
+                      <SidebarTailDrop
+                        lastSpaceId={orderedSpaces[orderedSpaces.length - 1].id}
+                      />
+                    </>
+                  )}
+                  {/* Phone: the notices close the list instead of standing
+                    under it, so the search capsule and the new-page button
+                    stay at the bottom of the screen. */}
+                  {isMobile && !showSettings && banners}
+                </ScrollArea>
+                {/* The phone drawer's bottom bar: search as a capsule
+                  floating over the end of the list. */}
+                {isMobile && !showSettings && mobileBottomBar}
+                {/* On a phone the row itself lifts and DropSettle lands it;
+                  dnd-kit's own drop animation only knows the way back. */}
+                <DragOverlay dropAnimation={liftsRow ? null : undefined}>
+                  {dragPreview}
+                </DragOverlay>
+                <DropSettle enabled={liftsRow} preview={dragPreview} />
+                <SlideApart enabled={liftsRow} />
+              </div>
+
+              {!isMobile && banners}
+
+              {hasAccountMenuInFooter && (
+                <div className={style.appSidebarFooter}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="unstyled"
+                        size="unstyled"
+                        className={style.appSidebarAccount}
+                      >
+                        {avatarMark}
+                        <span className="truncate">{displayName}</span>
+                        <ChevronUp
+                          aria-hidden
+                          className={style.appSidebarAccountChevron}
                         />
-                      </span>
-                    </div>
-                  )
-                ) : null}
-              </DragOverlay>
-            </div>
-          </DndContext>
-
-          <div>
-            <PeerVersionBanner />
-
-            <DesktopUpdateBanner />
-
-            <MobileUpdateBanner />
-
-            <StorageProtectionBanner />
-          </div>
-
-          {hasAccountMenuInFooter && (
-            <div className={style.appSidebarFooter}>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="unstyled"
-                    size="unstyled"
-                    className="w-full min-w-0 cursor-pointer justify-start gap-2 rounded-md px-1.5 py-1 hover:bg-accent/50"
-                  >
-                    <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-medium shrink-0 overflow-hidden">
-                      {avatarUrl ? (
-                        <img
-                          src={avatarUrl}
-                          alt=""
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        initials || <User size={16} className="size-4" />
-                      )}
-                    </div>
-                    <span className="text-sm font-medium text-foreground truncate">
-                      {displayName}
-                    </span>
-                    <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0 ms-auto" />
-                    <span className="sr-only">
-                      {t("sidebar.accountMenu", "Account menu")}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                {/* The row is the last thing in the sidebar, so the menu opens
+                        <span className="sr-only">
+                          {t("sidebar.accountMenu", "Account menu")}
+                        </span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    {/* The row is the last thing in the sidebar, so the menu opens
                     upward over the spaces tree. */}
-                <DropdownMenuContent side="top" align="start">
-                  {accountMenuItems}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    <DropdownMenuContent side="top" align="start">
+                      {accountMenuItems}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              )}
             </div>
-          )}
-        </>
+          </div>
+        </DndContext>
+      )}
+
+      {isMobile && (
+        <NewPageSpaceSheet
+          open={newPageSheetOpen}
+          onOpenChange={setNewPageSheetOpen}
+          spaces={orderedSpaces}
+          spaceId={newPageSpaceId}
+          onSelect={(spaceId, parentId) => {
+            setNewPageSheetOpen(false);
+            handleAdd(parentId, spaceId);
+          }}
+        />
       )}
 
       <AvatarPreviewDialog
@@ -1271,6 +1708,7 @@ export function SidebarContent({
         onOpenChange={setAvatarPreviewOpen}
         imageUrl={avatarUrl}
         name={displayName}
+        initials={user?.avatar ? null : initials}
       />
     </>
   );
@@ -1301,34 +1739,10 @@ function SidebarNavLink({
       size="unstyled"
       className={clsx(navLinkClass, isActive && style.active, className)}
     >
-      <NavLink to={to} ref={ref}>
+      {/* Not draggable: the system would lift it as a bare web address. */}
+      <NavLink to={to} ref={ref} draggable={false}>
         {children}
       </NavLink>
-    </Button>
-  );
-}
-
-/** The mobile header's toolbar equivalent of {@link SidebarNavLink}. */
-function MobileHeaderNavLink({
-  to,
-  children,
-}: {
-  to: string;
-  children: React.ReactNode;
-}) {
-  const isActive = !!useMatch({ path: to, end: false });
-
-  return (
-    <Button
-      asChild
-      variant="unstyled"
-      size="unstyled"
-      className={clsx(
-        style.mobileHeaderButton,
-        isActive && style.mobileHeaderButtonActive,
-      )}
-    >
-      <NavLink to={to}>{children}</NavLink>
     </Button>
   );
 }
@@ -1354,10 +1768,10 @@ function TimelineNavLink() {
       ref={setNodeRef}
       className={clsx(isOver && isPageDrag && style.archiveDropTarget)}
     >
-      <div className={style.appNavigationLinkIcon}>
-        <TimelineIcon width={24} height={24} />
-      </div>
-      {t("timeline.title", "Timeline")}
+      <TimelineIcon aria-hidden className={style.appNavigationLinkIcon} />
+      <span className={style.appNavigationLinkLabel}>
+        {t("timeline.title", "Timeline")}
+      </span>
     </SidebarNavLink>
   );
 }

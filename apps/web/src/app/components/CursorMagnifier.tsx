@@ -39,11 +39,6 @@ function getBackgroundColor(): string {
     .trim();
 }
 
-function getBorderColor(): string {
-  const isDark = document.documentElement.classList.contains("dark");
-  return isDark ? "rgba(255, 255, 255, 0.2)" : "rgba(0, 0, 0, 0.15)";
-}
-
 /**
  * Compute adaptive zoom so that the current line fits comfortably in the
  * magnifier regardless of font size. Small text (paragraph) gets more
@@ -219,10 +214,11 @@ export function CursorMagnifier({
         zIndex: 9999,
         willChange: "transform",
         borderRadius: MAGNIFIER_RADIUS,
-        border: `1px solid ${getBorderColor()}`,
+        // The same edge and soft drop as the app's other floating pieces,
+        // from the shared tokens so it follows light and dark.
+        border: "1px solid var(--border)",
         overflow: "hidden",
-        filter:
-          "drop-shadow(0 1px 4px rgba(0, 0, 0, 0.18)) drop-shadow(0 4px 12px rgba(0, 0, 0, 0.12))",
+        filter: "drop-shadow(0 6px 20px var(--float-shade-soft))",
       }}
     >
       <canvas

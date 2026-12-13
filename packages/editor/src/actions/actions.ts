@@ -6,6 +6,7 @@ import { invalidateBlockCache } from "../rendering/renderer";
 import { isBlockRTL } from "../rtl";
 import {
   contentAllowsMorph,
+  contentAllowsRemove,
   contentSplitType,
   visibleIndex,
 } from "../schema-content";
@@ -2574,6 +2575,65 @@ export function deleteText(state: EditorState): ActionResult {
         return currentIndent > 0
           ? setBlockFieldAtCaret(state, blockIndex, "indent", currentIndent - 1)
           : setBlockFieldAtCaret(state, blockIndex, "type", "paragraph");
+      }
+
+      // An empty first block has nothing above to join, and a phone keyboard
+      // has no forward Delete to remove it from the other side. So Backspace
+      // removes it and moves on to the block below: the caret goes to the
+      // start of a text block, and any other block (an image) gets selected.
+      // The only block left in the window stays.
+      if (getBlockTextContent(oldBlock).length === 0) {
+        const nextBlockIndex = nextBlockInWindow(
+          state.view.window,
+          state.document.page.blocks,
+          blockIndex,
+        );
+        if (
+          nextBlockIndex !== null &&
+          contentAllowsRemove(
+            state,
+            visibleIndex(state.document.page, blockIndex),
+          )
+        ) {
+          const blockDeleteOp: Operation = {
+            op: "block_delete",
+            id: state.CRDTbinding.nextId(),
+            clock: state.CRDTbinding.getClock(),
+            pageId: state.CRDTbinding.pageId,
+            blockId: oldBlock.id,
+          };
+          ops.push(blockDeleteOp);
+
+          // Tombstone via op replay so the local page matches every replica.
+          // The block stays in the array, so `nextBlockIndex` still holds.
+          const newPage = applyOps(
+            state.document.page,
+            [blockDeleteOp],
+            state.schema,
+          );
+          const nextPosition = { blockIndex: nextBlockIndex, textIndex: 0 };
+          let newState = moveCursorToPosition(
+            { ...state, document: { ...state.document, page: newPage } },
+            nextPosition.blockIndex,
+            nextPosition.textIndex,
+          );
+          if (!isTextualBlock(newPage.blocks[nextBlockIndex])) {
+            newState = {
+              ...newState,
+              document: {
+                ...newState.document,
+                selection: {
+                  anchor: nextPosition,
+                  focus: nextPosition,
+                  isForward: true,
+                  isCollapsed: false,
+                  lastUpdate: Date.now(),
+                },
+              },
+            };
+          }
+          return { state: newState, ops };
+        }
       }
     }
   }

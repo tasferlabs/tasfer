@@ -4,6 +4,18 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FlagRef } from "@tasfer/spell";
 import { cn } from "@/lib/utils";
+import {
+  MENU_LABEL,
+  MENU_PANEL_PADDING,
+  MENU_ROW,
+  MENU_ROW_ACTIVE,
+  MENU_ROW_ICON,
+  MENU_ROW_IDLE,
+  POPUP_PANEL,
+} from "@/editor/menuStyles";
+
+// A key hint at the end of a row, in tabular grey like the shared menu's.
+const KEY_HINT = "chrome-text-xs shrink-0 tabular-nums text-muted-foreground";
 
 /**
  * Desktop suggestion popover under a misspelled word.
@@ -195,11 +207,11 @@ export function SuggestionPopover({
       <Popover.Portal container={container ?? undefined}>
         <Popover.Content
           data-editor-overlay=""
-          className="bg-popover/95 backdrop-blur-xl rounded-xl border border-border/60 p-1.5 min-w-[200px] max-w-[320px] z-50 select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-100"
-          style={{
-            boxShadow:
-              "0 0 0 0.5px rgba(0,0,0,0.03), 0 2px 4px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.1), 0 24px 48px rgba(0,0,0,0.06)",
-          }}
+          className={cn(
+            POPUP_PANEL,
+            MENU_PANEL_PADDING,
+            "z-50 min-w-[200px] max-w-[320px] pointer-events-auto animate-in fade-in zoom-in-95 duration-100",
+          )}
           side="bottom"
           align="start"
           sideOffset={6}
@@ -220,19 +232,19 @@ export function SuggestionPopover({
           >
             <div
               role="presentation"
-              className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/70"
+              className={MENU_LABEL}
             >
               {t("spell.popover.title", "Suggestions")}
             </div>
             {suggestions === null ? (
               <div
-                className="px-2.5 py-[7px] text-[13px] text-muted-foreground"
+                className="px-2 py-1.5 text-muted-foreground"
                 aria-busy="true"
               >
                 {t("spell.popover.lookingUp", "Looking up…")}
               </div>
             ) : rows.length === 0 ? (
-              <div className="px-2.5 py-[7px] text-[13px] text-muted-foreground">
+              <div className="px-2 py-1.5 text-muted-foreground">
                 {t("spell.popover.noSuggestions", "No suggestions")}
               </div>
             ) : (
@@ -246,26 +258,23 @@ export function SuggestionPopover({
                     id={optionId(i)}
                     aria-selected={active}
                     className={cn(
-                      "w-full px-2.5 py-[7px] flex items-center gap-2.5 rounded-[9px] text-[13px] font-medium transition-colors duration-75",
-                      active
-                        ? "bg-accent text-accent-foreground"
-                        : "text-popover-foreground hover:bg-accent hover:text-accent-foreground",
+                      MENU_ROW,
+                      "font-medium",
+                      active ? MENU_ROW_ACTIVE : MENU_ROW_IDLE,
                     )}
                     onMouseEnter={() => setActiveIndex(i)}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => onApply(s)}
                   >
-                    <span className="flex-1 text-start" dir="auto">
+                    <span className="min-w-0 flex-1 truncate text-start" dir="auto">
                       {s}
                     </span>
-                    <kbd className="text-[10px] text-muted-foreground/70">
-                      {i + 1}
-                    </kbd>
+                    <kbd className={KEY_HINT}>{i + 1}</kbd>
                   </button>
                 );
               })
             )}
-            <div role="presentation" className="my-1 h-px bg-border/60" />
+            <div role="presentation" className="-mx-1 my-1 h-px bg-hairline" />
             {ACTIONS.map(({ icon, hint }, n) => {
               const i = rows.length + n;
               const item = items[i];
@@ -284,7 +293,7 @@ export function SuggestionPopover({
             })}
           </div>
           {ignoredCount > 0 && onClearIgnored && (
-            <div className="mt-1 flex items-center justify-between gap-2 border-t border-border/60 px-2.5 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">
+            <div className="chrome-text-xs -mx-1 mt-1 flex items-center justify-between gap-2 border-t border-hairline px-3 pt-1.5 pb-0.5 text-muted-foreground">
               <span>
                 {t("spell.popover.ignoredCount", {
                   count: ignoredCount,
@@ -294,7 +303,7 @@ export function SuggestionPopover({
               </span>
               <button
                 type="button"
-                className="shrink-0 underline hover:text-foreground"
+                className="shrink-0 rounded-[4px] underline outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onClearIgnored}
               >
@@ -341,35 +350,15 @@ function ActionRow({
       role="option"
       id={id}
       aria-selected={active}
-      className={cn(
-        "w-full px-2.5 py-[7px] flex items-center gap-2.5 rounded-[9px] text-[13px] font-medium transition-colors duration-75",
-        active
-          ? "bg-accent text-accent-foreground"
-          : "text-popover-foreground hover:bg-accent hover:text-accent-foreground",
-      )}
+      className={cn(MENU_ROW, active ? MENU_ROW_ACTIVE : MENU_ROW_IDLE)}
       onMouseEnter={onHover}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPress}
     >
-      <span
-        className={cn(
-          "w-4 h-4 flex items-center justify-center shrink-0",
-          active ? "text-accent-foreground" : "text-muted-foreground",
-        )}
-      >
-        {icon}
-      </span>
-      <span className="flex-1 text-start">{label}</span>
+      <span className={MENU_ROW_ICON}>{icon}</span>
+      <span className="min-w-0 flex-1 truncate text-start">{label}</span>
       {/* Keyboard mnemonic — a key name, drawn LTR in every UI language. */}
-      <kbd
-        dir="ltr"
-        className={cn(
-          "rounded border border-border px-1 text-[10px] leading-none",
-          active
-            ? "bg-accent-foreground/10 text-accent-foreground"
-            : "bg-muted text-muted-foreground",
-        )}
-      >
+      <kbd dir="ltr" className={KEY_HINT}>
         {hint}
       </kbd>
     </button>

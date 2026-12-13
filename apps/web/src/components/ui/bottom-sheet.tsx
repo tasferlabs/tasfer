@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useMotionValue, animate } from "framer-motion"
 import { FocusScope } from "radix-ui/internal";
 
 import { cn } from "@/lib/utils";
-import useKeyboardInset from "@/app/hooks/useKeyboardInset";
+import { useKeyboardMotion } from "@/app/hooks/useKeyboardInset";
 
 // A draggable, multi-detent bottom sheet built to replace vaul for the calendar
 // preview.
@@ -44,6 +44,9 @@ import useKeyboardInset from "@/app/hooks/useKeyboardInset";
 // Children own the vertical layout (the sheet is a flex column of fixed detent
 // height): put a `shrink-0` header/footer at the edges and a `flex-1 min-h-0
 // overflow-y-auto` region in the middle to keep the footer pinned.
+
+const SAFE_BOTTOM =
+  "var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))";
 
 const NON_KEYBOARD_INPUT_TYPES = new Set([
   "button",
@@ -170,7 +173,7 @@ export function BottomSheet({
   className?: string;
   children: React.ReactNode;
 }) {
-  const keyboardInset = useKeyboardInset();
+  const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   const keyboardOpen = keyboardInset > 0;
   const safeTop = "var(--safe-area-inset-top, env(safe-area-inset-top, 0px))";
   const isFull = variant === "sheet";
@@ -507,7 +510,7 @@ export function BottomSheet({
               // <body> and re-enables it only inside itself. The sheet portals
               // to <body>, so without this it renders on top and takes no
               // touches at all.
-              className="pointer-events-auto fixed inset-0 z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
+              className="pointer-events-auto fixed inset-0 z-50 bg-scrim"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -519,10 +522,10 @@ export function BottomSheet({
             <motion.div
               role="dialog"
               aria-modal={isFull}
-              className={cn(
-                "bg-background pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-xl border-t text-sm",
-                className,
-              )}
+              // Geometry only — this box paints nothing. What you see is the
+              // floating panel inside it, so the detent heights, drag and
+              // keyboard maths all keep measuring the same edge-to-edge box.
+              className="chrome-text text-foreground pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex flex-col"
               ref={sheetRef}
               style={{
                 height,
@@ -537,10 +540,10 @@ export function BottomSheet({
                 // Keep the footer above the soft keyboard and the editor's global
                 // fixed formatting toolbar (--keyboard-toolbar-height). A fixed
                 // element doesn't follow the iOS visual viewport, hence reserving
-                // the keyboard height here.
-                paddingBottom: keyboardOpen
-                  ? `calc(${keyboardInset}px + var(--keyboard-toolbar-height, 0px))`
-                  : "calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--keyboard-toolbar-height, 0px))",
+                // the keyboard height here. The keyboard / home-indicator part
+                // is the spacer after the panel, so it can ride the keyboard's
+                // animation without a CSS transition on this motion element.
+                paddingBottom: "var(--keyboard-toolbar-height, 0px)",
               }}
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
@@ -553,15 +556,45 @@ export function BottomSheet({
               onPointerUp={onSheetEnd}
               onPointerCancel={onSheetEnd}
             >
-              {/* Grabber — drags without any slop threshold, unlike the sheet
-                body. Its captured events bubble to the root handlers above. */}
+              {/* The visible sheet: floats 8px in from the screen edges. The
+                box above reserves the home-indicator inset below its content;
+                the panel reaches down through that to 8px from the edge and
+                pays the same amount back as padding, so the content sits
+                exactly where it did.
+                Material: the sheet docks to the bottom edge instead, full
+                width, with only its top corners round (28px, from
+                `--radius-sheet`). `--sheet-edge` is how far the panel stays
+                from the screen edge, read by the two lines of maths below. */}
               <div
-                className="shrink-0 cursor-grab touch-none pt-2 pb-1 active:cursor-grabbing"
-                onPointerDown={onGrabDown}
+                data-slot="bottom-sheet-panel"
+                className={cn(
+                  "surface-float mx-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-(--radius-sheet) material:mx-0 material:rounded-b-none material:[--sheet-edge:0px]",
+                  className,
+                )}
+                style={{
+                  marginBottom: `calc(var(--sheet-edge, 8px) - ${SAFE_BOTTOM})`,
+                  paddingBottom: `max(0px, calc(${SAFE_BOTTOM} - var(--sheet-edge, 8px)))`,
+                }}
               >
-                <div className="bg-muted mx-auto h-1.5 w-[100px] rounded-full" />
+                {/* Grabber — drags without any slop threshold, unlike the sheet
+                  body. Its captured events bubble to the root handlers above.
+                  36×5 on Apple; Material's is 32×4 with 22px above and below. */}
+                <div
+                  className="shrink-0 cursor-grab touch-none pt-2 pb-1.5 active:cursor-grabbing material:py-[22px]"
+                  onPointerDown={onGrabDown}
+                >
+                  <div className="mx-auto h-[5px] w-9 rounded-full bg-foreground/20 material:h-1 material:w-8 material:bg-muted-foreground/50" />
+                </div>
+                {children}
               </div>
-              {children}
+              <div
+                aria-hidden
+                className="shrink-0"
+                style={{
+                  height: keyboardOpen ? keyboardInset : SAFE_BOTTOM,
+                  transition: keyboardTiming && `height ${keyboardTiming}`,
+                }}
+              />
             </motion.div>
           </FocusGate>
         </>

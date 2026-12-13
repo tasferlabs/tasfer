@@ -1,217 +1,243 @@
-/* ---- density preview cards ---- */
-/* Seven columns mirror the slider stops so each card sits above its stop
-   (Dense → stop 1, Default → stop 4, Spacious → stop 7). */
-.previews {
+/* The pickers of Preferences.
+   Desktop, as the canvas draws them: preview cards three across the column,
+   the chosen one inside a green ring, with the density slider on one line
+   under its cards.
+   Phone (the block at the end): the same markup inside the sheet's list card,
+   with outlined previews and a labelled stop under each dot. */
+
+/* ---- preview cards (density and theme) ---- */
+.previews,
+.themeGrid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  align-items: end;
-  margin-bottom: 1.5rem;
-}
-
-.colDense {
-  grid-column: 1;
-}
-
-.colDefault {
-  grid-column: 4;
-}
-
-.colSpacious {
-  grid-column: 7;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding: 0;
-  background: none;
+  align-items: stretch;
+  gap: 10px;
+  padding: 10px 10px 12px;
   border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-weight: 500;
+  text-align: start;
   cursor: pointer;
+}
+
+.card[aria-pressed="true"],
+.langPill[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+.card:focus-visible,
+.stop:focus-visible,
+.langPill:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* The picture in a card: a few lines of "text" on the page colour. */
+.cardBox,
+.paper {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 72px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
 }
 
 .cardBox {
-  width: 100%;
-  height: 84px;
-  box-sizing: border-box;
-  border: 1.5px solid;
-  border-radius: 6px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  transition:
-    border-color 0.15s,
-    color 0.15s;
+  background: var(--background);
+  color: var(--selected);
 }
 
 .bar {
+  flex: none;
   border-radius: 3px;
   background: currentColor;
-  flex: 0 0 auto;
 }
 
 .cardLabel {
-  font-size: 0.875rem;
-  font-weight: 500;
-  transition: color 0.15s;
+  color: var(--foreground);
 }
 
 /* ---- density slider ---- */
+.dens {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Seven stops spread along a 2px line; the chosen one is the big green dot. */
 .track {
   position: relative;
-  margin: 0;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  height: 20px;
 }
 
-.trackLine {
+.track::before {
+  content: "";
   position: absolute;
-  inset-inline: 6.5%;
-  top: 14px;
-  height: 1.5px;
-  background: var(--border);
-}
-
-.stops {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  inset-inline: 0;
+  height: 2px;
+  background: var(--selected);
 }
 
 .stop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
+  position: relative;
+  display: grid;
+  place-items: center;
   padding: 0;
-  background: none;
   border: 0;
+  border-radius: 50%;
+  background: none;
   cursor: pointer;
 }
 
-.stopDotWrap {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--background);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* The dot is small, so the press target reaches past it. */
+.stop::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
 }
 
 .stopDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--foreground) 35%, var(--background));
+}
+
+.stop[aria-pressed="true"] .stopDot {
   width: 16px;
   height: 16px;
-  border-radius: 50%;
-  box-sizing: border-box;
-  border-style: solid;
-  transition: border-color 0.15s;
+  background: var(--primary);
 }
 
+/* The stops are named by their `aria-label`; the printed scale is the phone's. */
 .stopLabel {
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  letter-spacing: 0.01em;
-  transition: color 0.15s;
+  display: none;
 }
 
-.footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 1.5rem;
-}
-
-.reset {
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--foreground);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 24px;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-}
-
-.reset:hover {
-  background: var(--accent);
-  border-color: var(--muted-foreground);
+.value {
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- language pills ---- */
 .langGrid {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 10px;
 }
 
 .langPill {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  font-family: inherit;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding-block: 0;
+  padding-inline: 6px 14px;
+  border: 0;
+  border-radius: 99px;
   background: transparent;
-  border: 1.5px solid var(--border);
-  border-radius: 9px;
-  padding: 12px 20px;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
-}
-
-.langPillActive {
-  border-color: var(--primary);
-  background: color-mix(in oklch, var(--primary) 12%, transparent);
-}
-
-.langNative {
-  font-size: 0.9375rem;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-family: inherit;
   font-weight: 500;
   color: var(--foreground);
+  cursor: pointer;
 }
 
 .langCode {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  color: var(--muted-foreground);
-  transition: color 0.15s;
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: var(--hover);
+  font-size: var(--chrome-size-xs);
+  line-height: 1.35;
+  font-weight: 600;
 }
 
-.langCodeActive {
-  color: var(--primary);
+/* ---- theme previews ---- */
+/* Pictures of the light and the dark page. They show those themes whatever the
+   app is in right now, so their colours are fixed, not theme tokens. */
+.paper {
+  gap: 8px;
+  --paper-light: #fafafa;
+  --paper-dark: #09090b;
 }
 
-/* ---- theme preview cards ---- */
-.themeGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
-  max-width: 440px;
+.paper i {
+  height: 5px;
+  border-radius: 3px;
 }
 
+.paper i:first-child {
+  width: 45%;
+}
+
+.paper i:last-child {
+  width: 70%;
+}
+
+.paperLight {
+  background: var(--paper-light);
+}
+
+.paperLight i {
+  background: #d4d4d8;
+}
+
+.paperDark {
+  background: var(--paper-dark);
+  box-shadow: inset 0 0 0 1px #27272a;
+}
+
+.paperDark i {
+  background: #3f3f46;
+}
+
+.paperSystem {
+  background: linear-gradient(
+    90deg,
+    var(--paper-light) 50%,
+    var(--paper-dark) 50%
+  );
+}
+
+.paperSystem i {
+  background: #a1a1aa;
+}
+
+/* The phone's theme picture: a frame around one or two panes of lines. */
 .themeFrame {
   width: 100%;
   height: 82px;
   box-sizing: border-box;
-  border: 1.5px solid var(--border);
-  border-radius: 6px;
+  border: 1.5px solid var(--hairline);
+  border-radius: var(--radius-control);
   padding: 4px;
   overflow: hidden;
   transition: border-color 0.15s;
 }
 
-.themeFrameActive {
-  border-color: var(--primary);
+.card[aria-pressed="true"] .themeFrame {
+  border-color: var(--foreground);
 }
 
 .themePaper {
   width: 100%;
   height: 100%;
-  border-radius: 3px;
+  border-radius: 4px;
   overflow: hidden;
   display: flex;
 }
@@ -230,25 +256,254 @@
   flex: 0 0 auto;
 }
 
-@media (max-width: 640px) {
-  /* On a narrow drawer the 7-column split makes cards too thin, so fall back to
-     an even three-across row (the stops stay aligned enough at this width). */
-  .previews {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.625rem;
-  }
-
-  .colDense,
-  .colDefault,
-  .colSpacious {
-    grid-column: auto;
-  }
-
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .previews,
   .themeGrid {
     gap: 0.625rem;
   }
 
+  .previews {
+    align-items: end;
+    margin-bottom: 16px;
+  }
+
+  .themeGrid {
+    max-width: 440px;
+  }
+
+  /* No card around the picture: the outline of the picture is the choice. */
+  .card {
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    box-shadow: none;
+    text-align: center;
+  }
+
+  .card[aria-pressed="true"] {
+    box-shadow: none;
+  }
+
+  .card:focus-visible,
+  .stop:focus-visible,
+  .langPill:focus-visible {
+    outline-offset: 3px;
+  }
+
+  .cardBox {
+    width: 100%;
+    height: 84px;
+    padding: 12px 14px;
+    border: 1.5px solid currentColor;
+    color: var(--muted-foreground);
+    transition:
+      border-color 0.15s,
+      color 0.15s;
+  }
+
+  .card[aria-pressed="true"] .cardBox {
+    border-color: var(--foreground);
+    color: var(--foreground);
+  }
+
+  .cardLabel {
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+    color: var(--muted-foreground);
+    transition: color 0.15s;
+  }
+
+  .card[aria-pressed="true"] .cardLabel {
+    color: var(--foreground);
+  }
+
+  /* The slider is a row of labelled stops, with Reset on a line of its own. */
+  .dens {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 14px;
+  }
+
+  .track {
+    display: grid;
+    flex: 0 0 100%;
+    grid-template-columns: repeat(7, 1fr);
+    align-items: start;
+    height: auto;
+  }
+
+  .track::before {
+    top: 14px;
+    inset-inline: 6.5%;
+    height: 1.5px;
+    background: var(--border);
+  }
+
+  .stop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    border-radius: var(--radius-control);
+  }
+
+  .stop::after {
+    content: none;
+  }
+
+  .stopDot,
+  .stop[aria-pressed="true"] .stopDot {
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
+    margin: 6px;
+    border: 1.5px solid var(--muted-foreground);
+    /* Hides the track line where it runs behind the ring. */
+    background: var(--panel);
+    transition: border-color 0.15s;
+  }
+
+  .stop[aria-pressed="true"] .stopDot {
+    border: 4px solid var(--foreground);
+  }
+
   .stopLabel {
-    font-size: 0.6875rem;
+    display: block;
+    font-size: 11px;
+    line-height: var(--chrome-leading-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted-foreground);
+    transition: color 0.15s;
+  }
+
+  .stop[aria-pressed="true"] .stopLabel {
+    color: var(--foreground);
+  }
+
+  .value {
+    display: none;
+  }
+
+  .langGrid {
+    gap: 8px;
+  }
+
+  .langPill {
+    gap: 10px;
+    height: auto;
+    min-height: var(--control-h);
+    padding: 0 var(--control-px);
+    border-radius: var(--radius-button);
+  }
+
+  .langPill[aria-pressed="true"] {
+    background: var(--selected);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+
+  /* The code follows the name, as a quiet tag. */
+  .langCode {
+    order: 1;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    line-height: var(--chrome-leading-xs);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    color: var(--muted-foreground);
+  }
+
+  .langPill[aria-pressed="true"] .langCode {
+    color: var(--foreground);
+  }
+}
+
+/* ── Material look ────────────────────────────────────────────────────────
+   Language is a single choice, so it is a list of radio rows that run the
+   sheet's full width. The picture choices (theme, density) keep their
+   pictures; the chosen one is outlined in green. Each piece keeps the
+   sheet's 24px inset itself, since its group has none (see Section). */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) :is(.previews, .themeGrid, .dens) {
+    margin-inline: 24px;
+  }
+
+  :global([data-look="material"]) :is(.themeFrame, .cardBox) {
+    border-radius: 12px;
+  }
+
+  :global([data-look="material"]) .themePaper {
+    border-radius: 7px;
+  }
+
+  :global([data-look="material"])
+    .card[aria-pressed="true"]
+    :is(.themeFrame, .cardBox),
+  :global([data-look="material"]) .stop[aria-pressed="true"] .stopDot {
+    border-color: var(--primary);
+  }
+
+  :global([data-look="material"]) .card[aria-pressed="true"] .cardLabel {
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .langGrid {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  :global([data-look="material"]) .langPill,
+  :global([data-look="material"]) .langPill[aria-pressed="true"] {
+    gap: 16px;
+    width: 100%;
+    min-height: 56px;
+    padding: 8px 24px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font-weight: 400;
+    text-align: start;
+  }
+
+  :global([data-look="material"]) .langPill:active:not([data-touch]),
+  :global([data-look="material"]) .langPill[data-pressed] {
+    --press-plain: 0;
+    background: var(--pressed);
+  }
+
+  :global([data-look="material"]) .langPill:focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* The radio button: a ring, with a dot in it for the chosen language. The
+     gap between the two is the sheet's own colour. */
+  :global([data-look="material"]) .langPill::before {
+    content: "";
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0 2px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px var(--muted-foreground);
+  }
+
+  :global([data-look="material"]) .langPill[aria-pressed="true"]::before {
+    box-shadow:
+      inset 0 0 0 2px var(--primary),
+      inset 0 0 0 5px var(--panel),
+      inset 0 0 0 10px var(--primary);
+  }
+
+  /* The code closes the row, as a value: 14/20, muted. */
+  :global([data-look="material"]) .langCode,
+  :global([data-look="material"]) .langPill[aria-pressed="true"] .langCode {
+    margin-inline-start: auto;
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+    letter-spacing: 0;
+    color: var(--muted-foreground);
   }
 }

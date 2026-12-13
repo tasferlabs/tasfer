@@ -17,11 +17,18 @@ import { DeviceList } from "./DeviceList";
 import { Camera, Trash } from "lucide-react";
 import React from "react";
 import { useTranslation } from "react-i18next";
+import useMobileLayout from "@/app/hooks/useMobileLayout";
+import { Section, SettingsStack } from "../shared/Section";
+import { SettingRow } from "../shared/SettingRow";
+import rows from "../shared/rows.module.css";
 import styles from "./Profile.module.css";
 
 export function Profile() {
   const { t } = useTranslation();
   const { user, updateUser } = useAuth();
+  // Desktop closes the card with the devices row; a phone gives the devices a
+  // card of their own under it.
+  const { isMobile } = useMobileLayout();
 
   const [name, setName] = React.useState(user?.name ?? "");
   const thisDevice = useOwnDevices().find((device) => device.current);
@@ -38,6 +45,8 @@ export function Profile() {
   const [previewOpen, setPreviewOpen] = React.useState(false);
   const [linkDeviceOpen, setLinkDeviceOpen] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const nameId = React.useId();
+  const noteId = React.useId();
   const avatarUrl = useAssetUrl(avatarId);
 
   // The identity can change while this form is open: linking a device adopts the
@@ -128,98 +137,83 @@ export function Profile() {
     .toUpperCase();
 
   return (
-    <div className={styles.container}>
-      <div className={styles.section}>
-        <div className={styles.row}>
-          <div className={styles.column}>
-            <p className={cn("text-sm", styles.title)}>{t("common.avatar", "Avatar")}</p>
-            <p className="text-sm opacity-75">{t("profile.clickToUpload", "Click to upload a profile picture")}</p>
-          </div>
-
-          <div className={styles.avatarSection}>
-            <div className="flex justify-center items-center gap-3">
-              {avatarId && (
-                <Button
-                  variant="destructive"
-                  size="icon-sm"
-                  onClick={handleRemoveAvatar}
-                  className="w-fit px-1 pe-2 gap-1"
-                >
-                  <Trash size={12} />
-                  {t("common.remove", "Remove")}
-                </Button>
-              )}
-              <div
-                className={styles.avatarWrapper}
-                onClick={handleAvatarClick}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === "Enter" && handleAvatarClick()}
-              >
-                {avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={t("common.avatar", "Avatar")}
-                    className={styles.avatar}
-                  />
-                ) : (
-                  <div className={styles.avatarPlaceholder}>{initials}</div>
-                )}
-                <div
-                  className={styles.avatarOverlay}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    fileInputRef.current?.click();
-                  }}
-                >
-                  <Camera size={20} />
-                </div>
-              </div>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/gif,image/webp"
-                onChange={handleFileChange}
-                hidden
+    <SettingsStack>
+      <Section>
+        <SettingRow
+          title={t("common.avatar", "Avatar")}
+          hint={t("profile.clickToUpload", "Click to upload a profile picture")}
+        >
+          {avatarId && (
+            <Button variant="destructive" size="sm" onClick={handleRemoveAvatar}>
+              <Trash />
+              {t("common.remove", "Remove")}
+            </Button>
+          )}
+          <div
+            className={styles.avatarWrapper}
+            onClick={handleAvatarClick}
+            role="button"
+            tabIndex={0}
+            aria-label={t("common.avatar", "Avatar")}
+            onKeyDown={(e) => e.key === "Enter" && handleAvatarClick()}
+          >
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={t("common.avatar", "Avatar")}
+                className={styles.avatar}
               />
+            ) : (
+              <div className={styles.avatarPlaceholder}>{initials}</div>
+            )}
+            <div
+              className={styles.avatarOverlay}
+              onClick={(e) => {
+                e.stopPropagation();
+                fileInputRef.current?.click();
+              }}
+            >
+              <Camera size={20} />
             </div>
           </div>
-        </div>
-      </div>
 
-      <div className={styles.section}>
-        <div className={styles.row}>
-          <div className={styles.column}>
-            <p className={cn("text-sm", styles.title)}>{t("common.name", "Name")}</p>
-            <p className="text-sm opacity-75">{t("profile.displayName", "Your display name")}</p>
-          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/gif,image/webp"
+            onChange={handleFileChange}
+            hidden
+          />
+        </SettingRow>
 
+        <SettingRow
+          wide
+          htmlFor={nameId}
+          title={t("common.name", "Name")}
+          hint={t("profile.displayName", "Your display name")}
+        >
           <Input
-            className={styles.nameInput}
+            id={nameId}
+            className={rows.fieldWide}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t("profile.enterName", "Enter your name")}
           />
-        </div>
-      </div>
+        </SettingRow>
 
-      <div className={styles.section}>
-        <div className={styles.row}>
-          <div className={styles.column}>
-            <p className={cn("text-sm", styles.title)}>
-              {t("profile.deviceDescription", "This device")}
-            </p>
-            <p className="text-sm opacity-75">
-              {t(
-                "profile.deviceDescriptionHint",
-                "A note to tell this device apart from your others.",
-              )}
-            </p>
-          </div>
-
+        <SettingRow
+          wide
+          top
+          htmlFor={noteId}
+          title={t("profile.deviceDescription", "This device")}
+          hint={t(
+            "profile.deviceDescriptionHint",
+            "A note to tell this device apart from your others.",
+          )}
+        >
           <Textarea
-            className={styles.deviceDescription}
+            id={noteId}
+            className={cn(rows.fieldWide, styles.deviceDescription)}
             value={deviceNote ?? thisDevice?.note ?? ""}
             onChange={(e) => setDeviceNote(e.target.value)}
             rows={2}
@@ -228,12 +222,14 @@ export function Profile() {
               "Work laptop, kitchen tablet…",
             )}
           />
-        </div>
-      </div>
+        </SettingRow>
 
-      <div className={styles.section}>
-        <DeviceList onLinkDevice={() => setLinkDeviceOpen(true)} />
-      </div>
+        {!isMobile && (
+          <DeviceList onLinkDevice={() => setLinkDeviceOpen(true)} />
+        )}
+      </Section>
+
+      {isMobile && <DeviceList onLinkDevice={() => setLinkDeviceOpen(true)} />}
 
       <div className={styles.actions}>
         <Button
@@ -262,6 +258,6 @@ export function Profile() {
         imageUrl={avatarUrl}
         name={user?.name}
       />
-    </div>
+    </SettingsStack>
   );
 }

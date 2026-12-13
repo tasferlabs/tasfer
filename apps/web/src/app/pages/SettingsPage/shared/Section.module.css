@@ -1,27 +1,158 @@
-/* Shared full-width settings sections, used by every tab that groups controls
-   under a heading. */
-.section {
-  padding: 2rem 0;
-  border-top: 1px solid var(--border);
+/* The grouped look every settings tab shares.
+   Desktop, as the canvas draws it: a bold heading, a grey line of explanation
+   under it, then the card with the rows, all on the column's start edge.
+   Phone: a small grey heading, one curved list card, and the explanation as a
+   grey note under the card (`list-card` in styles.css paints the fill and the
+   hairline edge, and goes see-through inside a sheet). */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
 }
 
-.section:first-child {
-  border-top: 0;
-  padding-top: 0;
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
 .heading {
-  font-size: 1.25rem;
+  margin: 0;
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
   font-weight: 600;
-  letter-spacing: -0.02em;
-  margin: 0 0 0.5rem;
   color: var(--foreground);
 }
 
-.description {
-  font-size: 0.875rem;
-  line-height: 1.6;
+.note {
+  margin: 0;
+  max-width: 64ch;
+  line-height: 1.45;
   color: var(--muted-foreground);
-  max-width: 560px;
-  margin: 0 0 1.75rem;
+}
+
+/* A heading with its own action: the text on the start side, the button on the
+   end side, level with the last line of the text. */
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.headerText {
+  min-width: 0;
+}
+
+.headerText .note {
+  margin-top: 4px;
+}
+
+.card {
+  border-radius: 14px;
+}
+
+/* For a card whose content is not rows (a picker, a preview). */
+.inset {
+  padding: 14px;
+}
+
+/* Content that stands on the page without a card around it, as the canvas
+   draws the pickers of Preferences. Desktop only (the opposite of the phone
+   query below): on a phone every group is a list card, the pickers too. */
+@media (min-width: 768.01px) and (not ((pointer: coarse) and (max-height: 600px))) {
+  .plain {
+    gap: 10px;
+    padding: 0;
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .section {
+    gap: 8px;
+  }
+
+  .heading,
+  .note {
+    padding: 0 16px;
+    font-size: var(--chrome-size-xs);
+    line-height: var(--chrome-leading-xs);
+    color: var(--muted-foreground);
+  }
+
+  .heading {
+    font-weight: 400;
+  }
+
+  /* The explanation closes the group, under its card. */
+  .note {
+    order: 1;
+    max-width: 68ch;
+  }
+
+  .header,
+  .headerText {
+    display: contents;
+  }
+
+  .headerText .note {
+    margin-top: 0;
+  }
+
+  .card {
+    border-radius: var(--radius-card);
+  }
+
+  .inset,
+  .plain {
+    padding: 16px;
+  }
+}
+
+/* ── Material look ────────────────────────────────────────────────────────
+   A tab opens in a bottom sheet, which is already a tonal step, so a group is
+   a section label (14/20 medium, muted), its rows straight on the sheet with
+   no card around them, and the explanation as a small note under the rows.
+   Everything sits 24px in from the sheet's edges. */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  :global([data-look="material"]) .stack {
+    gap: 16px;
+  }
+
+  :global([data-look="material"]) .section {
+    gap: 4px;
+  }
+
+  :global([data-look="material"]) .heading,
+  :global([data-look="material"]) .note {
+    padding: 0 24px;
+  }
+
+  :global([data-look="material"]) .heading {
+    padding-top: 4px;
+    font-size: var(--chrome-size-sm);
+    line-height: var(--chrome-leading-sm);
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .card {
+    border-radius: 0;
+  }
+
+  /* Content that is not rows keeps the sheet's 24px inset. A `plain` group's
+     own pieces set theirs (see AppearanceSettings.module.css), so a list of
+     choices in one can run edge to edge. */
+  :global([data-look="material"]) .inset {
+    padding: 8px 24px;
+  }
+
+  :global([data-look="material"]) .plain {
+    padding: 8px 0;
+  }
 }

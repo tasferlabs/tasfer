@@ -8,6 +8,23 @@ import React, {
 import * as Popover from "@radix-ui/react-popover";
 import { Check, ChevronRight } from "lucide-react";
 import { triggerHaptic } from "@/platform/bridge";
+import { cn } from "@/lib/utils";
+import {
+  MENU_PANEL_PADDING,
+  MENU_ROW,
+  MENU_ROW_ACTIVE,
+  MENU_ROW_DISABLED,
+  MENU_ROW_ICON,
+  MENU_ROW_IDLE,
+  POPUP_PANEL,
+} from "./menuStyles";
+
+// Same panel as the shared dropdown menu, sized for the editor's menus.
+const PANEL_CLASS = cn(
+  POPUP_PANEL,
+  MENU_PANEL_PADDING,
+  "min-w-[170px] mobile:min-w-[220px] max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain pointer-events-auto animate-in fade-in zoom-in-95 duration-100",
+);
 
 export interface ContextMenuItem {
   id: string;
@@ -95,31 +112,34 @@ const Submenu: React.FC<SubmenuProps> = ({
       <Popover.Trigger asChild>
         <button
           data-context-menu-item-id={item.id}
-          className={`w-full px-2.5 py-[7px] flex items-center gap-2.5 rounded-[9px] text-[13px] font-medium transition-all duration-75 ${
+          className={cn(
+            MENU_ROW,
             item.disabled
-              ? "opacity-50 cursor-not-allowed text-muted-foreground"
-              : isOpen || isActive
-              ? "bg-accent text-accent-foreground"
-              : "text-popover-foreground hover:bg-accent hover:text-accent-foreground active:bg-accent/80 active:scale-[0.98]"
-          }`}
+              ? MENU_ROW_DISABLED
+              : isOpen
+                ? "bg-selected"
+                : isActive
+                  ? MENU_ROW_ACTIVE
+                  : MENU_ROW_IDLE,
+          )}
           onMouseEnter={onHover}
           onMouseDown={(e) => {
             e.preventDefault();
           }}
           disabled={item.disabled}
         >
-          <span className="w-4 h-4 flex items-center justify-center shrink-0 text-muted-foreground">
-            {item.icon}
-          </span>
-          <span className="flex-1 text-start">{item.label}</span>
-          <ChevronRight size={13} className="text-muted-foreground/70 rtl:-scale-x-100" />
+          <span className={MENU_ROW_ICON}>{item.icon}</span>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          <ChevronRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground rtl:-scale-x-100"
+          />
         </button>
       </Popover.Trigger>
       <Popover.Portal container={container}>
         <Popover.Content
           ref={panelRef}
-          className="bg-popover/95 backdrop-blur-xl rounded-xl border border-border/60 p-1.5 min-w-[170px] max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain z-[51] select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-100"
-          style={{ boxShadow: "0 0 0 0.5px rgba(0,0,0,0.03), 0 2px 4px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.1), 0 24px 48px rgba(0,0,0,0.06)" }}
+          className={cn(PANEL_CLASS, "z-[51]")}
           side={isRtl() ? "left" : "right"}
           align="start"
           sideOffset={4}
@@ -133,11 +153,12 @@ const Submenu: React.FC<SubmenuProps> = ({
             <button
               key={child.id}
               data-context-menu-item-id={child.id}
-              className={`text-start w-full px-2.5 py-[7px] flex items-center gap-2.5 rounded-[9px] text-[13px] font-medium transition-all duration-75 active:bg-accent/80 active:scale-[0.98] ${
-                activeChildId === child.id
-                  ? "bg-accent text-accent-foreground"
-                  : "hover:bg-accent hover:text-accent-foreground"
-              } ${child.active ? "text-primary" : "text-popover-foreground"}`}
+              className={cn(
+                MENU_ROW,
+                activeChildId === child.id ? MENU_ROW_ACTIVE : MENU_ROW_IDLE,
+                // The chosen option is marked by weight and a tick, not colour.
+                child.active && "font-medium",
+              )}
               onClick={() => {
                 if (child.action) {
                   child.action();
@@ -149,14 +170,13 @@ const Submenu: React.FC<SubmenuProps> = ({
                 e.preventDefault();
               }}
             >
-              <span className={`w-4 h-4 flex items-center justify-center shrink-0 ${
-                child.active ? "text-primary" : "text-muted-foreground"
-              }`}>
-                {child.icon}
-              </span>
-              <span className="flex-1">{child.label}</span>
+              <span className={MENU_ROW_ICON}>{child.icon}</span>
+              <span className="min-w-0 flex-1 truncate">{child.label}</span>
               {child.active && (
-                <Check size={13} className="text-primary" />
+                <Check
+                  aria-hidden="true"
+                  className="size-3.5 shrink-0 text-primary mobile:size-5"
+                />
               )}
             </button>
           ))}
@@ -380,8 +400,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       <Popover.Portal container={container}>
         <Popover.Content
           ref={panelRef}
-          className="bg-popover/95 backdrop-blur-xl rounded-xl border border-border/60 p-1.5 min-w-[170px] max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain z-50 select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-100"
-          style={{ boxShadow: "0 0 0 0.5px rgba(0,0,0,0.03), 0 2px 4px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.1), 0 24px 48px rgba(0,0,0,0.06)" }}
+          className={cn(PANEL_CLASS, "z-50")}
           side="top"
           align="start"
           sideOffset={5}
@@ -427,11 +446,10 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               <button
                 key={item.id}
                 data-context-menu-item-id={item.id}
-                className={`w-full px-2.5 py-[7px] flex items-center gap-2.5 rounded-[9px] text-[13px] font-medium transition-all duration-75 ${
-                  isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "text-popover-foreground hover:bg-accent hover:text-accent-foreground active:bg-accent/80 active:scale-[0.98]"
-                }`}
+                className={cn(
+                  MENU_ROW,
+                  isActive ? MENU_ROW_ACTIVE : MENU_ROW_IDLE,
+                )}
                 onClick={() => {
                   if (item.action) {
                     item.action();
@@ -447,10 +465,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                   e.preventDefault();
                 }}
               >
-                <span className="w-4 h-4 flex items-center justify-center shrink-0 text-muted-foreground">
-                  {item.icon}
-                </span>
-                <span>{item.label}</span>
+                <span className={MENU_ROW_ICON}>{item.icon}</span>
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
               </button>
             );
           })}

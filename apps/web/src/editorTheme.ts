@@ -132,17 +132,101 @@ function readTodoCheckboxBorderColor(tokens: Partial<ThemeTokens>): string {
   return tokens.border ?? "oklch(0.92 0.004 286.32)";
 }
 
+/**
+ * Phone layout, by the same rule the page uses for its side gutters (see
+ * `horizontalPaddingForWidth`): the window is 768px wide or less.
+ */
+export function isPhoneLayout(): boolean {
+  return typeof window !== "undefined" && window.innerWidth <= 768;
+}
+
+/** Read one CSS custom property off the document root ("" when unset). */
+function readCssVar(name: string): string {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return "";
+  }
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
+}
+
+/**
+ * The document's look that depends on colour tokens or is the same at every
+ * density: the quote as a plain grey rule (no card), inline code as a faint
+ * chip in the text colour, dim list markers, and the peer caret label. Sizes
+ * that scale with the density setting live in `editorThemeForDensity`.
+ */
+function documentStyles(
+  tokens: Partial<ThemeTokens>,
+): NonNullable<EditorTheme["styles"]> {
+  const phone = isPhoneLayout();
+  // The chip sits on the row-hover wash (the pressed wash on phones).
+  const chip = readCssVar(phone ? "--pressed" : "--hover");
+  // Block cards (code, equation, table) are panels, so they curve more than
+  // the 7–8px controls: 12px on desktop, 16px on phone.
+  const blockRadius = phone ? 16 : 12;
+  // Inline chips (code, inline equation) share one small corner.
+  const chipRadius = 5;
+  return {
+    blocks: {
+      code: { borderRadius: blockRadius },
+      math: { hoverBorderRadius: blockRadius },
+      table: { borderRadius: blockRadius },
+      quote: {
+        ...(tokens.mutedForeground ? { color: tokens.mutedForeground } : {}),
+        ...(tokens.border ? { accentColor: tokens.border } : {}),
+        // No card: only the rule on the start edge and the indented text.
+        backgroundOpacity: 0,
+        borderRadius: 0,
+        accentWidth: 3,
+        paddingX: 0,
+        placeholder: { fontScale: 1 },
+      },
+    },
+    textFormats: {
+      code: {
+        ...(tokens.text ? { color: tokens.text } : {}),
+        ...(chip ? { backgroundColor: chip } : {}),
+        // 3, not the drawn 5: the engine paints the chip's padding over the
+        // neighbouring space instead of making room for it.
+        padding: 3,
+        borderRadius: chipRadius,
+      },
+      inlineMath: { borderRadius: chipRadius },
+    },
+    list: {
+      bullet: {
+        ...(tokens.mutedForeground ? { color: tokens.mutedForeground } : {}),
+      },
+      numbered: {
+        ...(tokens.mutedForeground ? { color: tokens.mutedForeground } : {}),
+      },
+      todo: {
+        checkboxBorderColor: readTodoCheckboxBorderColor(tokens),
+        checkboxSize: phone ? 18 : 16,
+      },
+      // Checkbox to text: 10px on desktop (2px inset + 16px box + 10px = 28px
+      // gutter). Bullets and numbers share this one gutter.
+      marker: { textGap: 4 },
+    },
+    remoteCursor: {
+      // 3px so the bar's rounded ends are visible; at 2px they vanish.
+      caretWidth: 3,
+      labelFontSize: 10.5,
+      labelPadding: 4,
+      labelBorderRadius: 5,
+      labelGap: 0,
+    },
+  };
+}
+
 /** Build an `EditorTheme` from the current CSS variables (for `mountEditor`). */
 export function cssVarsToTheme(): EditorTheme {
   const tokens = readEditorTokens();
   return {
     tokens,
     styles: {
-      list: {
-        todo: {
-          checkboxBorderColor: readTodoCheckboxBorderColor(tokens),
-        },
-      },
+      ...documentStyles(tokens),
       // On touch, keep the image resize handles clear of the scrollbar touch
       // target and the platform edge-gesture zone (see TOUCH_IMAGE_HANDLE_INSET),
       // and render them as compact grips rather than full-length bars.

@@ -120,7 +120,7 @@ function ClockDial({
       ref={dialRef}
       role="img"
       aria-label={label}
-      className="relative mx-auto size-64 max-w-full cursor-pointer touch-none select-none rounded-full border border-border bg-muted/40"
+      className="relative mx-auto size-64 max-w-full cursor-pointer touch-none select-none rounded-full bg-pressed shadow-edge"
       onPointerDown={(e) => {
         e.preventDefault();
         draggingRef.current = true;

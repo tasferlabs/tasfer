@@ -9,7 +9,9 @@ import {
   Loader2,
   Link2,
   Camera,
+  Check,
   FolderOpen,
+  TriangleAlert,
 } from "lucide-react";
 import {
   Drawer,
@@ -21,6 +23,22 @@ import useMobileLayout from "../app/hooks/useMobileLayout";
 import { usePreventMobileKeyboard } from "../app/hooks/usePreventMobileKeyboard";
 import { isNative } from "@/platform/bridge";
 import { useTranslation } from "react-i18next";
+import { cn } from "../lib/utils";
+import { POPUP_PANEL } from "./menuStyles";
+
+// The Upload / URL switch: a small segmented control, a pill on phone.
+// Material: segmented buttons that share one outline, 44px tall, the chosen
+// one tonal with a check in place of its icon. Hand-built rather than the
+// shared `Tabs`, which takes focus on a press; this sheet must leave focus
+// where it is.
+const MODE_GROUP =
+  "flex gap-0.5 rounded-control bg-pressed p-0.5 mobile:rounded-full material:mx-3 material:h-11 material:gap-0 material:overflow-hidden material:border material:border-edge material:bg-transparent material:p-0";
+const MODE_BUTTON =
+  "group chrome-text-sm flex h-6 flex-1 items-center justify-center gap-1.5 rounded-control-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring aria-pressed:bg-foreground/15 aria-pressed:text-foreground mobile:h-8 mobile:rounded-full [&>svg]:size-3.5 material:h-full material:rounded-none material:text-foreground material:ring-inset material:not-first:border-s material:not-first:border-edge material:aria-pressed:bg-tonal material:aria-pressed:text-on-tonal material:[&>svg]:size-[18px]";
+// The segment's own icon, and the check that stands in for it on Material
+// while the segment is chosen.
+const MODE_ICON = "material:group-aria-pressed:hidden";
+const MODE_CHECK = "hidden material:group-aria-pressed:block";
 
 interface ImageUploadPopoverProps {
   x: number;
@@ -157,29 +175,27 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
     <>
       {/* Mode Toggle - Only show on non-native platforms */}
       {!native && (
-        <div className="flex gap-2 p-1 bg-muted rounded-md">
+        <div className={MODE_GROUP}>
           <button
+            type="button"
+            aria-pressed={uploadMode === "file"}
             onClick={() => setUploadMode("file")}
             onMouseDown={(e) => e.preventDefault()}
-            className={`flex-1 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
-              uploadMode === "file"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+            className={MODE_BUTTON}
           >
-            <Upload className="w-3 h-3 inline me-1.5" />
+            <Check aria-hidden="true" className={MODE_CHECK} />
+            <Upload aria-hidden="true" className={MODE_ICON} />
             {t("image.upload", "Upload")}
           </button>
           <button
+            type="button"
+            aria-pressed={uploadMode === "url"}
             onClick={() => setUploadMode("url")}
             onMouseDown={(e) => e.preventDefault()}
-            className={`flex-1 px-3 py-1.5 text-xs font-medium rounded transition-colors ${
-              uploadMode === "url"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+            className={MODE_BUTTON}
           >
-            <Link2 className="w-3 h-3 inline me-1.5" />
+            <Check aria-hidden="true" className={MODE_CHECK} />
+            <Link2 aria-hidden="true" className={MODE_ICON} />
             {t("image.url", "URL")}
           </button>
         </div>
@@ -188,46 +204,47 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
       {/* Upload Area */}
       {native ? (
         // Native platform: Show photo library and camera buttons
-        <div className="space-y-2">
-          {uploadStatus === "uploading" ? (
-            <div className="flex flex-col items-center justify-center py-8">
-              <Loader2 className="w-12 h-12 text-primary animate-spin mb-2" />
-              <span className="text-sm text-muted-foreground">
-                {t("image.uploading", "Uploading image...")}
+        uploadStatus === "uploading" ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-8">
+            <Loader2
+              aria-hidden="true"
+              className="size-8 animate-spin text-muted-foreground"
+            />
+            <span className="chrome-text-sm text-muted-foreground">
+              {t("image.uploading", "Uploading image...")}
+            </span>
+          </div>
+        ) : (
+          <div className="list-card">
+            <button
+              type="button"
+              data-icon
+              onClick={handleOpenLibrary}
+              onMouseDown={(e) => e.preventDefault()}
+              className="list-row"
+            >
+              <FolderOpen aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                {t("image.openLibrary", "Open Library")}
               </span>
-            </div>
-          ) : (
-            <>
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={handleOpenLibrary}
-                onMouseDown={(e) => e.preventDefault()}
-                className="w-full h-16"
-              >
-                <FolderOpen className="w-5 h-5 me-3" />
-                <span className="text-base">
-                  {t("image.openLibrary", "Open Library")}
-                </span>
-              </Button>
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={handleOpenCamera}
-                onMouseDown={(e) => e.preventDefault()}
-                className="w-full h-16"
-              >
-                <Camera className="w-5 h-5 me-3" />
-                <span className="text-base">
-                  {t("image.takePhoto", "Take Photo")}
-                </span>
-              </Button>
-            </>
-          )}
-        </div>
+            </button>
+            <button
+              type="button"
+              data-icon
+              onClick={handleOpenCamera}
+              onMouseDown={(e) => e.preventDefault()}
+              className="list-row"
+            >
+              <Camera aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                {t("image.takePhoto", "Take Photo")}
+              </span>
+            </button>
+          </div>
+        )
       ) : uploadMode === "file" ? (
-        // Web platform: Show file upload
-        <div className="space-y-3">
+        // Web platform: Show file upload. Material: 24px in, 12px corners.
+        <div className="material:px-3">
           <input
             ref={fileInputRef}
             type="file"
@@ -237,32 +254,42 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
           />
 
           <button
+            type="button"
             onClick={triggerFilePicker}
             onMouseDown={(e) => e.preventDefault()}
             disabled={uploadStatus === "uploading"}
-            className="w-full h-32 border-2 border-dashed border-border rounded-lg hover:border-primary hover:bg-accent/50 transition-colors flex flex-col items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex h-28 w-full flex-col items-center justify-center gap-1.5 rounded-control border border-dashed border-input outline-none transition-colors hover:bg-hover press-fill focus-visible:ring-3 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 mobile:h-32 mobile:rounded-card material:rounded-xl"
           >
             {uploadStatus === "uploading" ? (
               <>
-                <Loader2 className="w-8 h-8 text-muted-foreground animate-spin" />
-                <span className="text-sm text-muted-foreground">
+                <Loader2
+                  aria-hidden="true"
+                  className="size-6 animate-spin text-muted-foreground"
+                />
+                <span className="text-muted-foreground">
                   {t("image.uploading", "Uploading image...")}
                 </span>
               </>
             ) : uploadStatus === "error" ? (
               <>
-                <div className="w-8 h-8 text-destructive">⚠</div>
-                <span className="text-sm text-destructive">
+                <TriangleAlert
+                  aria-hidden="true"
+                  className="size-6 text-destructive"
+                />
+                <span className="text-destructive">
                   {t("image.uploadFailedRetry", "Upload failed. Click to retry")}
                 </span>
               </>
             ) : (
               <>
-                <Upload className="w-8 h-8 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">
+                <Upload
+                  aria-hidden="true"
+                  className="size-6 text-muted-foreground"
+                />
+                <span className="font-medium">
                   {t("image.clickToUpload", "Click to upload image")}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="chrome-text-sm text-muted-foreground">
                   {t(
                     "image.supportedFormats",
                     "JPG, PNG, GIF, WebP, or SVG",
@@ -273,12 +300,13 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
           </button>
         </div>
       ) : (
-        // Web platform: Show URL upload
-        <div className="space-y-3">
-          <div className="space-y-1.5">
+        // Web platform: Show URL upload. Material: the label, field and
+        // button all sit 24px in from the sheet's edges.
+        <div className="flex flex-col gap-3 material:px-3">
+          <div className="flex flex-col gap-1.5">
             <label
               htmlFor="image-url"
-              className="text-xs font-medium text-muted-foreground"
+              className="chrome-text-sm font-medium text-muted-foreground mobile:px-4 material:px-0"
             >
               {t("image.urlLabel", "Image URL")}
             </label>
@@ -289,13 +317,12 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
               onChange={(e) => setImageUrl(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="https://example.com/image.jpg"
-              className="h-9"
             />
           </div>
 
           <Button
             variant="default"
-            size="sm"
+            size={isMobile ? "lg" : "default"}
             onClick={handleUrlSubmit}
             onMouseDown={(e) => e.preventDefault()}
             disabled={!imageUrl.trim()}
@@ -307,20 +334,36 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
       )}
 
       {/* Actions */}
-      {(existingUrl || uploadStatus === "complete") && (
-        <div className="flex items-center justify-start pt-2 border-t border-border">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleDelete}
-            onMouseDown={(e) => e.preventDefault()}
-            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-          >
-            <Trash2 className="w-4 h-4 me-2" />
-            {t("image.removeImage", "Remove Image")}
-          </Button>
-        </div>
-      )}
+      {(existingUrl || uploadStatus === "complete") &&
+        (isMobile ? (
+          <div className="list-card">
+            <button
+              type="button"
+              data-icon
+              onClick={handleDelete}
+              onMouseDown={(e) => e.preventDefault()}
+              className="list-row text-destructive"
+            >
+              <Trash2 aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                {t("image.removeImage", "Remove Image")}
+              </span>
+            </button>
+          </div>
+        ) : (
+          <div className="-mx-3 -mb-3 flex items-center justify-start border-t border-hairline px-2 py-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleDelete}
+              onMouseDown={(e) => e.preventDefault()}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 />
+              {t("image.removeImage", "Remove Image")}
+            </Button>
+          </div>
+        ))}
     </>
   );
 
@@ -353,24 +396,28 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
             }
           }}
         >
-          <div className="mx-auto w-full max-w-sm">
+          <div className="mx-auto w-full max-w-sm material:max-w-none">
             <DrawerHeader>
+              {/* Material: a sheet's title is plain text, no icon. */}
               <DrawerTitle className="flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-muted-foreground" />
+                <ImageIcon
+                  aria-hidden="true"
+                  className="size-5 text-muted-foreground material:hidden"
+                />
                 {existingUrl
                   ? t("image.editImage", "Edit Image")
                   : t("image.addImage", "Add Image")}
               </DrawerTitle>
             </DrawerHeader>
-            <div className="space-y-4 p-4">
+            <div className="flex flex-col gap-4 px-3 pb-4">
               {content}
               {/* The swipe is blocked while the URL field is dirty, so leaving
-                  has to be something the user asks for. */}
+                  has to be something the user asks for. Material: a text
+                  button at the end of the sheet. */}
               <Button
                 variant="ghost"
-                size="sm"
                 onClick={onClose}
-                className="w-full"
+                className="w-full material:w-auto material:self-end"
               >
                 {t("common.cancel", "Cancel")}
               </Button>
@@ -395,7 +442,10 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
       />
       <Popover.Portal container={container}>
         <Popover.Content
-          className="bg-popover border border-border rounded-lg shadow-lg p-4 min-w-[320px] max-w-[400px] z-50 select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+          className={cn(
+            POPUP_PANEL,
+            "z-50 w-[320px] max-w-[400px] p-3 pointer-events-auto animate-in fade-in zoom-in-95 duration-150",
+          )}
           side="bottom"
           align="start"
           sideOffset={8}
@@ -406,11 +456,14 @@ export const ImageUploadPopover: React.FC<ImageUploadPopoverProps> = ({
           onEscapeKeyDown={onClose}
           onPointerDownOutside={onClose}
         >
-          <div className="space-y-4">
+          <div className="flex flex-col gap-3">
             {/* Header */}
-            <div className="flex items-center gap-2 pb-2 border-b border-border">
-              <ImageIcon className="w-4 h-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold text-foreground">
+            <div className="flex items-center gap-2">
+              <ImageIcon
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+              <h3 className="font-semibold text-foreground">
                 {existingUrl
                   ? t("image.editImage", "Edit Image")
                   : t("image.addImage", "Add Image")}

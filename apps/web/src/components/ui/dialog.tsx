@@ -37,7 +37,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs fixed inset-0 z-50",
+        "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-scrim duration-100 fixed inset-0 z-50",
         className
       )}
       {...props}
@@ -63,7 +63,12 @@ function DialogContent({
           e.stopPropagation()
         }}
         className={cn(
-          "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 bg-background ring-foreground/10 gap-6 rounded-xl p-6 ring-1 duration-100 sm:max-w-lg fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 outline-none overflow-hidden",
+          // Material (the phone layout off Apple devices): a Material dialog.
+          // 28px corners and 24px padding on the tonal sheet surface; the
+          // title is 22/28 regular at the start, and the footer's buttons
+          // are text buttons at the end. The padding goes through
+          // `--dialog-p`, so a caller's own `p-…` still replaces it.
+          "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 surface-float chrome-text text-foreground gap-3.5 rounded-(--radius-dialog) mobile:rounded-(--radius-card) material:rounded-(--radius-sheet) p-(--dialog-p,22px) material:[--dialog-p:24px] duration-100 sm:max-w-[440px] fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 outline-none overflow-hidden",
           className
         )}
         {...props}
@@ -85,7 +90,7 @@ function DialogHeader({
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5 text-center sm:text-start", className)}
+      className={cn("flex flex-col gap-1 desktop:gap-[7px] material:gap-4 text-start", className)}
       {...props}
     />
   )
@@ -98,8 +103,13 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
+      // Material draws the buttons in here as text buttons (see Button).
+      data-buttons="text"
       className={cn(
-        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+        // Buttons sit bottom right: cancel first, the main action last.
+        "mt-1 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+        // Material: always a row at the end.
+        "material:mt-2 material:flex-row material:flex-wrap material:justify-end",
         className
       )}
       {...props}
@@ -114,7 +124,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg font-medium", className)}
+      className={cn("chrome-title material:font-normal", className)}
       {...props}
     />
   )
@@ -127,7 +137,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-muted-foreground text-sm", className)}
+      className={cn("chrome-text text-muted-foreground", className)}
       {...props}
     />
   )

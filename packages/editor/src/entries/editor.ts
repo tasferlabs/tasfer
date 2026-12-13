@@ -60,7 +60,11 @@ import {
 } from "../events/interaction-session";
 import { builtInKeymapClaims } from "../events/keysEvents";
 import { pressArmsTextDrag } from "../events/mouseEvents";
-import { revealCaretSideways } from "../events/sidewaysScroll";
+import {
+  canScrollSidewaysAt,
+  revealCaretSideways,
+  wheelSidewaysDelta,
+} from "../events/sidewaysScroll";
 import { touchStartsOwnedGesture } from "../events/touchEvents";
 import { onFontsReady } from "../fonts";
 import {
@@ -2404,28 +2408,33 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
 
           // Render the page content (text, blocks, selection, scrollbar)
           // Drag handles are now rendered within renderImageBlock for consistency
-          this.documentHeight = renderPage(
-            this.contentCtx,
-            this._state,
-            this.viewport,
-            this.visibility,
-            undefined,
-            this.requestRedraw,
-            this.blockHeights,
-            this.autoHeight,
-          );
-          this.cachedDocumentHeight = this.documentHeight;
-          this.viewport = {
-            ...this.viewport,
-            documentHeight: this.documentHeight,
+          const paintContent = () => {
+            this.documentHeight = renderPage(
+              this.contentCtx,
+              this._state,
+              this.viewport,
+              this.visibility,
+              undefined,
+              this.requestRedraw,
+              this.blockHeights,
+              this.autoHeight,
+            );
+            this.cachedDocumentHeight = this.documentHeight;
+            this.viewport = {
+              ...this.viewport,
+              documentHeight: this.documentHeight,
+            };
           };
+          paintContent();
 
           // Auto-height: the editor owns its viewport height, growing it to the
           // content. It then tells the host to resize the DOM canvas/container
           // to match (the host callback touches the DOM only, never this editor,
           // so it's safe even during the synchronous first paint in the
-          // constructor). This frame already painted at the old height, so
-          // schedule a repaint at the new one.
+          // constructor). Resizing a canvas wipes it, and what was painted above
+          // was laid out for the old height, so paint again right away: the
+          // browser never gets to show the empty canvas. The cursor layer was
+          // wiped too; it is redrawn below.
           if (
             this.autoHeight &&
             this.documentHeight !== this.lastNotifiedContentHeight
@@ -2433,7 +2442,8 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
             this.lastNotifiedContentHeight = this.documentHeight;
             this.viewport = { ...this.viewport, height: this.documentHeight };
             this.onContentHeightChange?.(this.documentHeight);
-            this.scheduleRender();
+            this.dirtyLayers.cursor = true;
+            paintContent();
           }
 
           const anchor = this.pendingViewportAnchor;
@@ -2620,9 +2630,10 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
     ) {
       e.preventDefault();
     }
-    // Prevent default on wheel, touchmove, and contextmenu to avoid browser interference
+    // Prevent default on wheel, touchmove, and contextmenu to avoid browser
+    // interference. A wheel the editor has no use for is left to the page.
     if (
-      e.type === "wheel" ||
+      (e.type === "wheel" && this.ownsWheel(e as WheelEvent)) ||
       e.type === "touchmove" ||
       e.type === "contextmenu"
     ) {
@@ -2726,6 +2737,27 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
       x: e.clientX - this.cachedRect.left,
       y: e.clientY - this.cachedRect.top,
     };
+  };
+
+  /**
+   * Whether this wheel event scrolls something inside the editor, so the page
+   * around it must not scroll too. An auto-height editor has nothing to scroll
+   * up and down: its wheel belongs to the page. Only a sideways swipe over a
+   * block wider than the page (a table) stays with the editor.
+   *
+   * Decided here, in the DOM handler: the queued wheel event runs a frame
+   * later, too late to call `preventDefault()`.
+   */
+  private ownsWheel = (e: WheelEvent): boolean => {
+    if (!this.autoHeight) return true;
+    if (wheelSidewaysDelta(e, this.viewport.width) === null) return false;
+    return canScrollSidewaysAt(this.dragPoint(e), {
+      state: this._state,
+      viewport: this.viewport,
+      documentHeight: this.documentHeight,
+      session: this.session,
+      visibility: this.visibility,
+    });
   };
 
   /** Paint (or move) the insertion caret a drop would land on. */

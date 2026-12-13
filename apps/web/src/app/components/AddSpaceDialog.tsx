@@ -1,5 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import {
   Form,
@@ -10,23 +16,21 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowDownToLine,
   ArrowLeft,
   Check,
   ChevronRight,
-  Globe,
-  Link2,
   Loader2,
-  Plus,
   QrCode,
-  Shield,
+  RectangleEllipsis,
+  TriangleAlert,
   Upload,
-  UserPlus,
-  Users,
-  WifiOff,
 } from "lucide-react";
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -38,22 +42,34 @@ import {
   useCreateSpace,
 } from "../api/spaces.api";
 import useMobileLayout from "../hooks/useMobileLayout";
+import usePhoneLook from "../hooks/usePhoneLook";
 import { decodeInvite, isDeviceLink, isInviteExpired } from "../inviteCode";
 import { pairErrorMessage } from "../pairing";
 import type { SpaceInvite } from "@/platform/types";
+import { SheetHeader } from "./PageDialogShell";
 import { QRScannerView } from "./QRScannerView";
+
+/**
+ * The small grey label over a group in a phone sheet. Material draws it as a
+ * section label: 14/20 medium.
+ */
+const SECTION_LABEL =
+  "chrome-text-xs px-4 text-muted-foreground material:text-[14px] material:leading-5 material:font-medium";
 
 interface AddSpaceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-type View = "pick" | "create" | "join";
+type View = "pick" | "join";
 
 export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { isMobile } = useMobileLayout();
+  // "Create" moves on Material: from the sheet's top bar to a full-width
+  // button under the fields. Everything else is in the classes.
+  const material = usePhoneLook() === "material";
   const [view, setView] = useState<View>("pick");
 
   // --- Create space ---
@@ -81,6 +97,7 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
 
   const [createPersonal, setCreatePersonal] = useState(false);
   const personalSwitchId = useId();
+  const createFormId = useId();
 
   function handleCreate(data: z.infer<typeof CreateSchema>) {
     if (isCreating) return;
@@ -237,157 +254,210 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
   // way out of a drawer that will not dismiss itself — always clears the guard.
   const createName = createForm.watch("name");
   const joinCode = joinForm.watch("code");
+  // The name field sits on the first screen, not a step of its own. A
+  // Material sheet has no close button on that screen (a swipe or a tap
+  // outside is its way out), so a typed name must not pin it open there.
   const hasUnsavedInput =
-    (view === "create" && createName.trim() !== "") ||
+    (view === "pick" && !material && createName.trim() !== "") ||
     (view === "join" && joinStatus === "input" && joinCode.trim() !== "");
+
+  // --- Shared pieces ---
+
+  const close = () => onOpenChange(false);
+
+  /**
+   * The button that ends a step. On phone it is the sheet's full-width pill;
+   * on desktop it sits bottom right, after Cancel.
+   */
+  function stepActions(main: React.ReactNode) {
+    if (isMobile) return main;
+    return (
+      <DialogFooter>
+        <Button type="button" variant="secondary" onClick={close}>
+          {t("common.cancel", "Cancel")}
+        </Button>
+        {main}
+      </DialogFooter>
+    );
+  }
+  const mainSize = isMobile ? "lg" : "default";
+  const mainClass = isMobile ? "w-full" : undefined;
+
+  const personalNote = (
+    <p
+      id={`${personalSwitchId}-note`}
+      className="chrome-text-xs text-muted-foreground"
+    >
+      {t(
+        "space.personalSpaceNote",
+        "Only your devices can open it. You can't share it later or undo this.",
+      )}
+    </p>
+  );
+
+  function openJoin(tab: "code" | "file" | "scan") {
+    setJoinTab(tab);
+    setView("join");
+  }
 
   // --- Views ---
 
-  const pickView = (
-    <div className="flex flex-col gap-4">
-      {/* Option cards */}
-      <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => setView("create")}
-          className="group flex items-center gap-3 rounded-lg border border-border p-3.5 text-start transition-colors hover:border-primary/40 hover:bg-primary/5"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-            <Plus className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">
-              {t("space.createNewSpace", "Create new space")}
-            </p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {t(
-                "space.createNewSpaceDesc",
-                "Create a new space to organize your pages",
-              )}
-            </p>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
-        </button>
+  const createError = createForm.formState.errors.name?.message;
 
-        <button
-          type="button"
-          onClick={() => {
-            // Phones have a camera to hand; elsewhere the scanner would only
-            // greet the user with a permission prompt or "no camera".
-            setJoinTab(isMobile ? "scan" : "code");
-            setView("join");
-          }}
-          className="group flex items-center gap-3 rounded-lg border border-border p-3.5 text-start transition-colors hover:border-primary/40 hover:bg-primary/5"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-            <UserPlus className="h-5 w-5" />
+  // Phone: the sheet opens straight on the create fields, with the ways to
+  // join listed under them. Apple: the name and the switch share one card and
+  // "Create" lives in the sheet's top bar. Material: an outlined name field,
+  // the switch on a plain row, then "Create" as a full-width button.
+  const pickViewMobile = (
+    <div className="flex flex-col gap-[18px] material:gap-5">
+      <form
+        id={createFormId}
+        onSubmit={createForm.handleSubmit(handleCreate)}
+        className="flex flex-col gap-2"
+      >
+        <h3 className={cn(SECTION_LABEL, "material:hidden")}>
+          {t("space.createNewSpace", "Create new space")}
+        </h3>
+        <div className="list-card material:gap-2 material:overflow-visible material:rounded-none">
+          <label className="list-row material:mx-4 material:w-auto material:rounded-(--radius-field) material:border material:border-edge material:focus-within:border-primary material:has-aria-invalid:border-destructive">
+            <input
+              {...createForm.register("name")}
+              type="text"
+              placeholder={t("space.spaceName", "Space name")}
+              aria-label={t("space.spaceName", "Space name")}
+              aria-invalid={!!createError}
+              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+            />
+          </label>
+          <label htmlFor={personalSwitchId} className="list-row">
+            <span className="min-w-0 flex-1">
+              {t("space.personalSpace", "Keep this space to myself")}
+            </span>
+            <Switch
+              id={personalSwitchId}
+              checked={createPersonal}
+              onCheckedChange={setCreatePersonal}
+              aria-describedby={
+                createPersonal ? `${personalSwitchId}-note` : undefined
+              }
+            />
+          </label>
+        </div>
+        {createError && (
+          <p className="chrome-text-xs px-4 text-destructive">{createError}</p>
+        )}
+        {/* What the switch costs, said once it is on: it cannot be undone. */}
+        {createPersonal && <div className="px-4">{personalNote}</div>}
+        {material && (
+          <div className="flex px-4">
+            <Button type="submit" size="lg" loading={isCreating}>
+              {t("common.create", "Create")}
+            </Button>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">
-              {t("space.joinSpace", "Join space")}
-            </p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {t(
-                "space.joinSpaceDesc",
-                "Join using an invite code, invite file, or QR code from someone you trust",
-              )}
-            </p>
-          </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
-        </button>
-      </div>
+        )}
+      </form>
 
-      {/* How spaces work */}
-      <div className="rounded-lg bg-muted/50 p-3 flex flex-col gap-1.5">
-        <p className="text-xs font-medium text-muted-foreground mb-0.5">
-          {t("space.howSpacesWork", "How spaces work")}
-        </p>
-        <SpaceRule
-          icon={Users}
-          text={t(
-            "space.ruleAllMembers",
-            "All members can see and edit every page in the space.",
-          )}
-        />
-        <SpaceRule
-          icon={Globe}
-          text={t(
-            "space.ruleP2P",
-            "Pages sync directly between devices — peer-to-peer, no cloud.",
-          )}
-        />
-        <SpaceRule
-          icon={WifiOff}
-          text={t(
-            "space.ruleOffline",
-            "Works offline. Changes merge automatically when you reconnect.",
-          )}
-        />
-        <SpaceRule
-          icon={Shield}
-          text={t(
-            "space.rulePrivate",
-            "Your data lives on your devices and syncs over a peer-to-peer connection.",
-          )}
-        />
+      <div className="flex flex-col gap-2 material:gap-1">
+        <h3 className={SECTION_LABEL}>{t("space.joinSpace", "Join space")}</h3>
+        <div className="list-card">
+          <JoinRow
+            icon={QrCode}
+            label={t("scanner.scanQR", "Scan QR")}
+            onClick={() => openJoin("scan")}
+          />
+          <JoinRow
+            icon={RectangleEllipsis}
+            label={t("space.inviteCode", "Invite code")}
+            onClick={() => openJoin("code")}
+          />
+          <JoinRow
+            icon={ArrowDownToLine}
+            label={t("onboarding.importFile", "Import file")}
+            onClick={() => openJoin("file")}
+          />
+        </div>
       </div>
     </div>
   );
 
-  const createView = (
-    <Form {...createForm}>
+  // Desktop: the same first screen as the phone, in the dialog's shape. A
+  // labelled field, the switch, the ways to join as rows, then Cancel and
+  // Create bottom right.
+  const pickViewDesktop = (
+    <div className="flex flex-col gap-3.5">
       <form
+        id={createFormId}
         onSubmit={createForm.handleSubmit(handleCreate)}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-3.5"
       >
-        <FormField
-          control={createForm.control}
-          name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t("space.spaceName", "Space name")}</FormLabel>
-              <Input
-                {...field}
-                placeholder={t("space.spaceNamePlaceholder", "My workspace")}
-                autoFocus
-              />
-              <FormMessage />
-            </FormItem>
+        <label className="flex flex-col gap-1.5 font-medium">
+          {t("space.spaceName", "Space name")}
+          <Input
+            {...createForm.register("name")}
+            placeholder={t("space.spaceNamePlaceholder", "My workspace")}
+            aria-invalid={!!createError}
+            autoFocus
+            className="font-normal"
+          />
+          {createError && (
+            <span className="chrome-text-sm font-normal text-destructive">
+              {createError}
+            </span>
           )}
-        />
+        </label>
 
-        <div className="flex items-start justify-between gap-4 rounded-md">
+        <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <label
               htmlFor={personalSwitchId}
-              className="cursor-pointer text-sm font-medium"
+              className="cursor-pointer font-medium"
             >
               {t("space.personalSpace", "Keep this space to myself")}
             </label>
-            <p
-              id={`${personalSwitchId}-note`}
-              className="text-xs text-muted-foreground"
-            >
-              {t(
-                "space.personalSpaceNote",
-                "Only your own devices can ever open it. It cannot be shared later, and this cannot be undone — so nothing you write here can become someone else's to read.",
-              )}
-            </p>
+            {createPersonal && personalNote}
           </div>
           <Switch
             id={personalSwitchId}
             checked={createPersonal}
             onCheckedChange={setCreatePersonal}
-            className="mt-0.5"
-            aria-describedby={`${personalSwitchId}-note`}
+            className="mt-px"
+            aria-describedby={
+              createPersonal ? `${personalSwitchId}-note` : undefined
+            }
           />
         </div>
-
-        <Button type="submit" className="w-full" loading={isCreating}>
-          {t("space.createNewSpace", "Create new space")}
-        </Button>
       </form>
-    </Form>
+
+      <div className="flex flex-col gap-1.5">
+        <h3 className="font-medium">{t("space.joinSpace", "Join space")}</h3>
+        <div className="-mx-2 flex flex-col gap-0.5">
+          <JoinRow
+            icon={QrCode}
+            label={t("scanner.scanQR", "Scan QR")}
+            onClick={() => openJoin("scan")}
+          />
+          <JoinRow
+            icon={RectangleEllipsis}
+            label={t("space.inviteCode", "Invite code")}
+            onClick={() => openJoin("code")}
+          />
+          <JoinRow
+            icon={ArrowDownToLine}
+            label={t("onboarding.importFile", "Import file")}
+            onClick={() => openJoin("file")}
+          />
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button type="button" variant="secondary" onClick={close}>
+          {t("common.cancel", "Cancel")}
+        </Button>
+        <Button type="submit" form={createFormId} loading={isCreating}>
+          {t("common.create", "Create")}
+        </Button>
+      </DialogFooter>
+    </div>
   );
 
   function handleQrScan(data: string) {
@@ -442,56 +512,33 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
     if (file) void handleInviteFile(file);
   }
 
+  // Material: nothing here is a row, so the whole step sits 24px in.
   const joinInputView = (
-    <div className="flex flex-col gap-4">
-      {/* Tab switcher */}
-      <div className="grid grid-cols-3 rounded-lg bg-muted p-1 gap-1">
-        <button
-          type="button"
-          onClick={() => setJoinTab("scan")}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
-            joinTab === "scan"
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <QrCode className="h-3.5 w-3.5" />
-          {t("scanner.scanQR", "Scan QR")}
-        </button>
-        <button
-          type="button"
-          onClick={() => setJoinTab("code")}
-          className={`flex-1 flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
-            joinTab === "code"
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Link2 className="h-3.5 w-3.5" />
-          {t("share.inviteCode", "Invite Code")}
-        </button>
-        <button
-          type="button"
-          onClick={() => setJoinTab("file")}
-          className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all ${
-            joinTab === "file"
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <Upload className="h-3.5 w-3.5" />
-          {t("onboarding.importFile", "Import file")}
-        </button>
-      </div>
+    <div className="flex flex-col gap-3.5 mobile:gap-[18px] material:gap-4 material:px-4">
+      {/* Which way the invite arrives */}
+      <Tabs
+        value={joinTab}
+        onValueChange={(value) => setJoinTab(value as typeof joinTab)}
+      >
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="scan">{t("scanner.scanQR", "Scan QR")}</TabsTrigger>
+          <TabsTrigger value="code">
+            {t("share.inviteCode", "Invite Code")}
+          </TabsTrigger>
+          <TabsTrigger value="file">
+            {t("onboarding.importFile", "Import file")}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {/* Invite code tab */}
       {joinTab === "code" && (
         <Form {...joinForm}>
           <form
             onSubmit={joinForm.handleSubmit(handleJoin)}
-            className="flex flex-col gap-4"
+            className="flex flex-col gap-3.5 mobile:gap-[18px] material:gap-4"
           >
-            <p className="text-xs text-muted-foreground">
+            <p className="chrome-text-sm text-muted-foreground apple-phone:px-4">
               {t(
                 "space.joinSpaceNote",
                 "By joining, you'll share all pages in this space with its members. Only join spaces from people you trust.",
@@ -502,30 +549,34 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
               control={joinForm.control}
               name="code"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t("space.inviteCode", "Invite code")}</FormLabel>
+                <FormItem className="gap-1.5">
+                  <FormLabel className="apple-phone:px-4">
+                    {t("space.inviteCode", "Invite code")}
+                  </FormLabel>
                   <Textarea
                     {...field}
                     placeholder={t("space.pasteCodeHere", "Paste code here...")}
                     rows={3}
                     autoFocus
-                    className="font-mono text-xs break-all"
+                    className="chrome-text-sm break-all font-mono"
                   />
-                  <FormMessage />
+                  <FormMessage className="apple-phone:px-4" />
                 </FormItem>
               )}
             />
 
-            <Button type="submit" className="w-full">
-              {t("space.joinSpace", "Join space")}
-            </Button>
+            {stepActions(
+              <Button type="submit" size={mainSize} className={mainClass}>
+                {t("space.joinSpace", "Join space")}
+              </Button>,
+            )}
           </form>
         </Form>
       )}
 
       {/* Invite file tab */}
       {joinTab === "file" && (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3.5">
           <button
             data-file-drop-scope="local"
             type="button"
@@ -534,20 +585,21 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
             onDragOver={handleFileDrag}
             onDragLeave={handleFileDragLeave}
             onDrop={handleFileDrop}
-            className={`flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 transition-colors ${
+            className={cn(
+              "flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-(--radius-control) border border-dashed px-4 py-6 text-muted-foreground outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring mobile:rounded-(--radius-card) material:rounded-xl",
               isDraggingFile
-                ? "border-primary bg-primary/5 text-primary"
-                : "border-border text-muted-foreground hover:border-primary/40 hover:bg-primary/5"
-            }`}
+                ? "border-foreground/40 bg-selected"
+                : "border-foreground/20 hover:bg-hover press-fill",
+            )}
           >
-            <Upload className="h-6 w-6" />
-            <span className="text-sm font-medium text-foreground">
+            <Upload className="size-6" />
+            <span className="chrome-text font-medium text-foreground">
               {isDraggingFile
                 ? t("import.dropFile", "Drop file here")
                 : inviteFileName ||
                   t("onboarding.chooseInviteFile", "Choose an invite file")}
             </span>
-            <span className="text-xs">
+            <span className="chrome-text-xs">
               {t(
                 "onboarding.tasferInviteHint",
                 "A .tasferinvite file from your peer",
@@ -589,36 +641,22 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
   }
 
   const joinConnectingView = (
-    <div className="flex flex-col items-center py-6 gap-3">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-        <Loader2 className="h-5 w-5 animate-spin text-primary" />
-      </div>
-      <div className="text-center">
-        <p className="text-sm font-medium">
-          {t("space.connecting", "Connecting...")}
-        </p>
-        <p className="text-xs text-muted-foreground mt-1">
-          {t("space.waitingForPeer", "Waiting for peer to connect...")}
-        </p>
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        className="mt-1"
-        onClick={handleCancelJoin}
-      >
+    <StatusView
+      icon={<Loader2 className="size-5 animate-spin" />}
+      title={t("space.connecting", "Connecting...")}
+      note={t("space.waitingForPeer", "Waiting for peer to connect...")}
+    >
+      <Button variant="secondary" onClick={handleCancelJoin}>
         {t("common.cancel", "Cancel")}
       </Button>
-    </div>
+    </StatusView>
   );
 
   const joinDoneView = (
-    <div className="flex flex-col items-center py-6 gap-3">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-green-500/10">
-        <Check className="h-5 w-5 text-green-600 dark:text-green-400" />
-      </div>
-      <p className="text-sm font-medium text-center">
-        {wasRestored
+    <StatusView
+      icon={<Check className="size-5" />}
+      title={
+        wasRestored
           ? t(
               "space.restoredSpace",
               'Restored "{{name}}" — you had this space archived.',
@@ -626,35 +664,24 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
             )
           : t("space.joinedSpace", 'Joined "{{name}}" successfully!', {
               name: spaceName,
-            })}
-      </p>
-      <Button
-        variant="outline"
-        size="sm"
-        className="mt-1"
-        onClick={() => onOpenChange(false)}
-      >
+            })
+      }
+    >
+      <Button size={mainSize} className={mainClass} onClick={close}>
         {t("common.done", "Done")}
       </Button>
-    </div>
+    </StatusView>
   );
 
   const joinErrorView = (
-    <div className="flex flex-col items-center py-6 gap-3">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-        <span className="text-lg text-destructive">!</span>
-      </div>
-      <p className="text-sm text-destructive text-center">
-        {errorMsg || t("common.error", "An error occurred")}
-      </p>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => setJoinStatus("input")}
-      >
+    <StatusView
+      icon={<TriangleAlert className="size-5" />}
+      error={errorMsg || t("common.error", "An error occurred")}
+    >
+      <Button variant="secondary" onClick={() => setJoinStatus("input")}>
         {t("common.tryAgain", "Try again")}
       </Button>
-    </div>
+    </StatusView>
   );
 
   const joinView =
@@ -670,38 +697,38 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
   const title =
     view === "pick"
       ? t("space.addSpace", "Add space")
-      : view === "create"
-        ? t("space.createNewSpace", "Create new space")
-        : t("space.joinSpace", "Join space");
-
-  const header = (
-    <div className="flex items-center gap-2 pb-1">
-      {canGoBack && (
-        <button
-          type="button"
-          onClick={goBack}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
-        </button>
-      )}
-      <DialogTitle className="text-lg font-medium text-foreground">
-        {title}
-      </DialogTitle>
-    </div>
-  );
-
-  const body =
-    view === "pick" ? pickView : view === "create" ? createView : joinView;
+      : t("space.joinSpace", "Join space");
 
   // --- Render ---
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange} dirty={hasUnsavedInput}>
-        <DrawerContent>
-          <div className="mx-auto w-full max-w-sm px-4 pb-6 pt-4">
-            {header}
-            <div className="mt-4">{body}</div>
+        <DrawerContent fit>
+          {/* Apple: a round button, the title, and "Create" as a pill.
+              Material: the title, with an arrow before it inside a step. */}
+          <SheetHeader
+            title={title}
+            leading={canGoBack ? "back" : "close"}
+            leadingLabel={
+              canGoBack ? undefined : t("common.cancel", "Cancel")
+            }
+            onLeading={canGoBack ? goBack : close}
+            action={
+              view === "pick" && !material ? (
+                <Button
+                  type="submit"
+                  form={createFormId}
+                  loading={isCreating}
+                >
+                  {t("common.create", "Create")}
+                </Button>
+              ) : undefined
+            }
+          />
+          {/* Material: rows bring 16px of their own, so 8px here puts their
+              icons 24px in, under the title. */}
+          <div className="px-3 pt-1.5 pb-[30px] material:px-2 material:pt-2 material:pb-4">
+            {view === "pick" ? pickViewMobile : joinView}
           </div>
         </DrawerContent>
       </Drawer>
@@ -710,25 +737,82 @@ export function AddSpaceDialog({ open, onOpenChange }: AddSpaceDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[420px] p-5 gap-0">
-        {header}
-        <div className="mt-4">{body}</div>
+      <DialogContent>
+        <DialogHeader className="flex-row items-center gap-1.5">
+          {canGoBack && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="-ms-1.5 text-muted-foreground"
+              onClick={goBack}
+              aria-label={t("common.back", "Back")}
+            >
+              <ArrowLeft className="rtl:-scale-x-100" />
+            </Button>
+          )}
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {view === "pick" ? pickViewDesktop : joinView}
       </DialogContent>
     </Dialog>
   );
 }
 
-function SpaceRule({
+/** One way to join, as a row of the phone's list card. */
+function JoinRow({
   icon: Icon,
-  text,
+  label,
+  onClick,
 }: {
   icon: React.ElementType;
-  text: string;
+  label: string;
+  onClick: () => void;
 }) {
   return (
-    <div className="flex items-start gap-2 text-xs text-muted-foreground">
-      <Icon className="h-3.5 w-3.5 shrink-0 mt-0.5 text-primary/60" />
-      <span>{text}</span>
+    <button type="button" className="list-row" data-icon onClick={onClick}>
+      <Icon />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {/* Material rows do not end in a chevron. */}
+      <span className="text-muted-foreground/60 material:hidden">
+        <ChevronRight className="size-3.5 rtl:rotate-180" />
+      </span>
+    </button>
+  );
+}
+
+/** A step that is only a state: waiting, joined, or failed. */
+function StatusView({
+  icon,
+  title,
+  note,
+  error,
+  children,
+}: {
+  icon: React.ReactNode;
+  title?: string;
+  note?: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-6 text-center material:px-4">
+      <div className="grid size-12 place-items-center rounded-full bg-pressed text-muted-foreground">
+        {icon}
+      </div>
+      {(title || note) && (
+        <div className="flex flex-col gap-1">
+          {title && <p className="chrome-text font-medium">{title}</p>}
+          {note && (
+            <p className="chrome-text-sm text-muted-foreground">{note}</p>
+          )}
+        </div>
+      )}
+      {error && <p className="chrome-text text-destructive">{error}</p>}
+      {/* Material: the step ends on a text button. */}
+      <div data-buttons="text" className="mt-1 flex w-full flex-col items-center">
+        {children}
+      </div>
     </div>
   );
 }

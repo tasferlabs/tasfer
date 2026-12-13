@@ -29,6 +29,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@tasfer/editor": [
+        "../../packages/editor"
       ]
     }
   },

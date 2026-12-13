@@ -155,6 +155,36 @@ def validate_ios_screenshots!
   end
 end
 
+# deliver can upload a set twice (see the `screenshots` lane). Count what App
+# Store Connect holds once the upload is done, so a doubled slot stops the run
+# there, before the release lane sends the version for review. Fewer than
+# expected only warns: App Store Connect can be slow to list new uploads, and
+# deliver has already waited for each one to finish processing.
+def verify_ios_screenshot_counts!
+  Spaceship::ConnectAPI.token ||= Spaceship::ConnectAPI::Token.create(
+    key_id: ENV.fetch("ASC_KEY_ID"),
+    issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+    filepath: ENV.fetch("ASC_KEY_PATH"),
+  )
+  bundle_id = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+  app = Spaceship::ConnectAPI::App.find(bundle_id)
+  version = app&.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+  UI.user_error!("No editable App Store version to check the screenshots on") unless version
+
+  localizations = version.get_app_store_version_localizations
+  IOS_LANGS.each do |lang|
+    locale = NOTE_LOCALES.fetch(lang)[:asc]
+    expected = Dir[File.join(IOS_SCREENSHOTS_DIR, locale, "*.png")].size
+    localization = localizations.find { |candidate| candidate.locale == locale }
+    actual = localization ? localization.get_app_screenshot_sets.sum { |set| (set.app_screenshots || []).size } : 0
+    if actual > expected
+      UI.user_error!("App Store Connect holds #{actual} #{locale} screenshots but #{expected} are checked in. Remove the extra copies in App Store Connect, then run the release again without the screenshots.")
+    elsif actual < expected
+      UI.important("App Store Connect lists #{actual} of #{expected} #{locale} screenshots so far. Check the slots in App Store Connect.")
+    end
+  end
+end
+
 def app_review_information
   required = %w[
     APP_REVIEW_FIRST_NAME
@@ -400,8 +430,13 @@ platform :ios do
   # races App Store Connect: if ASC has not listed the new assets within a few
   # seconds it reports them missing and uploads the set a second time, leaving
   # every screenshot duplicated in the slot. Keeping this out of `release` means
-  # the race is only run when the artwork actually changed, and a bad result is
-  # visible immediately instead of riding along with a review submission.
+  # the race is only run when the artwork actually changed.
+  #
+  # It has to run BEFORE `release`: a version waiting for review cannot take new
+  # screenshots. So it makes sure the version from version.json is the one open
+  # for editing (creating it when the last one is already live), uploads, and
+  # then fails if a slot came out doubled — which stops the Release workflow
+  # before it builds or submits anything.
   desc "Upload the checked-in App Store screenshots (run only when they change)"
   lane :screenshots do
     api_key = asc_api_key
@@ -411,14 +446,15 @@ platform :ios do
       screenshots_path: IOS_SCREENSHOTS_DIR,
       skip_binary_upload: true,
       skip_metadata: true,
-      skip_app_version_update: true,
+      app_version: app_version,
+      skip_app_version_update: false, # open (or create) the version to put them on
       skip_screenshots: false, # upload only the checked-in locales (currently en-US)
       overwrite_screenshots: true,
       submit_for_review: false,
       run_precheck_before_submit: false,
       force: true, # skip the HTML preview confirmation prompt
     )
-    UI.important("Confirm each device slot in App Store Connect holds one copy of every screenshot.")
+    verify_ios_screenshot_counts!
     UI.success("App Store screenshots uploaded 🖼️")
   end
 end
