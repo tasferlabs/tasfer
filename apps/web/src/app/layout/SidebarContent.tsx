@@ -65,6 +65,7 @@ import { PeerVersionBanner } from "../components/PeerVersionBanner";
 import { StorageProtectionBanner } from "../components/StorageProtectionBanner";
 import { useConfirmation } from "../components/ConfirmationDialog";
 import { useToast, type ToastHandle } from "../components/Toast";
+import { useArchivedToast } from "../hooks/useArchivedToast";
 import { movePageAcrossSpaces } from "@/lib/spaceMove";
 import Icons from "../components/uiKit/Icons/Icons";
 import { useActionCenter } from "../contexts/ActionCenterContext";
@@ -253,6 +254,7 @@ export function SidebarContent({
   const material = usePhoneLook() === "material" && !!isMobile;
   const { getConfirmation } = useConfirmation();
   const { toast } = useToast();
+  const showArchivedToast = useArchivedToast();
   const { panelRef, hasPanel, setSlotMounted } = useSidebarPanel();
   const { setOpen: setActionCenterOpen } = useActionCenter();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -614,30 +616,38 @@ export function SidebarContent({
     // /timeline). Same confirmation and navigate-away behavior as the
     // context-menu delete.
     if (overData?.type === "archive-drop-zone") {
-      const confirmed = await getConfirmation({
-        title: t("page.archivePages", {
-          count,
-          defaultValue_one: "Archive page",
-          defaultValue_other: "Archive pages",
-        }),
-        description: t("page.confirmArchivePages", {
-          count,
-          defaultValue_one:
-            "Archiving deletes nothing. This page and its subpages move to the Timeline, where you can restore them anytime.",
-          defaultValue_other:
-            "Archiving deletes nothing. These {{count, number}} pages and their subpages move to the Timeline, where you can restore them anytime.",
-        }),
-        cancelText: t("common.cancel", "Cancel"),
-        confirmText: t("common.archive", "Archive"),
-      });
+      // Same rule as the page menu: one page with nothing under it goes at
+      // once and leaves an Undo behind. More than that still asks first.
+      const lone =
+        moving.length === 1 && count === 1 && !moving[0].page.hasChildren
+          ? moving[0].page
+          : null;
+      const confirmed =
+        lone !== null ||
+        (await getConfirmation({
+          title: t("page.archivePages", {
+            count,
+            defaultValue_one: "Archive page",
+            defaultValue_other: "Archive pages",
+          }),
+          description: t("page.confirmArchivePages", {
+            count,
+            defaultValue_one:
+              "Archiving deletes nothing. This page and its subpages move to the Timeline, where you can restore them anytime.",
+            defaultValue_other:
+              "Archiving deletes nothing. These {{count, number}} pages and their subpages move to the Timeline, where you can restore them anytime.",
+          }),
+          cancelText: t("common.cancel", "Cancel"),
+          confirmText: t("common.archive", "Archive"),
+        }));
       if (!confirmed) return;
 
       // Leave the archived page, but open nothing in its place.
-      if (currentPageId && movingIds.has(currentPageId)) {
-        navigate("/page", { state: { keepDrawer: true } });
-      }
+      const wasOpen = !!currentPageId && movingIds.has(currentPageId);
+      if (wasOpen) navigate("/page", { state: { keepDrawer: true } });
       for (const m of moving) deletePage({ id: m.page.id });
       selection.clear();
+      if (lone) showArchivedToast(lone.id, { reopen: wasOpen });
       return;
     }
 

@@ -39,7 +39,7 @@ import {
   type ICalendarPage,
 } from "../../api/pages.api";
 import { useToast } from "../../components/Toast";
-import { useCalendarUndo } from "./useCalendarUndo";
+import { useCalendarUndo, type CalendarUndoEntry } from "./useCalendarUndo";
 import {
   DEFAULT_HOUR_HEIGHT,
   TOTAL_HOURS,
@@ -426,6 +426,7 @@ export default function CalendarPage() {
     record: recordUndo,
     undo: popUndo,
     redo: popRedo,
+    undoEntry,
   } = useCalendarUndo();
   const { toast } = useToast();
 
@@ -451,8 +452,8 @@ export default function CalendarPage() {
   // engine has no hard delete — which leaves the undone event sitting in the
   // Archive, recoverable, rather than gone.
   const recordArchiveUndo = useCallback(
-    (pageId: string) => {
-      recordUndo({
+    (pageId: string, options?: { askedFirst?: boolean }) => {
+      const entry: CalendarUndoEntry = {
         undoMessage: t(
           "calendar.undo.archiveUndone",
           "Page restored from the Timeline",
@@ -461,9 +462,21 @@ export default function CalendarPage() {
         pageId,
         undo: () => restorePage({ id: pageId }),
         redo: () => deletePage({ id: pageId }),
+      };
+      recordUndo(entry);
+      // A page archived without a dialog leaves an Undo behind instead. The
+      // button undoes this archive, not whatever was done after it.
+      if (options?.askedFirst) return;
+      toast({
+        message: t("page.archived", "Page archived"),
+        duration: 6000,
+        action: {
+          label: t("common.undo", "Undo"),
+          onClick: () => void undoEntry(entry),
+        },
       });
     },
-    [recordUndo, restorePage, deletePage, t],
+    [recordUndo, restorePage, deletePage, undoEntry, toast, t],
   );
 
   const recordCreateUndo = useCallback(
@@ -595,11 +608,22 @@ export default function CalendarPage() {
 
   const handleEventDelete = useCallback(
     async (pageId: string) => {
-      let hasChildren = false;
+      // Unknown until the page answers; an unknown page still asks first.
+      let hasChildren: boolean | null = null;
       try {
         hasChildren = (await getPlatform().pages.get(pageId)).hasChildren;
       } catch {
         // The generic confirmation is still safe if page details are unavailable.
+      }
+
+      // Same rule as the sidebar: one page with nothing under it goes at once
+      // and leaves an Undo behind. A page with subpages still asks first.
+      if (hasChildren === false) {
+        deletePage(
+          { id: pageId },
+          { onSuccess: () => recordArchiveUndo(pageId) },
+        );
+        return;
       }
 
       const confirmed = await getConfirmation({
@@ -619,7 +643,9 @@ export default function CalendarPage() {
       if (confirmed) {
         deletePage(
           { id: pageId },
-          { onSuccess: () => recordArchiveUndo(pageId) },
+          {
+            onSuccess: () => recordArchiveUndo(pageId, { askedFirst: true }),
+          },
         );
       }
     },

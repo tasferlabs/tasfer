@@ -107,14 +107,32 @@ export function useCalendarUndo(limit: number = DEFAULT_LIMIT) {
     [],
   );
 
-  const undo = useCallback(
-    () => run(undoStack, redoStack, "undo"),
-    [run],
-  );
-  const redo = useCallback(
-    () => run(redoStack, undoStack, "redo"),
-    [run],
+  const undo = useCallback(() => run(undoStack, redoStack, "undo"), [run]);
+  const redo = useCallback(() => run(redoStack, undoStack, "redo"), [run]);
+
+  /**
+   * Undo one given entry wherever it sits in the stack. This is what an Undo
+   * button on an action's own toast needs: by the time it is pressed, later
+   * actions may sit on top of the entry.
+   */
+  const undoEntry = useCallback(
+    async (entry: CalendarUndoEntry): Promise<CalendarUndoEntry | null> => {
+      if (running.current) return null;
+      const index = undoStack.current.indexOf(entry);
+      if (index === -1) return null;
+      running.current = true;
+      try {
+        undoStack.current.splice(index, 1);
+        if (entry.pageId && !(await pageStillExists(entry.pageId))) return null;
+        await entry.undo();
+        redoStack.current.push(entry);
+        return entry;
+      } finally {
+        running.current = false;
+      }
+    },
+    [],
   );
 
-  return { record, undo, redo, clear };
+  return { record, undo, redo, undoEntry, clear };
 }

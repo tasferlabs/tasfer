@@ -262,7 +262,8 @@ export function EventPreview({
   // The three edits below are reported to the host so it can put them on the
   // calendar's undo stack — it owns that history, and holds the mutations that
   // reverse them.
-  onArchived?: (pageId: string) => void;
+  /** `askedFirst` says a dialog was confirmed, so no Undo toast is owed. */
+  onArchived?: (pageId: string, options?: { askedFirst?: boolean }) => void;
   onScheduleEdited?: (
     pageId: string,
     before: { scheduledAt: string | null; duration: number | null },
@@ -1032,23 +1033,28 @@ export function EventPreview({
   const handleDelete = useCallback(async () => {
     if (!pageId || !previewPage || isDeleting) return;
 
+    // Same rule as the sidebar: one page with nothing under it goes at once
+    // and leaves an Undo behind. A page with subpages still asks first.
+    if (!previewPage.hasChildren) {
+      deletePage({ id: pageId }, { onSuccess: () => onArchived?.(pageId) });
+      return;
+    }
+
     const confirmed = await getConfirmation({
       title: t("calendar.archiveEvent", "Archive page"),
-      description: previewPage.hasChildren
-        ? t(
-            "calendar.eventHasSubPagesArchive",
-            "This page has sub-pages. Archiving it moves them to the Timeline too, where you can restore them anytime.",
-          )
-        : t(
-            "calendar.confirmArchiveEvent",
-            "Archiving deletes nothing. This page moves to the Timeline, where you can restore it anytime.",
-          ),
+      description: t(
+        "calendar.eventHasSubPagesArchive",
+        "This page has sub-pages. Archiving it moves them to the Timeline too, where you can restore them anytime.",
+      ),
       cancelText: t("common.cancel", "Cancel"),
       confirmText: t("common.archive", "Archive"),
     });
     if (!confirmed) return;
 
-    deletePage({ id: pageId }, { onSuccess: () => onArchived?.(pageId) });
+    deletePage(
+      { id: pageId },
+      { onSuccess: () => onArchived?.(pageId, { askedFirst: true }) },
+    );
   }, [
     deletePage,
     getConfirmation,

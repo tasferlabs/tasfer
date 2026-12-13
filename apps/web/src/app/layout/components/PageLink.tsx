@@ -19,7 +19,6 @@ import {
   type IListPage,
   useCreatePage,
   useDeletePage,
-  restorePage,
   useUpdatePage,
 } from "../../api/pages.api";
 import { useConfirmation } from "../../components/ConfirmationDialog";
@@ -27,7 +26,7 @@ import { useExportDialog } from "../../components/ExportDialogProvider";
 import { useImportDialog } from "../../components/ImportDialogProvider";
 import { MovePageDialog } from "../../components/MovePageDialog";
 import { RenameDialog } from "../../components/RenameDialog";
-import { useToast } from "../../components/Toast";
+import { useArchivedToast } from "../../hooks/useArchivedToast";
 import { TitlePreview } from "../../TitlePreview";
 import Icons from "../../components/uiKit/Icons/Icons";
 import VisuallyHidden from "../../components/uiKit/VisuallyHidden/VisuallyHidden";
@@ -166,7 +165,7 @@ export function PageLink({
     spacePages?.filter((page) => page.parentId === data.id).length ?? 0;
 
   const { getConfirmation } = useConfirmation();
-  const { toast } = useToast();
+  const showArchivedToast = useArchivedToast();
   const { openImport } = useImportDialog();
   const { openExport } = useExportDialog();
   const navigate = useNavigate();
@@ -388,20 +387,6 @@ export function PageLink({
     return () => clearTimeout(timer);
   }, [isDragging]);
 
-  /** Bring back a page the Undo button was pressed for. */
-  async function undoArchive(id: string, wasOpen: boolean) {
-    try {
-      await restorePage({ id });
-      queryClient.invalidateQueries({ queryKey: ["pages"] });
-      queryClient.invalidateQueries({ queryKey: ["pages-archived"] });
-      queryClient.invalidateQueries({ queryKey: ["spaces"] });
-      if (wasOpen) navigate(`/page/${id}`);
-    } catch (error) {
-      console.error("Failed to undo archive:", error);
-      toast.error(t("archive.restoreFailed", "Couldn't restore the page"));
-    }
-  }
-
   function archiveTargets(targets: SelectedPage[]) {
     const ids = new Set(targets.map((x) => x.page.id));
     // Leave the open page before it is archived, but open nothing in its
@@ -427,14 +412,7 @@ export function PageLink({
       const id = data.id;
       const wasOpen = currentPageId === id;
       archiveTargets(targets);
-      toast({
-        message: t("page.archived", "Page archived"),
-        duration: 6000,
-        action: {
-          label: t("common.undo", "Undo"),
-          onClick: () => void undoArchive(id, wasOpen),
-        },
-      });
+      showArchivedToast(id, { reopen: wasOpen });
       return;
     }
 

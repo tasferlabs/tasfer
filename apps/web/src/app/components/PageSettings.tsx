@@ -26,7 +26,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
-import { useDeletePage, useGetPage } from "../api/pages.api";
+import { getPage, useDeletePage, useGetPage } from "../api/pages.api";
 import { MovePageDialog } from "./MovePageDialog";
 import { RenameDialog } from "./RenameDialog";
 import {
@@ -36,6 +36,7 @@ import {
 import useMobileLayout from "../hooks/useMobileLayout";
 import usePhoneLook from "../hooks/usePhoneLook";
 import { useConfirmation } from "./ConfirmationDialog";
+import { useArchivedToast } from "../hooks/useArchivedToast";
 // import { ShareDialog } from "./ShareDialog";
 
 /** Matches the sidebar's resize curve so panel motion stays consistent. */
@@ -179,7 +180,30 @@ function PageSettingsImpl({
     },
   });
 
+  const showArchivedToast = useArchivedToast();
+
   const handleDelete = async () => {
+    if (!currentPageId) return;
+    const id = currentPageId;
+
+    // Same rule as the sidebar: one page with nothing under it is a small,
+    // easily reversed step, so it goes at once and leaves an Undo behind. A
+    // page with subpages takes more out of view, and still asks first.
+    let hasChildren = true;
+    try {
+      hasChildren = (await getPage(id)).hasChildren;
+    } catch {
+      // Asking first is still safe if page details are unavailable.
+    }
+
+    if (!hasChildren) {
+      deletePage(
+        { id },
+        { onSuccess: () => showArchivedToast(id, { reopen: true }) },
+      );
+      return;
+    }
+
     const confirmed = await getConfirmation({
       title: t("page.archivePage", "Archive Page"),
       description: t(
@@ -190,9 +214,7 @@ function PageSettingsImpl({
       confirmText: t("common.archive", "Archive"),
     });
 
-    if (confirmed && currentPageId) {
-      deletePage({ id: currentPageId });
-    }
+    if (confirmed) deletePage({ id });
   };
 
   // // Dev-only: force this page into the corrupted-recovery state by appending a
