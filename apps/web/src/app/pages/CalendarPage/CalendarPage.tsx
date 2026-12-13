@@ -24,6 +24,7 @@ import i18next from "i18next";
 import { useSpaces } from "../../contexts/SpaceContext";
 import useLocalStorage from "../../hooks/useLocalStorage";
 import useMobileLayout from "../../hooks/useMobileLayout";
+import usePhoneLook from "../../hooks/usePhoneLook";
 import type { Block } from "@tasfer/editor";
 import { deriveTitles, findTitleBlock } from "@/lib/pageTitle";
 import { getResolvedTimezone } from "@/lib/dateTimePreferences";
@@ -234,6 +235,24 @@ export default function CalendarPage() {
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [previewAnchor, setPreviewAnchor] = useState<DOMRect | null>(null);
   const [draftEvent, setDraftEvent] = useState<DraftEvent | null>(null);
+  // Phone: the new-page button holds the bottom end corner, so other bottom
+  // chrome (toasts, the tags in BottomToolDock) stacks above it, the way it
+  // does above the editor's bottom bar. Apple: 48px sitting 28px up. Material:
+  // 56px sitting 16px up. The safe area is added by readers.
+  const newPageButtonShown = isMobile && !previewPageId && !draftEvent;
+  const materialLook = usePhoneLook() === "material";
+  useEffect(() => {
+    if (!newPageButtonShown) return;
+    const root = document.documentElement;
+    root.style.setProperty(
+      "--editor-bottom-bar-height",
+      materialLook ? "72px" : "76px",
+    );
+    return () => {
+      root.style.removeProperty("--editor-bottom-bar-height");
+    };
+  }, [newPageButtonShown, materialLook]);
+
   // Whether the open draft has a typed title. Lifted from EventPreview so we can
   // guard navigation away from an in-progress draft (Google-Calendar style).
   const [draftHasContent, setDraftHasContent] = useState(false);
@@ -3107,7 +3126,7 @@ export default function CalendarPage() {
       {/* Phone: the button that starts a new page on this day: the round bar
           button, or Material's FAB with a plus. It steps aside while a sheet
           is open. */}
-      {isMobile && !previewPageId && !draftEvent && (
+      {newPageButtonShown && (
         <button
           type="button"
           className={clsx("bar-button fab", style.newEventButton)}
