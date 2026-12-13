@@ -155,7 +155,7 @@ function peerCaret(state: EditorState) {
   return calls.find(
     (call) =>
       call.style === REMOTE &&
-      call.name === "fillRect" &&
+      call.name === "roundRect" &&
       call.args[2] === styles.remoteCursor.caretWidth,
   );
 }
