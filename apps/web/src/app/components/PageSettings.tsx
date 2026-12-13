@@ -395,7 +395,9 @@ function PageSettingsImpl({
               setOpen(false);
             }}
           >
-            <span className="flex-1">{t("page.replacePage", "Replace page")}</span>
+            <span className="flex-1">
+              {t("page.replacePage", "Replace page")}
+            </span>
             <ArrowRightLeft aria-hidden />
           </button>
         )}

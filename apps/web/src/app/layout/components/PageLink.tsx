@@ -1356,7 +1356,9 @@ function PageLinkMenu({
   if (isPhoneTouch && !systemMenu) {
     return (
       <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-        <DialogPrimitive.Trigger asChild>{triggerButton}</DialogPrimitive.Trigger>
+        <DialogPrimitive.Trigger asChild>
+          {triggerButton}
+        </DialogPrimitive.Trigger>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className={style.liftScrim} />
           <LiftedMenu anchorRef={anchorRef} preview={preview} t={t}>

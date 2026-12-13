@@ -1,4 +1,11 @@
-import { useMemo, useRef, useEffect, useLayoutEffect, useState, useCallback } from "react";
+import {
+  useMemo,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useCallback,
+} from "react";
 import { TopActionBarPortal } from "../../layout/TopActionBarSlot";
 import { useNavigate, useBlocker } from "react-router-dom";
 import { useConfirmation } from "@/app/components/ConfirmationDialog";
@@ -322,9 +329,7 @@ export default function CalendarPage() {
           ).toISODate();
           prevOverlayValue.current = revertISO;
           setOverlayYear(String(selectedDate.getFullYear()).padStart(4, "0"));
-          setOverlayMonth(
-            String(selectedDate.getMonth() + 1).padStart(2, "0"),
-          );
+          setOverlayMonth(String(selectedDate.getMonth() + 1).padStart(2, "0"));
           setOverlayDay(String(selectedDate.getDate()).padStart(2, "0"));
           setMiniCalOpen(false);
         },
@@ -397,7 +402,9 @@ export default function CalendarPage() {
       viewMode === "day" && isMobile ? getWeekRange(selectedDate) : null;
     return {
       start: wallMsToInstantMs(
-        stripRange ? Math.min(prevRange.start, stripRange.start) : prevRange.start,
+        stripRange
+          ? Math.min(prevRange.start, stripRange.start)
+          : prevRange.start,
       ),
       end: wallMsToInstantMs(
         stripRange ? Math.max(nextRange.end, stripRange.end) : nextRange.end,
@@ -714,8 +721,7 @@ export default function CalendarPage() {
         if (isMobile && timeline) {
           const cardRect = el.getBoundingClientRect();
           const tlRect = timeline.getBoundingClientRect();
-          const target =
-            timeline.scrollTop + (cardRect.top - tlRect.top) - 72;
+          const target = timeline.scrollTop + (cardRect.top - tlRect.top) - 72;
           timeline.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
         }
       }
@@ -723,9 +729,7 @@ export default function CalendarPage() {
     return () => cancelAnimationFrame(frame);
   }, [draftEvent, previewAnchor, isMobile]);
 
-  const draftSnapshotRef = useRef<{ blocks?: Block[] }>(
-    {},
-  );
+  const draftSnapshotRef = useRef<{ blocks?: Block[] }>({});
 
   const handleDraftSave = useCallback(
     (
@@ -846,23 +850,21 @@ export default function CalendarPage() {
         : page,
     );
     const transientIntervals = day ? getTransientIntervalsForDay(day) : [];
-    const layouts = layoutCalendarIntervals(
-      [
-        ...displayPages
-          .filter(
-            (page) =>
-              !activeDragPage ||
-              page.id !== activeDragPage.id ||
-              transientIntervals.length === 0,
-          )
-          .map((page) => ({
-            id: page.id,
-            startMinutes: pageToStartMin(page),
-            duration: page.duration || 60,
-          })),
-        ...transientIntervals,
-      ],
-    );
+    const layouts = layoutCalendarIntervals([
+      ...displayPages
+        .filter(
+          (page) =>
+            !activeDragPage ||
+            page.id !== activeDragPage.id ||
+            transientIntervals.length === 0,
+        )
+        .map((page) => ({
+          id: page.id,
+          startMinutes: pageToStartMin(page),
+          duration: page.duration || 60,
+        })),
+      ...transientIntervals,
+    ]);
     return displayPages.map((page) => ({ page, layout: layouts.get(page.id) }));
   }
 
@@ -1042,7 +1044,8 @@ export default function CalendarPage() {
             if (track) {
               const pw = track.parentElement!.clientWidth;
               const targetX = edgeDir === -1 ? 0 : -2 * pw;
-              track.style.transition = "transform 300ms cubic-bezier(0.2, 0, 0, 1)";
+              track.style.transition =
+                "transform 300ms cubic-bezier(0.2, 0, 0, 1)";
               track.style.transform = `translateX(${targetX}px)`;
               isNavigatingRef.current = true;
               let settled = false;
@@ -1053,7 +1056,10 @@ export default function CalendarPage() {
                 edgeDragTransitionCancelRef.current = null;
                 setSelectedDate((prev) => {
                   const next = new Date(prev);
-                  next.setDate(next.getDate() + (viewMode === "week" ? edgeDir! * 7 : edgeDir!));
+                  next.setDate(
+                    next.getDate() +
+                      (viewMode === "week" ? edgeDir! * 7 : edgeDir!),
+                  );
                   return next;
                 });
               };
@@ -1094,7 +1100,14 @@ export default function CalendarPage() {
       window.removeEventListener("keyup", handleModifierKey);
       clearEdgeDragTimer();
     };
-  }, [activeDragPage, viewMode, weekDays, clearEdgeDragTimer, isRtl, setDragDuplicate]);
+  }, [
+    activeDragPage,
+    viewMode,
+    weekDays,
+    clearEdgeDragTimer,
+    isRtl,
+    setDragDuplicate,
+  ]);
 
   // Turn a raw pixel offset into a minute delta whose result lands on the grid:
   // snap `start + rawDelta` absolutely, then subtract the start so the existing
@@ -1245,8 +1258,7 @@ export default function CalendarPage() {
       const r = resizeRef.current;
       if (!r) return;
       const scrollDelta =
-        (timelineRef.current?.scrollTop ?? r.startScrollTop) -
-        r.startScrollTop;
+        (timelineRef.current?.scrollTop ?? r.startScrollTop) - r.startScrollTop;
       const deltaPx = snapPx(
         ev.clientY - r.startY + scrollDelta,
         hourHeightRef.current,
@@ -1766,15 +1778,11 @@ export default function CalendarPage() {
         if (pointer.x >= rect.left && pointer.x <= rect.right) {
           if (pointer.y < rect.top + edgeSize) {
             speed =
-              -20 *
-              Math.min(1, (rect.top + edgeSize - pointer.y) / edgeSize);
+              -20 * Math.min(1, (rect.top + edgeSize - pointer.y) / edgeSize);
           } else if (pointer.y > rect.bottom - edgeSize) {
             speed =
               20 *
-              Math.min(
-                1,
-                (pointer.y - (rect.bottom - edgeSize)) / edgeSize,
-              );
+              Math.min(1, (pointer.y - (rect.bottom - edgeSize)) / edgeSize);
           }
         }
 
@@ -1828,7 +1836,9 @@ export default function CalendarPage() {
   // ── Swipe navigation (manual touch + transform) ──
   const swipeTrackRef = useRef<HTMLDivElement>(null);
   const isNavigatingRef = useRef(false);
-  const swipeTouchRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const swipeTouchRef = useRef<{ x: number; y: number; time: number } | null>(
+    null,
+  );
   const swipeDirRef = useRef<"x" | "y" | null>(null);
   const swipeOffsetRef = useRef(0);
 
@@ -1848,7 +1858,11 @@ export default function CalendarPage() {
     if (isNavigatingRef.current) return;
     if (e.touches.length > 1 || pinchRef.current) return;
     const touch = e.touches[0];
-    swipeTouchRef.current = { x: touch.clientX, y: touch.clientY, time: Date.now() };
+    swipeTouchRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      time: Date.now(),
+    };
     swipeDirRef.current = null;
     const track = swipeTrackRef.current;
     if (track) track.style.transition = "none";
@@ -1913,7 +1927,10 @@ export default function CalendarPage() {
     let target: -1 | 0 | 1 = 0;
     if (dx > 0 && (velocity > VELOCITY_THRESHOLD || dx > DISTANCE_THRESHOLD)) {
       target = -1; // swiped right → prev
-    } else if (dx < 0 && (velocity > VELOCITY_THRESHOLD || -dx > DISTANCE_THRESHOLD)) {
+    } else if (
+      dx < 0 &&
+      (velocity > VELOCITY_THRESHOLD || -dx > DISTANCE_THRESHOLD)
+    ) {
       target = 1; // swiped left → next
     }
 
@@ -1928,7 +1945,10 @@ export default function CalendarPage() {
       const duration =
         t === 0
           ? Math.min(250, Math.max(120, remainingDist * 0.8))
-          : Math.min(300, Math.max(150, remainingDist / Math.max(velocity, 0.5)));
+          : Math.min(
+              300,
+              Math.max(150, remainingDist / Math.max(velocity, 0.5)),
+            );
       track.style.transition = `transform ${duration}ms cubic-bezier(0.2, 0, 0, 1)`;
       track.style.transform = `translateX(${targetX}px)`;
     };
@@ -2379,7 +2399,10 @@ export default function CalendarPage() {
             )}
             <div
               className={style.nowIndicator}
-              style={{ top: (nowMinutes / 60) * hourHeight, insetInlineStart: 0 }}
+              style={{
+                top: (nowMinutes / 60) * hourHeight,
+                insetInlineStart: 0,
+              }}
             />
           </>
         )}
@@ -2754,71 +2777,73 @@ export default function CalendarPage() {
                 </div>
               </div>
             )}
-            <div
-              className={style.timeline}
-              ref={timelineRef}
-            >
+            <div className={style.timeline} ref={timelineRef}>
               <div
                 className={style.swipeStrip}
                 /* Day view pans between days on a horizontal drag, so the
                    sidebar's open-drag must keep its hands off this one. The
                    week-view strip below has no such drag and is left alone. */
                 data-drawer-swipe="off"
-                onTouchStart={handleSwipeTouchStart} onTouchEnd={handleSwipeTouchEnd} onTouchCancel={handleSwipeTouchEnd}>
-              <div className={style.swipeTrack} ref={swipeTrackRef}>
-                {/* Previous day */}
-                <div className={style.swipePanel}>
-                  <div
-                    className={style.timelineGrid}
-                    style={{ height: TOTAL_HOURS * hourHeight }}
-                  >
-                    {renderHourLines()}
-                    {getLaidOutPages(
-                      getPagesForDay(prevDate).filter(
-                        (p) => !activeDragPage || p.id !== activeDragPage.id,
-                      ),
-                      prevDate,
-                    ).map(({ page, layout }) => (
-                      <EventCard
-                        key={page.id}
-                        page={page}
-                        layout={layout}
-                        hourHeight={hourHeight}
-                        onResizeStart={noopHandler}
-                        onEventClick={noopHandler}
-                        isDraft={false}
-                      />
-                    ))}
-                    {isSameDay(prevDate, today) && (
-                      <>
-                        <div
-                          className={style.nowIndicatorDot}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
+                onTouchStart={handleSwipeTouchStart}
+                onTouchEnd={handleSwipeTouchEnd}
+                onTouchCancel={handleSwipeTouchEnd}
+              >
+                <div className={style.swipeTrack} ref={swipeTrackRef}>
+                  {/* Previous day */}
+                  <div className={style.swipePanel}>
+                    <div
+                      className={style.timelineGrid}
+                      style={{ height: TOTAL_HOURS * hourHeight }}
+                    >
+                      {renderHourLines()}
+                      {getLaidOutPages(
+                        getPagesForDay(prevDate).filter(
+                          (p) => !activeDragPage || p.id !== activeDragPage.id,
+                        ),
+                        prevDate,
+                      ).map(({ page, layout }) => (
+                        <EventCard
+                          key={page.id}
+                          page={page}
+                          layout={layout}
+                          hourHeight={hourHeight}
+                          onResizeStart={noopHandler}
+                          onEventClick={noopHandler}
+                          isDraft={false}
                         />
-                        <div
-                          className={style.nowIndicator}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
-                        />
-                      </>
-                    )}
+                      ))}
+                      {isSameDay(prevDate, today) && (
+                        <>
+                          <div
+                            className={style.nowIndicatorDot}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                          <div
+                            className={style.nowIndicator}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {/* Current day */}
-                <div className={style.swipePanel}>
-                  <div
-                    ref={gridRef}
-                    className={style.timelineGrid}
-                    style={{ height: TOTAL_HOURS * hourHeight }}
-                    onMouseDown={handleGridMouseDown}
-                    onTouchStart={handleGridTouchStart}
-                    onTouchEnd={handleGridTouchEnd}
-                    onTouchCancel={handleGridTouchEnd}
-                  >
-                    {renderHourLines()}
+                  {/* Current day */}
+                  <div className={style.swipePanel}>
+                    <div
+                      ref={gridRef}
+                      className={style.timelineGrid}
+                      style={{ height: TOTAL_HOURS * hourHeight }}
+                      onMouseDown={handleGridMouseDown}
+                      onTouchStart={handleGridTouchStart}
+                      onTouchEnd={handleGridTouchEnd}
+                      onTouchCancel={handleGridTouchEnd}
+                    >
+                      {renderHourLines()}
 
-                    {getLaidOutPages(getPagesForDay(selectedDate), selectedDate).map(
-                      ({ page, layout }) => (
+                      {getLaidOutPages(
+                        getPagesForDay(selectedDate),
+                        selectedDate,
+                      ).map(({ page, layout }) => (
                         <EventCard
                           key={page.id}
                           page={page}
@@ -2833,11 +2858,10 @@ export default function CalendarPage() {
                           isDraft={page.id === "__draft__"}
                           selected={page.id === previewPageId}
                         />
-                      ),
-                    )}
+                      ))}
 
-                    {/* Keep dragged EventCard mounted during edge-drag navigation */}
-                    {/* {activeDragPage &&
+                      {/* Keep dragged EventCard mounted during edge-drag navigation */}
+                      {/* {activeDragPage &&
                       !getPagesForDay(selectedDate).some(
                         (p) => p.id === activeDragPage.id,
                       ) && (
@@ -2850,199 +2874,208 @@ export default function CalendarPage() {
                         />
                       )} */}
 
-                    {/* Move-drag ghost preview on grid */}
-                    {activeDragPage &&
-                      (() => {
-                        const oldStartMin = pageToStartMin(activeDragPage);
-                        const duration = activeDragPage.duration || 60;
-                        let newStartMin = oldStartMin + dragDeltaMinutes;
-                        newStartMin = Math.max(
-                          0,
-                          Math.min(
-                            newStartMin,
-                            TOTAL_HOURS * 60 - SNAP_MINUTES,
-                          ),
-                        );
-                        const top = (newStartMin / 60) * hourHeight;
-                        const height = (duration / 60) * hourHeight;
-                        const layout = getTransientLayout(
-                          selectedDate,
-                          {
-                            id: "__drag_ghost__",
-                            startMinutes: newStartMin,
-                            duration,
-                          },
-                          activeDragPage.id,
-                        );
+                      {/* Move-drag ghost preview on grid */}
+                      {activeDragPage &&
+                        (() => {
+                          const oldStartMin = pageToStartMin(activeDragPage);
+                          const duration = activeDragPage.duration || 60;
+                          let newStartMin = oldStartMin + dragDeltaMinutes;
+                          newStartMin = Math.max(
+                            0,
+                            Math.min(
+                              newStartMin,
+                              TOTAL_HOURS * 60 - SNAP_MINUTES,
+                            ),
+                          );
+                          const top = (newStartMin / 60) * hourHeight;
+                          const height = (duration / 60) * hourHeight;
+                          const layout = getTransientLayout(
+                            selectedDate,
+                            {
+                              id: "__drag_ghost__",
+                              startMinutes: newStartMin,
+                              duration,
+                            },
+                            activeDragPage.id,
+                          );
 
-                        return (
-                          <div
-                            className={style.dropGhost}
-                            style={{
-                              top,
-                              height,
-                              ...getEventLaneInsets(layout, false),
-                            }}
-                          >
-                            <span
-                              className={clsx(
-                                style.dropGhostTime,
-                                height < 18 && style.dropGhostTimeBelow,
-                              )}
+                          return (
+                            <div
+                              className={style.dropGhost}
+                              style={{
+                                top,
+                                height,
+                                ...getEventLaneInsets(layout, false),
+                              }}
                             >
-                              {formatTimeRange(
-                                newStartMin,
-                                newStartMin + duration,
-                              )}
-                            </span>
-                          </div>
-                        );
-                      })()}
+                              <span
+                                className={clsx(
+                                  style.dropGhostTime,
+                                  height < 18 && style.dropGhostTimeBelow,
+                                )}
+                              >
+                                {formatTimeRange(
+                                  newStartMin,
+                                  newStartMin + duration,
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })()}
 
-                    {/* Resize ghost time label */}
-                    {resize &&
-                      resizeDuration !== null &&
-                      (() => {
-                        const endMin = resize.originalStartMin + resizeDuration;
-                        const top = (endMin / 60) * hourHeight;
-                        return (
+                      {/* Resize ghost time label */}
+                      {resize &&
+                        resizeDuration !== null &&
+                        (() => {
+                          const endMin =
+                            resize.originalStartMin + resizeDuration;
+                          const top = (endMin / 60) * hourHeight;
+                          return (
+                            <div
+                              className={style.resizeTimeLabel}
+                              style={{ top }}
+                            >
+                              {formatTime(endMin)}
+                            </div>
+                          );
+                        })()}
+
+                      {/* Create-drag preview */}
+                      {createDrag && (
+                        <div
+                          className={style.dragPreview}
+                          style={{
+                            top: (createDrag.startMinutes / 60) * hourHeight,
+                            height:
+                              ((createDrag.endMinutes -
+                                createDrag.startMinutes) /
+                                60) *
+                              hourHeight,
+                            ...getEventLaneInsets(
+                              getTransientLayout(selectedDate, {
+                                id: "__create_ghost__",
+                                startMinutes: createDrag.startMinutes,
+                                duration:
+                                  createDrag.endMinutes -
+                                  createDrag.startMinutes,
+                              }),
+                              false,
+                            ),
+                          }}
+                        >
+                          <span className={style.dragPreviewTime}>
+                            {formatTimeRange(
+                              createDrag.startMinutes,
+                              createDrag.endMinutes,
+                            )}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Now indicator */}
+                      {isToday && (
+                        <>
                           <div
-                            className={style.resizeTimeLabel}
-                            style={{ top }}
-                          >
-                            {formatTime(endMin)}
-                          </div>
-                        );
-                      })()}
+                            className={style.nowIndicatorDot}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                          <div
+                            className={style.nowIndicator}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </div>
 
-                    {/* Create-drag preview */}
-                    {createDrag && (
-                      <div
-                        className={style.dragPreview}
-                        style={{
-                          top: (createDrag.startMinutes / 60) * hourHeight,
-                          height:
-                            ((createDrag.endMinutes - createDrag.startMinutes) /
-                              60) *
-                            hourHeight,
-                          ...getEventLaneInsets(
-                            getTransientLayout(selectedDate, {
-                              id: "__create_ghost__",
-                              startMinutes: createDrag.startMinutes,
-                              duration:
-                                createDrag.endMinutes - createDrag.startMinutes,
-                            }),
-                            false,
-                          ),
-                        }}
-                      >
-                        <span className={style.dragPreviewTime}>
-                          {formatTimeRange(createDrag.startMinutes, createDrag.endMinutes)}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Now indicator */}
-                    {isToday && (
-                      <>
-                        <div
-                          className={style.nowIndicatorDot}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
+                  {/* Next day */}
+                  <div className={style.swipePanel}>
+                    <div
+                      className={style.timelineGrid}
+                      style={{ height: TOTAL_HOURS * hourHeight }}
+                    >
+                      {renderHourLines()}
+                      {getLaidOutPages(
+                        getPagesForDay(nextDate).filter(
+                          (p) => !activeDragPage || p.id !== activeDragPage.id,
+                        ),
+                        nextDate,
+                      ).map(({ page, layout }) => (
+                        <EventCard
+                          key={page.id}
+                          page={page}
+                          layout={layout}
+                          hourHeight={hourHeight}
+                          onResizeStart={noopHandler}
+                          onEventClick={noopHandler}
+                          isDraft={false}
                         />
-                        <div
-                          className={style.nowIndicator}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
-                        />
-                      </>
-                    )}
+                      ))}
+                      {isSameDay(nextDate, today) && (
+                        <>
+                          <div
+                            className={style.nowIndicatorDot}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                          <div
+                            className={style.nowIndicator}
+                            style={{ top: (nowMinutes / 60) * hourHeight }}
+                          />
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
-
-                {/* Next day */}
-                <div className={style.swipePanel}>
-                  <div
-                    className={style.timelineGrid}
-                    style={{ height: TOTAL_HOURS * hourHeight }}
-                  >
-                    {renderHourLines()}
-                    {getLaidOutPages(
-                      getPagesForDay(nextDate).filter(
-                        (p) => !activeDragPage || p.id !== activeDragPage.id,
-                      ),
-                      nextDate,
-                    ).map(({ page, layout }) => (
-                      <EventCard
-                        key={page.id}
-                        page={page}
-                        layout={layout}
-                        hourHeight={hourHeight}
-                        onResizeStart={noopHandler}
-                        onEventClick={noopHandler}
-                        isDraft={false}
-                      />
-                    ))}
-                    {isSameDay(nextDate, today) && (
-                      <>
-                        <div
-                          className={style.nowIndicatorDot}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
-                        />
-                        <div
-                          className={style.nowIndicator}
-                          style={{ top: (nowMinutes / 60) * hourHeight }}
-                        />
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
               </div>
             </div>
           </>
         ) : (
           /* ── Week View ── */
           <>
-            <div
-              className={style.timeline}
-              ref={timelineRef}
-            >
-            <div className={style.weekHeader}>
-              <div className={style.weekTimeLabelSpacer} />
-              {weekDays.map((day, i) => (
-                <button
-                  type="button"
-                  key={i}
-                  className={`${style.weekDayHeader} ${isSameDay(day, today) ? style.weekDayHeaderToday : ""}`}
-                  aria-current={isSameDay(day, today) ? "date" : undefined}
-                  onClick={() =>
-                    guardDiscard(() => {
-                      setSelectedDate(day);
-                      setViewMode("day");
-                    })
-                  }
-                >
-                  <span className={style.weekDayName}>{shortDayName(day)}</span>
-                  <span className={style.weekDayNumber}>{day.getDate()}</span>
-                </button>
-              ))}
-            </div>
-              <div className={style.swipeStrip} onTouchStart={handleSwipeTouchStart} onTouchEnd={handleSwipeTouchEnd} onTouchCancel={handleSwipeTouchEnd}>
-              <div className={style.swipeTrack} ref={swipeTrackRef}>
-                <div className={style.swipePanel}>
-                  {renderWeekPanel(prevWeekDays, false)}
-                </div>
-                <div className={style.swipePanel}>
-                  {renderWeekPanel(weekDays, true)}
-                </div>
-                <div className={style.swipePanel}>
-                  {renderWeekPanel(nextWeekDays, false)}
-                </div>
+            <div className={style.timeline} ref={timelineRef}>
+              <div className={style.weekHeader}>
+                <div className={style.weekTimeLabelSpacer} />
+                {weekDays.map((day, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    className={`${style.weekDayHeader} ${isSameDay(day, today) ? style.weekDayHeaderToday : ""}`}
+                    aria-current={isSameDay(day, today) ? "date" : undefined}
+                    onClick={() =>
+                      guardDiscard(() => {
+                        setSelectedDate(day);
+                        setViewMode("day");
+                      })
+                    }
+                  >
+                    <span className={style.weekDayName}>
+                      {shortDayName(day)}
+                    </span>
+                    <span className={style.weekDayNumber}>{day.getDate()}</span>
+                  </button>
+                ))}
               </div>
+              <div
+                className={style.swipeStrip}
+                onTouchStart={handleSwipeTouchStart}
+                onTouchEnd={handleSwipeTouchEnd}
+                onTouchCancel={handleSwipeTouchEnd}
+              >
+                <div className={style.swipeTrack} ref={swipeTrackRef}>
+                  <div className={style.swipePanel}>
+                    {renderWeekPanel(prevWeekDays, false)}
+                  </div>
+                  <div className={style.swipePanel}>
+                    {renderWeekPanel(weekDays, true)}
+                  </div>
+                  <div className={style.swipePanel}>
+                    {renderWeekPanel(nextWeekDays, false)}
+                  </div>
+                </div>
               </div>
             </div>
           </>
         )}
-
       </DndContext>
 
       {/* Phone: the button that starts a new page on this day: the round bar

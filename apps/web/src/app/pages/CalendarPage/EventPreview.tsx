@@ -1215,9 +1215,24 @@ export function EventPreview({
     () => ({
       // heading1 is the event title sitting at the very top, so it takes no
       // space above.
-      heading1: { fontSize: 20, lineHeight: 1.4, paddingTop: 0, paddingBottom: 10 },
-      heading2: { fontSize: 17, lineHeight: 24 / 17, paddingTop: 6, paddingBottom: 6 },
-      heading3: { fontSize: 15, lineHeight: 22 / 15, paddingTop: 4, paddingBottom: 6 },
+      heading1: {
+        fontSize: 20,
+        lineHeight: 1.4,
+        paddingTop: 0,
+        paddingBottom: 10,
+      },
+      heading2: {
+        fontSize: 17,
+        lineHeight: 24 / 17,
+        paddingTop: 6,
+        paddingBottom: 6,
+      },
+      heading3: {
+        fontSize: 15,
+        lineHeight: 22 / 15,
+        paddingTop: 4,
+        paddingBottom: 6,
+      },
       paragraph: { fontSize: 14, lineHeight: 1.5 },
       bulletList: { fontSize: 14, lineHeight: 1.5 },
       numberedList: { fontSize: 14, lineHeight: 1.5 },
@@ -1660,10 +1675,7 @@ export function EventPreview({
     // close button to see (it closes on a swipe down or a tap outside); the
     // button stays for a screen reader.
     const top = (title: React.ReactNode) => (
-      <div
-        className={style.sheetTop}
-        data-nav={pickingParent ? "" : undefined}
-      >
+      <div className={style.sheetTop} data-nav={pickingParent ? "" : undefined}>
         {pickingParent ? (
           <Button
             type="button"
@@ -1703,9 +1715,7 @@ export function EventPreview({
     ) : (
       <div className={style.sheetBody}>
         {typeSwitch}
-        {isTask && (
-          <div className={style.sheetEditor}>{editor}</div>
-        )}
+        {isTask && <div className={style.sheetEditor}>{editor}</div>}
         <div className="list-card shrink-0">
           {dateRow}
           {durationRow}
@@ -1732,10 +1742,7 @@ export function EventPreview({
             </span>
             {hasParentCandidates && (
               <span className="shrink-0 text-muted-foreground/60 material:hidden">
-                <ChevronRight
-                  className="size-3.5 rtl:rotate-180"
-                  aria-hidden
-                />
+                <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden />
               </span>
             )}
           </button>
