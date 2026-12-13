@@ -1,3 +1,4 @@
+import { codeLanguageLabel } from "@tasfer/code";
 import type { TableAlign, TableInsertSide } from "@tasfer/table";
 import {
   mathElementLabel,
@@ -220,6 +221,11 @@ export type MobileToolbarItem =
       id: string;
       /** Optional — drawer entries (e.g. code languages) can be label-only. */
       icon?: MobileToolbarIcon;
+      /**
+       * The current choice by name, drawn on the bar in place of the icon — the
+       * code block's language. `label` stays the accessible name.
+       */
+      text?: string;
       label: string;
       enabled: boolean;
       active: boolean;
@@ -356,6 +362,8 @@ interface MobileToolbarState {
   table: MobileToolbarTableContext | null;
   isStrikethrough: boolean;
   blockType: MobileToolbarBlockType;
+  /** The current code block's language tag ("" for none, and off a code block). */
+  codeLanguage: string;
   /** Indent depth of the current list item (0 when not in a list). */
   listIndent: number;
   /** Checked state of the current todo item (false when not a todo). */
@@ -630,11 +638,12 @@ export function createMobileToolbarModel(
     icon: MobileToolbarIcon,
     label: string,
     action: MobileToolbarAction,
-    options: { enabled?: boolean; active?: boolean } = {},
+    options: { enabled?: boolean; active?: boolean; text?: string } = {},
   ): MobileToolbarItem => ({
     kind: "button",
     id,
     icon,
+    ...(options.text !== undefined && { text: options.text }),
     label,
     action,
     enabled: options.enabled ?? true,
@@ -779,12 +788,20 @@ export function createMobileToolbarModel(
   );
   // Opens the code block's language picker drawer/sheet. Sits in the code
   // context's contextual middle beside the block switcher; it replaces the flat
-  // language list that used to hide behind the overflow "more" button.
+  // language list that used to hide behind the overflow "more" button. It
+  // shows the block's language by name, the way the block switcher beside it
+  // shows the block type. Names stay as written ("JavaScript" in every locale);
+  // only the un-tagged default is a description, so only it is translated.
   const editCode = button(
     "edit-code",
     "code_language",
     t("code.selectLanguage", "Select language"),
     { type: "edit-code" },
+    {
+      text: state.codeLanguage.trim()
+        ? codeLanguageLabel(state.codeLanguage)
+        : t("code.plainText", "Plain Text"),
+    },
   );
 
   const blockMenu: MobileToolbarItem = {
@@ -1043,8 +1060,13 @@ function buildLayout(
       left: [undo, redo],
       // Code carries no inline marks. Its code-specific controls are the language
       // picker (a searchable drawer/sheet, so the whole catalog stays reachable
-      // without a flat overflow list) and the indent/outdent pair.
-      middle: { kind: "items", items: [blockMenu, editCode, outdent, indent] },
+      // without a flat overflow list) and the indent/outdent pair. The block
+      // type and the language are both shown by name, so a divider keeps
+      // "Code" and "Plain Text" from reading as one phrase.
+      middle: {
+        kind: "items",
+        items: [blockMenu, blockDivider(), editCode, outdent, indent],
+      },
       more: [],
       right,
     };
@@ -1167,7 +1189,8 @@ function controlsDivider(): MobileToolbarItem {
   return { kind: "divider", id: "history-divider" };
 }
 
-/** Separates the block-type switcher from the inline format marks. */
+/** Separates the block-type switcher from what follows it: the inline format
+ *  marks, or the code block's language. */
 function blockDivider(): MobileToolbarItem {
   return { kind: "divider", id: "block-divider" };
 }

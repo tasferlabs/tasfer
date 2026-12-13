@@ -277,9 +277,10 @@ export function MobileKeyboardToolbar({
         onPress={() => onAction(item.action)}
         disabled={!item.enabled}
         active={item.active}
+        text={!!item.text}
         aria-label={item.label}
       >
-        {item.icon ? ICONS[item.icon] : null}
+        {item.text ?? (item.icon ? ICONS[item.icon] : null)}
       </ToolbarButton>
     );
   };

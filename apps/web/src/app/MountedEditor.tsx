@@ -1857,6 +1857,7 @@ function PageEditor({
     table: null as MobileToolbarTableContext | null,
     isStrikethrough: false,
     blockType: "paragraph" as MobileToolbarBlockType,
+    codeLanguage: "",
     listIndent: 0,
     todoChecked: false,
     math: null as MobileToolbarMathContext | null,
@@ -3567,6 +3568,10 @@ function PageEditor({
         typeof contextAttrs.indent === "number" ? contextAttrs.indent : 0;
       const todoChecked =
         rawBlockType === "todo_list" && Boolean(contextAttrs.checked);
+      const codeLanguage =
+        rawBlockType === "code" && typeof contextAttrs.language === "string"
+          ? contextAttrs.language
+          : "";
 
       // A non-empty text selection in a textual block can be turned into a link;
       // this enables the drawer's link control even when no link exists yet.
@@ -3622,6 +3627,7 @@ function PageEditor({
           : null,
         isStrikethrough: snapshot.activeMarks.has("strike"),
         blockType,
+        codeLanguage,
         listIndent,
         todoChecked,
         math,

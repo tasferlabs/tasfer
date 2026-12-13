@@ -20,6 +20,7 @@ const baseState = {
   table: null,
   isStrikethrough: false,
   blockType: "paragraph" as const,
+  codeLanguage: "",
   listIndent: 0,
   todoChecked: false,
   linkActive: false,

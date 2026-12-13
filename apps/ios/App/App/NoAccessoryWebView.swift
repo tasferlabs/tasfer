@@ -461,13 +461,23 @@ final class KeyboardAccessoryView: UIView {
 
     private func makeButton(
         icon: String,
+        text: String? = nil,
         label: String,
         enabled: Bool,
         active: Bool,
         action: [String: Any]
     ) -> UIButton {
         let button = UIButton(type: .system)
-        if let (letter, font) = letterGlyph(for: icon) {
+        if let text = text {
+            // The current choice by name (the code block's language), styled
+            // like the block switcher's name beside it.
+            button.setTitle(text, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
+            button.titleLabel?.lineBreakMode = .byTruncatingTail
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.titleLabel?.minimumScaleFactor = 0.8
+            button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        } else if let (letter, font) = letterGlyph(for: icon) {
             button.setTitle(letter, for: .normal)
             button.titleLabel?.font = font
         } else {
@@ -478,7 +488,12 @@ final class KeyboardAccessoryView: UIView {
         button.alpha = enabled ? 1.0 : 0.3
         button.tintColor = active ? activeTint : normalTint
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        if text != nil {
+            button.widthAnchor.constraint(lessThanOrEqualToConstant: 100).isActive = true
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        } else {
+            button.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        }
         button.heightAnchor.constraint(equalToConstant: capsuleHeight).isActive = true
         button.addAction(UIAction { [weak self] _ in self?.dispatch(action) }, for: .touchUpInside)
         return button
@@ -693,6 +708,7 @@ final class KeyboardAccessoryView: UIView {
                 destination.addArrangedSubview(
                     makeButton(
                         icon: icon,
+                        text: item["text"] as? String,
                         label: label,
                         enabled: item["enabled"] as? Bool ?? true,
                         active: item["active"] as? Bool ?? false,
