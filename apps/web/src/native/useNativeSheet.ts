@@ -68,20 +68,6 @@ function mirrorAttributes(from: Element, to: Element) {
   }
 }
 
-/**
- * Copy theme, language and direction (kept on `<html>`) and the platform
- * classes (on `<body>`) into the sheet's document. The body's inline style is
- * not copied: an open dialog in the main window parks scroll and pointer locks
- * there. The page background is replaced by the panel colour.
- */
-function mirrorRoot(win: SheetWindow, panel: string) {
-  const doc = win.document;
-  mirrorAttributes(document.documentElement, doc.documentElement);
-  doc.body.className = document.body.className;
-  doc.documentElement.style.backgroundColor = panel;
-  doc.body.style.backgroundColor = "transparent";
-}
-
 /** The colour of a floating panel, as the stylesheet computes it. */
 function panelColor(win: SheetWindow): string {
   const probe = win.document.createElement("div");
@@ -90,6 +76,24 @@ function panelColor(win: SheetWindow): string {
   const color = win.getComputedStyle(probe).backgroundColor;
   probe.remove();
   return color;
+}
+
+/**
+ * Copy theme, language and direction (kept on `<html>`) and the platform
+ * classes (on `<body>`) into the sheet's document. The body's inline style is
+ * not copied: an open dialog in the main window parks scroll and pointer locks
+ * there. The page background is replaced by the panel colour, which is read
+ * after the copy: before it the sheet's document has no theme, and the panel
+ * would come out in the light colour under dark content. Returns that colour.
+ */
+function mirrorRoot(win: SheetWindow): string {
+  const doc = win.document;
+  mirrorAttributes(document.documentElement, doc.documentElement);
+  doc.body.className = document.body.className;
+  const panel = panelColor(win);
+  doc.documentElement.style.backgroundColor = panel;
+  doc.body.style.backgroundColor = "transparent";
+  return panel;
 }
 
 /** Any CSS colour as `#RRGGBB` for the shell; undefined when it cannot be read. */
@@ -256,8 +260,7 @@ export function useNativeSheet({
     const { token, win, mount } = target;
     let gone = false;
 
-    const panel = panelColor(win);
-    mirrorRoot(win, panel);
+    const panel = mirrorRoot(win);
     const radius = parseFloat(
       win
         .getComputedStyle(win.document.documentElement)
@@ -287,7 +290,10 @@ export function useNativeSheet({
     resize.observe(mount);
 
     const theme = new MutationObserver(() => {
-      if (!gone) mirrorRoot(win, panelColor(win));
+      if (gone) return;
+      // The shell paints the sheet behind the page: keep it in step too.
+      const background = toHex(mirrorRoot(win));
+      if (background) void sheet.update({ token, background });
     });
     theme.observe(document.documentElement, { attributes: true });
     theme.observe(document.body, { attributes: true });
