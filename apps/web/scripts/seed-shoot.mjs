@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = resolve(HERE, "..");
 const REPO_ROOT = resolve(WEB_ROOT, "..", "..");
-const RUN_WEB_SKILL = join(WEB_ROOT, ".claude", "skills", "run-web");
+const RUN_WEB_SKILL = join(WEB_ROOT, "skills", "run-web");
 const require = createRequire(join(RUN_WEB_SKILL, "package.json"));
 const { chromium } = require("playwright");
 const BASE = process.env.URL || "http://localhost:4000";
@@ -242,7 +242,8 @@ async function shotWithCaret(page, file, caret) {
 async function scrollEditorToTop(page) {
   await page.mouse.move(200, 400);
   await page.mouse.wheel(0, -10_000);
-  await page.waitForTimeout(100);
+  // The editor shows its scrollbar while it scrolls; give it time to fade.
+  await page.waitForTimeout(2000);
 }
 
 const ctx = await chromium.launchPersistentContext(
@@ -250,7 +251,9 @@ const ctx = await chromium.launchPersistentContext(
   {
     headless: !has("headed"),
     viewport: { width: 1280, height: 800 },
-    deviceScaleFactor: 2,
+    deviceScaleFactor: 3,
+    // The dev server may serve https with a local certificate.
+    ignoreHTTPSErrors: true,
   },
 );
 const page = ctx.pages()[0] || (await ctx.newPage());
@@ -259,6 +262,16 @@ page.on("pageerror", (e) => console.error("[pageerror]", e.message));
 // browser-tab-only storage nudge is hidden — screenshots depict the installed PWA.
 await page.addInitScript(() => {
   Object.defineProperty(Navigator.prototype, "standalone", { get: () => true });
+});
+
+// The store pictures show the phone's floating buttons flat: their fill and
+// hairline, with no drop shadow under them.
+await page.addInitScript(() => {
+  document.addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = ":root { --bar-shade: transparent !important; }";
+    document.head.append(style);
+  });
 });
 
 await page.goto(BASE, { waitUntil: "domcontentloaded" });
@@ -271,7 +284,7 @@ console.log(steps ? `onboarded (${steps} steps)` : "warm start");
 const seeded = await page.evaluate(
   async ({ rootFiles, childFiles, parentTitle }) => {
     const { getPlatform } = await import("/src/platform/index.ts");
-    const { importFilesToSpace } = await import("/src/lib/spaceImport.ts");
+    const { importToSpace } = await import("/src/lib/spaceImport.ts");
     const platform = getPlatform();
     const spaces = await platform.spaces.list();
     if (!spaces.length) throw new Error("no space — onboarding failed?");
@@ -280,20 +293,27 @@ const seeded = await page.evaluate(
     await navigator.storage?.persist?.().catch(() => false);
     await platform.spaces.rename(spaceId, "Personal").catch(() => {});
     await platform.identity.update({ name: "Dana" }).catch(() => {});
+    // No red squiggles under names and jargon in a store screenshot.
+    await platform.prefs.set("spell.enabled", false).catch(() => {});
 
     const existing = await platform.pages.list(spaceId, undefined, { includeTasks: true });
     for (const p of existing) await platform.pages.delete(p.id).catch(() => {});
 
     const toFile = ([name, text]) => new File([text], name, { type: "text/markdown" });
-    const rootResult = await importFilesToSpace(rootFiles.map(toFile), spaceId);
+    const rootResult = await importToSpace(
+      { kind: "files", files: rootFiles.map(toFile) },
+      spaceId,
+    );
 
     const roots = await platform.pages.list(spaceId, undefined, { includeTasks: true });
     const parent = roots.find((p) => p.title === parentTitle);
     let childResult = null;
     if (parent) {
-      childResult = await importFilesToSpace(childFiles.map(toFile), spaceId, {
-        parentId: parent.id,
-      });
+      childResult = await importToSpace(
+        { kind: "files", files: childFiles.map(toFile) },
+        spaceId,
+        { parentId: parent.id },
+      );
     }
     return {
       spaceId,
@@ -333,13 +353,26 @@ await page.screenshot({ path: join(OUT, "desktop-dark-roadmap.png") });
 
 // --- Mobile ---------------------------------------------------------------
 await page.setViewportSize({ width: 390, height: 844 });
+// Lay the app out as on an iPhone: room for the status bar and Dynamic Island
+// at the top and the home indicator at the bottom, which the store picture's
+// drawn phone then puts there.
+const cdp = await ctx.newCDPSession(page);
+await cdp.send("Emulation.setSafeAreaInsetsOverride", {
+  insets: { top: 59, bottom: 34 },
+});
 // The capture profile is persistent, so never inherit a sidebar left open by
 // a previous run.
 await page.evaluate(() => localStorage.setItem("floating-sidebar-open", "false"));
+// The phone drawer reopens on the screen it was left on: make that the
+// space's page list, which is the screen the sidebar shot shows.
+await page.evaluate(
+  (id) => localStorage.setItem("phoneDrawerSpaceId", JSON.stringify(id)),
+  seeded.spaceId,
+);
 await setTheme(page, "light");
 await gotoPage(page, roadmap);
 // Caret: end of the intro paragraph ("…a word of it.").
-await shotWithCaret(page, "mobile-light-roadmap.png", { x: 180, y: 195 });
+await shotWithCaret(page, "mobile-light-roadmap.png", { x: 180, y: 207 });
 
 await gotoPage(page, byTitle["Meeting notes"]);
 await page.screenshot({ path: join(OUT, "mobile-light-meetings.png") });
@@ -361,12 +394,13 @@ await setTheme(page, "dark");
 await gotoPage(page, physics);
 await scrollEditorToTop(page);
 // Caret: end of the "Normalize the Gaussian wave packet" todo.
-await shotWithCaret(page, "mobile-dark-physics.png", { x: 200, y: 696 });
+await shotWithCaret(page, "mobile-dark-physics.png", { x: 200, y: 700 });
 
 await gotoPage(page, roadmap);
 await page.screenshot({ path: join(OUT, "mobile-dark-roadmap.png") });
 
 // Restore light for future driver runs.
+await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
 await page.setViewportSize({ width: 1280, height: 800 });
 await setTheme(page, "light");
 
