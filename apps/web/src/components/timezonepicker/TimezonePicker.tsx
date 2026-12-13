@@ -336,23 +336,28 @@ export function TimezonePicker({
             </span>
           </>
         )}
+        {/* Desktop: the check sits before the time, so the times stay in one
+            column down the row's end whichever row is selected. */}
+        {!isMobile && isSelected && (
+          <CheckIcon className="ms-auto size-4 shrink-0" />
+        )}
         <span
           className={cn(
             "chrome-text-xs shrink-0 tabular-nums text-muted-foreground",
             // Material: what a row says at its end is 14/20.
-            isMobile ? "material:text-[14px] material:leading-5" : "ms-auto",
+            isMobile
+              ? "material:text-[14px] material:leading-5"
+              : !isSelected && "ms-auto",
           )}
         >
           {time}
         </span>
-        {isMobile ? (
+        {isMobile && (
           <span className="flex size-4 shrink-0 items-center justify-center material:size-6">
             {isSelected && (
               <CheckIcon className="size-4 material:size-6 material:text-accent-text" />
             )}
           </span>
-        ) : (
-          isSelected && <CheckIcon className="size-4 shrink-0" />
         )}
       </Command.Item>
     );
