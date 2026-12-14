@@ -626,8 +626,8 @@ export default function CalendarPage() {
     onSuccess: async (newPage) => {
       // Save draft title and body to the new page
       const { blocks, reminder } = draftSnapshotRef.current;
-      // Before the panel switches to the new event, so its reminder row opens
-      // on what was picked in the draft.
+      // Kept with the new page, so its reminder row shows what was picked in
+      // the draft the next time it is opened.
       if (reminder !== undefined) {
         ownPrefs.set(reminderPrefKey(newPage.id), reminder);
       }
@@ -652,7 +652,8 @@ export default function CalendarPage() {
       setDraftEvent(null);
       setDraftHasContent(false);
       savingDraftRef.current = false;
-      setPreviewPageId(newPage.id);
+      // Saving is the end of it: the draft closes and the new card is left on
+      // the grid. Its preview opens only when the card is tapped.
       setPreviewAnchor(null);
     },
     onError: () => {
