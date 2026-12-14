@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  ListTodo,
   Pencil,
   Repeat,
   Square,
@@ -37,6 +38,7 @@ import {
 } from "./utils";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
 import useMobileLayout from "../../hooks/useMobileLayout";
+import { isOnItsOwn } from "./useOccurrenceActions";
 import style from "./CalendarPage.module.css";
 
 // Below this the card can't fit a legible line of text, so it collapses to a
@@ -46,6 +48,10 @@ const DOT_ONLY_HEIGHT = 14;
 const ELLIPSIS_MIN_HEIGHT = 10;
 // Below this a title still fits, but only without the card's bottom padding.
 const TIGHT_HEIGHT = 24;
+/** Phone day view: from this height a card has room for a tick a finger hits. */
+const TICK_MIN_HEIGHT = 45;
+/** …and up to this many cards side by side it still leaves room for a title. */
+const TICK_MAX_LANES = 2;
 
 export function EventCard({
   page,
@@ -105,11 +111,14 @@ export function EventCard({
 
   const timeStr = formatEventTime(page.scheduledAt, page.duration);
   const dotOnly = height < DOT_ONLY_HEIGHT;
-  // Marks an occurrence of a repeating event, beside its time.
-  const repeatIcon = page.seriesId ? (
+  const metaIconSize = phoneDay ? 12 : 10;
+  // Marks an occurrence of a repeating event, beside its time. One that has
+  // left its series no longer carries it.
+  const repeats = !!page.seriesId && !isOnItsOwn(page);
+  const repeatIcon = repeats ? (
     <Repeat
-      size={10}
-      className={style.eventRepeatIcon}
+      size={metaIconSize}
+      className={style.eventMetaIcon}
       role="img"
       aria-label={t("calendar.repeat.repeats", "Repeats")}
     />
@@ -118,7 +127,28 @@ export function EventCard({
   const doneLabel = page.done
     ? t("calendar.markNotDone", "Mark not done")
     : t("calendar.markDone", "Mark done");
-  const doneBox = isTask ? (
+  // On a phone's day view the start of the card is the tick, as tall as a
+  // finger needs. A card too small for that (and any in a week's narrow
+  // columns) only carries its mark; it is ticked off from the sheet it opens.
+  const canTap =
+    isTask &&
+    phoneDay &&
+    !!onToggleDone &&
+    height >= TICK_MIN_HEIGHT &&
+    (layout?.laneCount ?? 1) <= TICK_MAX_LANES;
+  const tapBox = canTap ? (
+    <DoneBox
+      done={page.done}
+      label={doneLabel}
+      onToggle={() => onToggleDone(page.id)}
+      touch
+    />
+  ) : null;
+  const taskIcon =
+    isTask && isMobile && !canTap ? (
+      <TaskIcon done={page.done} size={metaIconSize} />
+    ) : null;
+  const doneBox = isTask && !isMobile ? (
     <DoneBox
       done={page.done}
       label={doneLabel}
@@ -128,7 +158,9 @@ export function EventCard({
   const showEllipsis = dotOnly && height >= ELLIPSIS_MIN_HEIGHT;
   const tight = !dotOnly && height < TIGHT_HEIGHT;
   const showTimeSeparate = height > (phoneDay ? 46 : 40);
-  const showTimeInline = !showTimeSeparate && height > 25;
+  // On a phone's week the time would leave the title a letter or two; where the
+  // card sits on the grid already says when it starts.
+  const showTimeInline = !showTimeSeparate && height > 25 && !phoneWeek;
   const showPath = page.path && height > 55 && !phoneDay;
   const parentTitle = phoneDay
     ? page.path?.[page.path.length - 1]?.title?.trim()
@@ -177,6 +209,7 @@ export function EventCard({
         isDraft && style.eventCardDraft,
         tight && style.eventCardTight,
         dotOnly && style.eventCardDot,
+        canTap && style.eventCardTap,
         selected && style.eventCardSelected,
         continuesBefore && style.eventCardContinuesBefore,
         continuesAfter && style.eventCardContinuesAfter,
@@ -186,7 +219,7 @@ export function EventCard({
       {...(showTimeSeparate ? { "data-roomy": "" } : {})}
       {...(dotOnly
         ? {
-            "aria-label": `${page.title || t("common.untitled", "Untitled")} — ${timeStr}${page.seriesId ? ` — ${t("calendar.repeat.repeats", "Repeats")}` : ""}`,
+            "aria-label": `${page.title || t("common.untitled", "Untitled")} — ${timeStr}${repeats ? ` — ${t("calendar.repeat.repeats", "Repeats")}` : ""}`,
           }
         : {})}
       style={{
@@ -214,6 +247,9 @@ export function EventCard({
         panRef.current = scroller
           ? { scroller, lastY: e.touches[0].clientY, lastT: e.timeStamp, velocity: 0 }
           : null;
+        // Held a little long, a tap on the tick is still a tick, not a drag.
+        // Scrolling that starts there goes through like anywhere on the card.
+        if ((e.target as Element).closest("[data-tap-tick]")) return;
         listeners?.onTouchStart?.(e as any);
       }}
       onTouchMove={(e) => {
@@ -261,6 +297,7 @@ export function EventCard({
         pointerStartRef.current = null;
       }}
     >
+      {tapBox}
       {dotOnly ? (
         showEllipsis ? <span className={style.eventEllipsis}>…</span> : null
       ) : showTimeInline && compact ? (
@@ -282,6 +319,9 @@ export function EventCard({
         <>
           <div className={style.eventTitleRow}>
             {doneBox}
+            {/* With a time line below, the mark sits there and leaves the
+                title the whole width. */}
+            {!showTimeSeparate && taskIcon}
             <span
               className={style.eventTitle}
               style={titleFontSize ? { fontSize: titleFontSize } : undefined}
@@ -298,6 +338,7 @@ export function EventCard({
               className={style.eventTime}
               style={phoneWeek ? { fontSize: "0.6rem" } : undefined}
             >
+              {taskIcon}
               {repeatIcon}
               {timeStr}
               {parentTitle ? ` · ${parentTitle}` : null}
@@ -365,19 +406,47 @@ export function EventCard({
   );
 }
 
+/** Marks a task on a phone, where its card is too small for a tick box. */
+export function TaskIcon({
+  done,
+  size = 10,
+}: {
+  done: boolean;
+  size?: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ListTodo
+      size={size}
+      className={style.eventMetaIcon}
+      role="img"
+      aria-label={
+        done
+          ? t("calendar.undo.markedDone", "Task marked done")
+          : t("calendar.task", "Task")
+      }
+    />
+  );
+}
+
 /**
  * A task's tick box. With `onToggle` it is a checkbox of its own inside the
  * card: its press must not reach the card, where it would start a move-drag
  * or open the preview. Without it the box only shows the state.
+ *
+ * `touch` is the phone's: the button is the start of the card, at least 44px
+ * of it, with a larger box in the middle.
  */
 export function DoneBox({
   done,
   label,
   onToggle,
+  touch = false,
 }: {
   done: boolean;
   label: string;
   onToggle?: () => void;
+  touch?: boolean;
 }) {
   const icon = done ? <Check size={9} strokeWidth={3} aria-hidden /> : null;
   if (!onToggle) {
@@ -397,9 +466,15 @@ export function DoneBox({
       aria-checked={done}
       aria-label={label}
       title={label}
-      className={clsx(style.doneBox, done && style.doneBoxChecked)}
+      {...(touch ? { "data-tap-tick": "" } : {})}
+      className={
+        touch
+          ? style.tapTick
+          : clsx(style.doneBox, done && style.doneBoxChecked)
+      }
       onPointerDown={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
+      // A phone card scrolls the day itself, so it has to see the touch.
+      onTouchStart={touch ? undefined : (e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       // Space and Enter press the box; on the card they would pick it up.
       onKeyDown={(e) => {
@@ -410,7 +485,13 @@ export function DoneBox({
         onToggle();
       }}
     >
-      {icon}
+      {touch ? (
+        <span className={clsx(style.tapBox, done && style.tapBoxChecked)}>
+          {done ? <Check size={14} strokeWidth={3.4} aria-hidden /> : null}
+        </span>
+      ) : (
+        icon
+      )}
     </button>
   );
 }

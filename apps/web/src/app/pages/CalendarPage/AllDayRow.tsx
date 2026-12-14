@@ -11,7 +11,8 @@ import {
 } from "@/components/ui/context-menu";
 import type { ICalendarPage } from "../../api/pages.api";
 import { TitlePreview } from "../../TitlePreview";
-import { DoneBox } from "./EventCard";
+import useMobileLayout from "../../hooks/useMobileLayout";
+import { DoneBox, TaskIcon } from "./EventCard";
 import { formatDate, layoutAllDayRow, type AllDaySpan } from "./utils";
 import style from "./CalendarPage.module.css";
 
@@ -105,6 +106,7 @@ function AllDayChip({
   onToggleDone: (pageId: string) => void;
 }) {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
   const { page } = span;
   const isDraft = page.id === "__draft__";
   const isTask = page.task && !isDraft;
@@ -143,7 +145,12 @@ function AllDayChip({
       }}
       onClick={open}
     >
-      {isTask && <DoneBox done={done} label={doneLabel} />}
+      {isTask &&
+        (isMobile ? (
+          <TaskIcon done={done} />
+        ) : (
+          <DoneBox done={done} label={doneLabel} />
+        ))}
       {isDraft ? null : (
         <TitlePreview
           title={page.title}

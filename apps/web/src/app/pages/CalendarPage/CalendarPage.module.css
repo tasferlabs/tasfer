@@ -524,9 +524,75 @@ button.doneBox::after {
   inset: -6px;
 }
 
+/* Under the pointer the empty box takes the title's colour: lighter in the
+   dark theme, darker in the light one. */
+@media (hover: hover) {
+  button.doneBox:not(.doneBoxChecked):hover {
+    border-color: var(--foreground);
+  }
+}
+
 .doneBoxChecked {
   border-color: var(--primary);
   background-color: var(--primary);
+}
+
+/* The phone's tick: the start of a task's card, wide and tall enough for a
+   finger, with the box in the middle. Also the box in a task's own sheet. */
+.tapTick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: stretch;
+  width: 46px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.tapTick:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+
+.tapBox {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px
+    color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: var(--primary-foreground);
+}
+
+.tapBoxChecked {
+  background-color: var(--primary);
+  box-shadow: none;
+}
+
+:global([data-look="material"]) .tapTick {
+  width: 48px;
+}
+
+:global([data-look="material"]) .tapBox {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+}
+
+/* On the day's grid the tick stands over the card's start, level with the
+   title and the line under it, however long the event is. */
+.eventCardTap > .tapTick {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  height: min(100%, 48px);
+  min-height: 0;
 }
 
 .eventCardDone .eventTitle,
@@ -539,8 +605,10 @@ button.doneBox::after {
   text-decoration: line-through underline;
 }
 
-.eventRepeatIcon {
+/* The small marks on a card: a repeating event, and a task on a phone. */
+.eventMetaIcon {
   display: inline-block;
+  flex-shrink: 0;
   margin-inline-end: 3px;
   vertical-align: -1px;
 }
@@ -1061,6 +1129,23 @@ button.previewRowText:disabled {
   font-weight: 600;
   text-align: center;
   color: var(--foreground);
+}
+
+.sheetTitleDone {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+
+.sheetTop .tapBox {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+
+:global([data-look="material"]) .sheetTop .tapBox {
+  width: 20px;
+  height: 20px;
+  border-radius: 2px;
 }
 
 /* The cards under the top row. It scrolls when the sheet is shorter than its
@@ -2800,6 +2885,28 @@ button.previewRowText:disabled {
     padding: 6px 12px;
   }
 
+  /* A task with a tick at its start: the text begins where the tick ends. */
+  .timelineGrid .eventCard.eventCardTap {
+    padding-inline-start: 46px;
+  }
+
+  .timelineGrid .eventCardTap:not([data-roomy]) {
+    justify-content: center;
+  }
+
+  /* Ticked off: the block steps back, its time too. */
+  .eventCardDone {
+    background-color: color-mix(
+      in oklab,
+      var(--event-color) 13%,
+      var(--background)
+    );
+  }
+
+  .eventCardDone .eventTime {
+    color: var(--muted-foreground);
+  }
+
   .timelineGrid .eventCardTight {
     padding-block: 0;
   }
@@ -3029,6 +3136,14 @@ button.previewRowText:disabled {
     color: color-mix(in oklab, var(--foreground) 72%, transparent);
   }
 
+  :global([data-look="material"]) .timelineGrid .eventCard.eventCardTap {
+    padding-inline-start: 48px;
+  }
+
+  :global([data-look="material"]) .timelineGrid .eventCardDone .eventTime {
+    color: var(--muted-foreground);
+  }
+
 
   /* Week view: the row of days is already flat with a rule under it. It
      loses the room the bar buttons' shadows needed, and takes Material's
@@ -3082,7 +3197,7 @@ button.previewRowText:disabled {
   }
 
   /* With text buttons at the end, 12px is left after the last one. */
-  :global([data-look="material"]) .sheetTop[data-actions] {
+  :global([data-look="material"]) .sheetTop:is([data-actions], [data-tick]) {
     padding-inline-end: 12px;
   }
 

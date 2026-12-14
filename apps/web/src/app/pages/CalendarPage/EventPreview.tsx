@@ -56,6 +56,7 @@ import {
   Calendar,
   CalendarDays,
   Box,
+  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
@@ -1835,6 +1836,27 @@ export function EventPreview({
   const sheetSide = (
     <span className="w-11 shrink-0 material:hidden" aria-hidden />
   );
+  // A task is ticked off right there instead, in view however far the sheet is
+  // scrolled; each occurrence on its own. The sheet stays open, so a slip is
+  // undone by the same button.
+  const sheetTick =
+    !isDraft && isTask && pageId && onToggleDone ? (
+      <Button
+        type="button"
+        role="checkbox"
+        aria-checked={isDone}
+        aria-label={doneLabel}
+        variant={isDone ? "default" : material ? "ghost" : "secondary"}
+        size="icon"
+        onClick={() => onToggleDone(occurrence?.id ?? pageId)}
+      >
+        {isDone ? (
+          <Check strokeWidth={2.6} aria-hidden />
+        ) : (
+          <span className={style.tapBox} aria-hidden />
+        )}
+      </Button>
+    ) : null;
 
   // A row's leading icon. Material rows start with one; Apple rows do not.
   const rowIcon = "hidden material:block";
@@ -2101,25 +2123,6 @@ export function EventPreview({
         )}
       </div>
     ) : null;
-  // A task is ticked off from its sheet; each occurrence on its own.
-  const sheetDoneRow =
-    !isDraft && isTask && pageId && onToggleDone ? (
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={isDone}
-        className="list-row"
-        onClick={() => onToggleDone(occurrence?.id ?? pageId)}
-      >
-        {isDone ? (
-          <SquareCheck className={rowIcon} aria-hidden />
-        ) : (
-          <Square className={rowIcon} aria-hidden />
-        )}
-        {doneLabel}
-      </button>
-    ) : null;
-
   // A draft still picks its space; an existing page's space shows as the
   // parent row's value when it has no parent (see below).
   const draftSpaceRow =
@@ -2239,7 +2242,11 @@ export function EventPreview({
     // close button to see (it closes on a swipe down or a tap outside); the
     // button stays for a screen reader.
     const top = (title: React.ReactNode) => (
-      <div className={style.sheetTop} data-nav={pickingParent ? "" : undefined}>
+      <div
+        className={style.sheetTop}
+        data-nav={pickingParent ? "" : undefined}
+        data-tick={sheetTick && !pickingParent ? "" : undefined}
+      >
         {pickingParent ? (
           <Button
             type="button"
@@ -2265,7 +2272,7 @@ export function EventPreview({
           </Button>
         )}
         {title}
-        {sheetSide}
+        {(!pickingParent && sheetTick) || sheetSide}
       </div>
     );
     const titleText = pickingParent
@@ -2316,7 +2323,6 @@ export function EventPreview({
           </button>
         </div>
         <div className="list-card shrink-0">
-          {sheetDoneRow}
           {canOpenPage && (
             <Link to={`/page/${pageId}`} className="list-row">
               <ExternalLink className={rowIcon} aria-hidden />
@@ -2389,7 +2395,16 @@ export function EventPreview({
           variant="sheet"
           className="p-0"
         >
-          {top(<h2 className={style.sheetTitle}>{titleText}</h2>)}
+          {top(
+            <h2
+              className={cn(
+                style.sheetTitle,
+                isDone && !pickingParent && style.sheetTitleDone,
+              )}
+            >
+              {titleText}
+            </h2>,
+          )}
           {cards}
         </BottomSheet>
       );
