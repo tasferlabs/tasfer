@@ -6,7 +6,7 @@
  * stored endpoints so the dragged end is always the focus.
  */
 import { CURSOR_DRAG_BOUNDARY } from "../action-bus";
-import { getCursorDocumentCoords } from "../selection";
+import { getCursorDocumentCoords, selectionHandleKnobY } from "../selection";
 import { loadPage } from "../serlization/loadPage";
 import type { EditorState, ViewportState } from "../state-types";
 import { createInitialState } from "../state-utils";
@@ -247,5 +247,27 @@ describe("touch selection-handle drag", () => {
     expect(sel.anchor.blockIndex).toBe(5);
     expect(sel.focus.blockIndex).toBe(5);
     expect(sel.isCollapsed).toBe(true);
+  });
+});
+
+describe("selection-handle knob near the canvas edge", () => {
+  const handles = { size: 12, stemHeight: 8 };
+  const knobY = (y: number, isTop: boolean) =>
+    selectionHandleKnobY({ y, height: 20, isTop }, handles, 200);
+
+  it("stands a full stem off a line with room around it", () => {
+    expect(knobY(100, true)).toBe(86);
+    expect(knobY(100, false)).toBe(134);
+  });
+
+  it("slides toward the line so the whole knob stays on the canvas", () => {
+    // 14px above the first line, 14px below the last one.
+    expect(knobY(14, true) - 6).toBeGreaterThanOrEqual(0);
+    expect(knobY(166, false) + 6).toBeLessThanOrEqual(200);
+  });
+
+  it("leaves with a line scrolled past the edge", () => {
+    expect(knobY(-40, true)).toBe(-40);
+    expect(knobY(230, false)).toBe(250);
   });
 });
