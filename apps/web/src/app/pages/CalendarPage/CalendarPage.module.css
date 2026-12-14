@@ -453,7 +453,11 @@
 }
 
 .eventCardDraft {
-  background-color: color-mix(in oklab, var(--foreground) 8%, var(--background));
+  background-color: color-mix(
+    in oklab,
+    var(--foreground) 8%,
+    var(--background)
+  );
   box-shadow: none;
   border: 1px dashed var(--muted-foreground);
   opacity: 0.8;
@@ -2417,7 +2421,11 @@ button.previewRowText:disabled {
 /* A page being drawn: dashed and grey, as on the grid. */
 .allDayChipDraft,
 .allDayChipDraft:hover {
-  background-color: color-mix(in oklab, var(--foreground) 8%, var(--background));
+  background-color: color-mix(
+    in oklab,
+    var(--foreground) 8%,
+    var(--background)
+  );
   border: 1px dashed var(--muted-foreground);
   opacity: 0.8;
 }
@@ -2770,7 +2778,6 @@ button.previewRowText:disabled {
     border-radius: 8px;
     line-height: 28px;
   }
-
 
   /* A phone's week columns are narrow: blocks fill them edge to edge, in
      smaller, tighter type (the sizes are set on the block itself). */
@@ -3245,7 +3252,6 @@ button.previewRowText:disabled {
     color: var(--muted-foreground);
   }
 
-
   /* Week view: the row of days is already flat with a rule under it. It
      loses the room the bar buttons' shadows needed, and takes Material's
      type; today is green type, as in the day view's week. */
@@ -3368,12 +3374,16 @@ button.previewRowText:disabled {
   /* Rows: 56px, 24px in from the sheet's edges, a grey 24px icon first and
      the value in smaller grey type at the end. The shared `list-row` already
      draws them plain inside a sheet. */
-  :global([data-look="material"]) :is(.sheetBody, .draftScroll) :global(.list-card) {
+  :global([data-look="material"])
+    :is(.sheetBody, .draftScroll)
+    :global(.list-card) {
     position: relative;
     border-radius: 0;
   }
 
-  :global([data-look="material"]) :is(.sheetBody, .draftScroll) :global(.list-row) {
+  :global([data-look="material"])
+    :is(.sheetBody, .draftScroll)
+    :global(.list-row) {
     padding-inline: 24px;
   }
 

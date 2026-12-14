@@ -1496,7 +1496,8 @@ export function EventPreview({
     const idx = durationLabels.indexOf(val);
     if (idx === -1) return;
     if (isDraft) {
-      if (dateValue) handleDraftScheduleChange(dateValue, DURATION_OPTIONS[idx]);
+      if (dateValue)
+        handleDraftScheduleChange(dateValue, DURATION_OPTIONS[idx]);
       return;
     }
     if (savedStart) {
@@ -2143,11 +2144,7 @@ export function EventPreview({
     <div className={style.sheetSeries}>
       <div className="list-card shrink-0">
         {!onItsOwn && sheetRepeatRow}
-        <button
-          type="button"
-          className="list-row"
-          onClick={handleSeriesAction}
-        >
+        <button type="button" className="list-row" onClick={handleSeriesAction}>
           {onItsOwn ? (
             <Repeat className={rowIcon} aria-hidden />
           ) : (
