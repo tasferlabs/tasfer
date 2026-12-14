@@ -252,13 +252,19 @@ export function samePattern(a: string | null, b: string | null): boolean {
 
 /**
  * What a page of a series says about itself, and the button that takes it
- * across: still in its series, or on its own (see `isOnItsOwn`).
+ * across: still in its series, or on its own (see `isOnItsOwn`). The short
+ * pair is for the popover's card, where both share one line.
  */
 export function seriesWording(
   t: TFunction,
   onItsOwn: boolean,
   isTask: boolean,
-): { note: string; action: string } {
+): {
+  note: string;
+  action: string;
+  shortNote: string;
+  shortAction: string;
+} {
   if (onItsOwn) {
     return {
       note: isTask
@@ -271,6 +277,10 @@ export function seriesWording(
             "Left its series. Changes here stay on this page.",
           ),
       action: t("calendar.repeat.rejoin", "Rejoin the series"),
+      shortNote: isTask
+        ? t("calendar.repeat.leftSeriesShortTask", "Changes stay on this task")
+        : t("calendar.repeat.leftSeriesShort", "Changes stay on this page"),
+      shortAction: t("calendar.repeat.rejoinShort", "Rejoin series"),
     };
   }
   return {
@@ -286,5 +296,12 @@ export function seriesWording(
     action: isTask
       ? t("calendar.repeat.leaveTask", "Change this task only")
       : t("calendar.repeat.leave", "Change this page only"),
+    shortNote: isTask
+      ? t(
+          "calendar.repeat.partOfSeriesShortTask",
+          "Changes apply to every task",
+        )
+      : t("calendar.repeat.partOfSeriesShort", "Changes apply to every page"),
+    shortAction: t("calendar.repeat.leaveShort", "Edit only this"),
   };
 }

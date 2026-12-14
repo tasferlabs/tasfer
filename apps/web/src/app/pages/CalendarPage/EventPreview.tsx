@@ -2005,11 +2005,12 @@ export function EventPreview({
   // rule included, and what is changed here is changed for every page of it.
   // On its own: what is changed here stays here, and nothing asks which pages
   // a change covers.
-  const { note: seriesNote, action: seriesActionLabel } = seriesWording(
-    t,
-    onItsOwn,
-    !!isTask,
-  );
+  const {
+    note: seriesNote,
+    action: seriesActionLabel,
+    shortNote: seriesShortNote,
+    shortAction: seriesShortAction,
+  } = seriesWording(t, onItsOwn, !!isTask);
   const seriesBusyRef = useRef(false);
   const handleSeriesAction = useCallback(async () => {
     if (!occurrence || seriesBusyRef.current) return;
@@ -2024,17 +2025,12 @@ export function EventPreview({
     }
   }, [occurrence, onItsOwn, flush, onOccurrenceLeave, onOccurrenceRejoin]);
 
-  // Desktop: a well over the popover's rows, like the notes card under them.
+  // Desktop: over the popover's rows. In its series: the repeat rule as a row
+  // like them, then a well with what a change covers and the way out. On its
+  // own: that well alone.
   const seriesCard = occurrence ? (
     <div className={style.previewSeriesCard}>
-      {onItsOwn ? (
-        <div className={style.previewRow}>
-          <Unlink2 className={style.previewRowIcon} aria-hidden />
-          <span className={style.previewRowText}>
-            {t("calendar.repeat.onItsOwn", "On its own")}
-          </span>
-        </div>
-      ) : canRepeat && repeatStart ? (
+      {!onItsOwn && canRepeat && repeatStart && (
         <RepeatRow
           value={repeatValue}
           start={repeatStart}
@@ -2043,17 +2039,25 @@ export function EventPreview({
           className={cn(style.previewRow, style.previewSelectRow)}
           iconClassName={style.previewRowIcon}
         />
-      ) : null}
-      <p className={style.previewSeriesNote}>{seriesNote}</p>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className={style.previewSeriesAction}
-        onClick={handleSeriesAction}
+      )}
+      <div
+        className={cn(
+          style.previewSeriesLine,
+          onItsOwn && style.previewSeriesLineOwn,
+        )}
       >
-        {seriesActionLabel}
-      </Button>
+        {onItsOwn && <Unlink2 className={style.previewRowIcon} aria-hidden />}
+        <p className={style.previewSeriesNote}>{seriesShortNote}</p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-6 px-2"
+          onClick={handleSeriesAction}
+        >
+          {seriesShortAction}
+        </Button>
+      </div>
     </div>
   ) : null;
   // This person's reminder for the event (a repeating one's lives on its
