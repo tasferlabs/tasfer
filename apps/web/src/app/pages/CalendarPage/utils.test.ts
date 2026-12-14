@@ -6,6 +6,8 @@ import {
 import {
   DEFAULT_HOUR_HEIGHT,
   allDayDayCount,
+  buildAgenda,
+  trimAgenda,
   MAX_HOUR_HEIGHT,
   MIN_HOUR_HEIGHT,
   clampDragStartMin,
@@ -207,6 +209,126 @@ describe("all-day row", () => {
     expect(allDayDayCount(3 * 24 * 60)).toBe(3);
     const [span] = layoutAllDayRow([page("a", 2026, 9, 13, 1, 2)], week);
     expect(span.endCol - span.startCol).toBe(1);
+  });
+});
+
+describe("buildAgenda", () => {
+  // Wall dates: the tests run with the default "system" display zone.
+  const at = (day: number, hour: number, minute = 0) =>
+    new Date(2026, 11, day, hour, minute);
+  const entry = (
+    id: string,
+    start: Date,
+    duration: number | null,
+    extra: Partial<ICalendarPage> = {},
+  ) => ({ id, scheduledAt: start.toISOString(), duration, order: 0, ...extra }) as ICalendarPage;
+  const now = at(7, 9, 40);
+  const shape = (pages: ICalendarPage[]) =>
+    buildAgenda(pages, now).map((d) => [
+      d.day.getDate(),
+      d.rows.map((r) =>
+        r.kind === "event" ? r.page.id : r.kind === "gap" ? `gap:${r.minutes}` : "now",
+      ),
+    ]);
+
+  it("shows today with only the now line when nothing is coming", () => {
+    expect(shape([])).toEqual([[7, ["now"]]]);
+  });
+
+  it("drops what has ended and skips days with nothing", () => {
+    expect(
+      shape([
+        entry("done", at(7, 8), 60),
+        entry("later", at(7, 10), 90),
+        entry("thu", at(10, 14), 120),
+      ]),
+    ).toEqual([
+      [7, ["now", "later"]],
+      [10, ["thu"]],
+    ]);
+  });
+
+  it("puts what is running and all-day entries above the now line", () => {
+    expect(
+      shape([
+        entry("next", at(7, 10), 30),
+        entry("running", at(7, 9), 60),
+        entry("allday", at(7, 0), 1440, { allDay: true }),
+        entry("overnight", at(6, 23), 12 * 60),
+      ]),
+    ).toEqual([[7, ["allday", "overnight", "running", "now", "next"]]]);
+  });
+
+  it("spells out a long gap between two upcoming entries only", () => {
+    expect(
+      shape([
+        entry("a", at(7, 10), 90),
+        entry("b", at(7, 13), 60),
+        entry("c", at(7, 14, 30), 30),
+      ]),
+    ).toEqual([[7, ["now", "a", "gap:90", "b", "c"]]]);
+  });
+
+  it("marks the first entry still to start, skipping a finished task", () => {
+    const days = buildAgenda(
+      [
+        entry("task", at(7, 10), 30, { task: true, done: true }),
+        entry("meeting", at(7, 11), 30),
+        entry("other", at(8, 9), 30),
+      ],
+      now,
+    );
+    const events = days.flatMap((d) =>
+      d.rows.flatMap((r) => (r.kind === "event" ? [r] : [])),
+    );
+    expect(events.map((e) => [e.page.id, e.next, e.startsInMinutes])).toEqual([
+      ["task", false, 20],
+      ["meeting", true, 80],
+      ["other", false, 23 * 60 + 20],
+    ]);
+  });
+
+  describe("trimAgenda", () => {
+    // `now` is Dec 7; day numbers past 31 run on into the months after.
+    const trimmed = (pages: ICalendarPage[], steps = 1) => {
+      const { days, more } = trimAgenda(buildAgenda(pages, now), now, steps);
+      return {
+        ids: days.flatMap((d) =>
+          d.rows.flatMap((r) => (r.kind === "event" ? [r.page.id] : [])),
+        ),
+        more,
+      };
+    };
+    const daily = (count: number, firstDay: number, gap = 1) =>
+      Array.from({ length: count }, (_, i) =>
+        entry(`e${i}`, at(firstDay + i * gap, 12), 30),
+      );
+
+    it("offers nothing more when everything is on show", () => {
+      expect(trimmed([])).toEqual({ ids: [], more: false });
+      expect(trimmed([entry("a", at(7, 10), 30)])).toEqual({
+        ids: ["a"],
+        more: false,
+      });
+    });
+
+    it("reaches past a quiet month until it has enough entries", () => {
+      // One this month, then one every 20 days from 60 days out.
+      const pages = [entry("a", at(7, 10), 30), ...daily(12, 67, 20)];
+      const first = trimmed(pages);
+      expect(first.ids).toHaveLength(8);
+      expect(first.more).toBe(true);
+      const second = trimmed(pages, 2);
+      expect(second.ids).toHaveLength(13);
+      expect(second.more).toBe(false);
+    });
+
+    it("stops a busy month at its days, and says more is ahead", () => {
+      const pages = daily(45, 7);
+      expect(trimmed(pages).ids).toHaveLength(30);
+      expect(trimmed(pages).more).toBe(true);
+      expect(trimmed(pages, 2)).toMatchObject({ more: false });
+    });
   });
 });
 

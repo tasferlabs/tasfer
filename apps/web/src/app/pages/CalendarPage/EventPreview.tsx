@@ -261,6 +261,7 @@ export function EventPreview({
   onClose,
   sidebarMode,
   onSidebarModeChange,
+  notesElsewhere = false,
   onDuplicate,
   draft,
   onDraftSave,
@@ -296,6 +297,12 @@ export function EventPreview({
   onClose: () => void;
   sidebarMode: boolean;
   onSidebarModeChange: (mode: boolean) => void;
+  /**
+   * The entry's notes are already open somewhere else on screen (the agenda's
+   * side page), so the desktop preview is only its rows: one page is never
+   * open in two editors at once.
+   */
+  notesElsewhere?: boolean;
   // Duplicate the currently-previewed event into a new page and select it.
   onDuplicate?: (pageId: string) => void;
   draft?: DraftEvent | null;
@@ -2563,6 +2570,10 @@ export function EventPreview({
       </div>
       {draftFooter}
     </>
+  ) : notesElsewhere ? (
+    <div className={cn(style.previewRows, style.previewDraftScroll)}>
+      {scheduleRows}
+    </div>
   ) : (
     <>
       <div className={style.previewRows}>{scheduleRows}</div>
@@ -2644,10 +2655,12 @@ export function EventPreview({
               top: currentPos.top,
               left: currentPos.left,
               width: currentSize.width,
-              // A new page's popover is only rows: as tall as they are, up
+              // A popover that is only rows (a new page's, or one whose
+              // notes are open beside the agenda) is as tall as they are, up
               // to the size it would otherwise have.
-              height: isDraft ? "auto" : currentSize.height,
-              maxHeight: isDraft ? currentSize.height : undefined,
+              height: isDraft || notesElsewhere ? "auto" : currentSize.height,
+              maxHeight:
+                isDraft || notesElsewhere ? currentSize.height : undefined,
             }}
             onPointerDown={(e) => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.95 }}

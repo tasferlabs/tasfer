@@ -45,7 +45,7 @@ export function minCreateMinutes(hourHeight: number): number {
 export const KEYBOARD_CREATE_START_MINUTES = 9 * 60;
 export const KEYBOARD_CREATE_MINUTES = 60;
 
-export type ViewMode = "day" | "week";
+export type ViewMode = "day" | "week" | "agenda";
 
 export interface CalendarInterval {
   id: string;
@@ -576,4 +576,159 @@ export function formatMonthYear(
   month: "long" | "short" = "long",
 ): string {
   return formatDatePreferred(date, { month, year: "numeric" });
+}
+
+// ── Agenda ──
+//
+// The agenda lists what is coming from now on, one stack per day, and leaves
+// out the hours and days with nothing in them.
+
+/** How many days ahead the agenda shows at first, and per "Show more". */
+export const AGENDA_STEP_DAYS = 30;
+/**
+ * When those days hold fewer entries than this, the agenda reaches further
+ * ahead until it has this many; "Show more" adds as many again.
+ */
+export const AGENDA_STEP_ENTRIES = 8;
+/**
+ * How far ahead the agenda reads at first, and how much further each time
+ * everything it has read is on show. Reading past what it shows is how it
+ * fills a quiet month and knows whether anything is left.
+ */
+export const AGENDA_READ_DAYS = 365;
+/** The agenda stops reading further ahead here, whatever is left. */
+export const AGENDA_MAX_READ_DAYS = 5 * AGENDA_READ_DAYS;
+/** Two entries at least this far apart get the time between them spelled out. */
+export const AGENDA_GAP_MINUTES = 60;
+
+/** One line of a day's stack in the agenda. */
+export type AgendaRow =
+  | { kind: "now" }
+  | { kind: "gap"; minutes: number }
+  | {
+      kind: "event";
+      page: ICalendarPage;
+      /** The first entry still to start: the one drawn larger. */
+      next: boolean;
+      /** Minutes until it starts; null once it has. */
+      startsInMinutes: number | null;
+    };
+
+export interface AgendaDay {
+  day: Date;
+  rows: AgendaRow[];
+}
+
+/**
+ * Entries that have not ended yet, grouped by the day they show under. Today
+ * always comes first, with the "now" line between what is running and what is
+ * still to start; one that began on an earlier day shows under today.
+ * `now` is a wall date in the display zone.
+ */
+export function buildAgenda(pages: ICalendarPage[], now: Date): AgendaDay[] {
+  const nowMs = now.getTime();
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+
+  interface Item {
+    page: ICalendarPage;
+    startMs: number;
+    endMs: number;
+    allDay: boolean;
+  }
+  const byDay = new Map<string, { day: Date; items: Item[] }>();
+  byDay.set(dayKey(today), { day: today, items: [] });
+
+  for (const page of pages) {
+    const start = zonedWallDate(page.scheduledAt);
+    const allDay = !!page.allDay;
+    let startMs = start.getTime();
+    let endMs: number;
+    if (allDay) {
+      const first = new Date(start);
+      first.setHours(0, 0, 0, 0);
+      const last = new Date(first);
+      last.setDate(first.getDate() + allDayDayCount(page.duration));
+      startMs = first.getTime();
+      endMs = last.getTime();
+    } else {
+      endMs = startMs + (page.duration || 60) * 60_000;
+    }
+    if (endMs <= nowMs) continue;
+    const day = new Date(Math.max(startMs, today.getTime()));
+    day.setHours(0, 0, 0, 0);
+    const key = dayKey(day);
+    let group = byDay.get(key);
+    if (!group) byDay.set(key, (group = { day, items: [] }));
+    group.items.push({ page, startMs, endMs, allDay });
+  }
+
+  const groups = [...byDay.values()].sort(
+    (a, b) => a.day.getTime() - b.day.getTime(),
+  );
+  let nextFound = false;
+  return groups.map(({ day, items }) => {
+    items.sort(
+      (a, b) =>
+        Number(b.allDay) - Number(a.allDay) ||
+        a.startMs - b.startMs ||
+        a.endMs - b.endMs ||
+        a.page.order - b.page.order,
+    );
+    const isToday = day.getTime() === today.getTime();
+    const rows: AgendaRow[] = [];
+    let nowPlaced = !isToday;
+    // The end of the latest upcoming entry so far, to measure the gap from.
+    let lastEnd: number | null = null;
+    for (const item of items) {
+      const upcoming = !item.allDay && item.startMs > nowMs;
+      if (upcoming && !nowPlaced) {
+        rows.push({ kind: "now" });
+        nowPlaced = true;
+      }
+      if (upcoming && lastEnd !== null) {
+        const minutes = Math.round((item.startMs - lastEnd) / 60_000);
+        if (minutes >= AGENDA_GAP_MINUTES) rows.push({ kind: "gap", minutes });
+      }
+      const isNext =
+        upcoming && !nextFound && !(item.page.task && item.page.done);
+      if (isNext) nextFound = true;
+      rows.push({
+        kind: "event",
+        page: item.page,
+        next: isNext,
+        startsInMinutes: upcoming
+          ? Math.max(1, Math.ceil((item.startMs - nowMs) / 60_000))
+          : null,
+      });
+      if (upcoming) lastEnd = Math.max(lastEnd ?? 0, item.endMs);
+    }
+    if (!nowPlaced) rows.push({ kind: "now" });
+    return { day, rows };
+  });
+}
+
+/**
+ * The part of an agenda to show after `steps` rounds of "Show more" (1 at
+ * first): the next `steps` × {@link AGENDA_STEP_DAYS} days, and past them as
+ * many further days as it takes to reach `steps` × {@link AGENDA_STEP_ENTRIES}
+ * entries. `more` says whether any day was left out.
+ */
+export function trimAgenda(
+  days: AgendaDay[],
+  now: Date,
+  steps: number,
+): { days: AgendaDay[]; more: boolean } {
+  const horizon = new Date(now);
+  horizon.setHours(0, 0, 0, 0);
+  horizon.setDate(horizon.getDate() + steps * AGENDA_STEP_DAYS);
+  const wanted = steps * AGENDA_STEP_ENTRIES;
+  let entries = 0;
+  let shown = 0;
+  for (const { day, rows } of days) {
+    if (day.getTime() >= horizon.getTime() && entries >= wanted) break;
+    entries += rows.filter((r) => r.kind === "event").length;
+    shown++;
+  }
+  return { days: days.slice(0, shown), more: shown < days.length };
 }

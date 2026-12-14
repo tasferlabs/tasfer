@@ -87,11 +87,16 @@ import {
   allDayStartIso,
   MINUTES_PER_DAY,
   wallNow,
+  AGENDA_MAX_READ_DAYS,
+  AGENDA_READ_DAYS,
+  buildAgenda,
+  trimAgenda,
   type ViewMode,
 } from "./utils";
 import { triggerHaptic } from "@/platform/bridge";
 import { playFeedback } from "@/lib/feedback";
 import { EventCard } from "./EventCard";
+import { AgendaView } from "./AgendaView";
 import { AllDayRow } from "./AllDayRow";
 import { HeaderDatePicker } from "./HeaderDatePicker";
 import { PhoneMonth } from "./PhoneMonth";
@@ -189,6 +194,14 @@ export default function CalendarPage() {
     "calendar-preview-sidebar",
     false,
   );
+  // How far the agenda has been opened: 1 at first, one more per "Show more".
+  const [agendaSteps, setAgendaSteps] = useState(1);
+  // How many days ahead the agenda has read, and how many entries the read
+  // before this one found (see where `agenda` is built).
+  const [agendaRead, setAgendaRead] = useState<{
+    days: number;
+    lastCount: number | null;
+  }>({ days: AGENDA_READ_DAYS, lastCount: null });
 
   // ── Zoomable hour scale ──
   //
@@ -239,6 +252,9 @@ export default function CalendarPage() {
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [previewAnchor, setPreviewAnchor] = useState<DOMRect | null>(null);
   const [draftEvent, setDraftEvent] = useState<DraftEvent | null>(null);
+  // The agenda has an entry's page open beside its list (a wide window), so
+  // the preview shows only the entry's rows.
+  const [agendaSplit, setAgendaSplit] = useState(false);
   // Phone: the new-page button holds the bottom end corner, so other bottom
   // chrome (toasts, the tags in BottomToolDock) stacks above it, the way it
   // does above the editor's bottom bar. Apple: 48px sitting 28px up. Material:
@@ -404,6 +420,22 @@ export default function CalendarPage() {
   // Compute query range covering prev + current + next for swipe panels.
   // Ranges are wall-date epochs; the query wants real instants.
   const { start, end } = useMemo(() => {
+    if (viewMode === "agenda") {
+      // From yesterday, so what began before midnight and still runs is read
+      // too; the agenda itself leaves out what has ended.
+      const from = new Date(today);
+      from.setHours(0, 0, 0, 0);
+      from.setDate(from.getDate() - 1);
+      const to = new Date(today);
+      to.setHours(0, 0, 0, 0);
+      // Well past the days on show, so a quiet month can fill up from
+      // further ahead, and "Show more" is only offered when something is left.
+      to.setDate(to.getDate() + agendaRead.days);
+      return {
+        start: wallMsToInstantMs(from.getTime()),
+        end: wallMsToInstantMs(to.getTime()),
+      };
+    }
     const prevRange =
       viewMode === "week" ? getWeekRange(prevDate) : getDayRange(prevDate);
     const nextRange =
@@ -412,14 +444,26 @@ export default function CalendarPage() {
       start: wallMsToInstantMs(prevRange.start),
       end: wallMsToInstantMs(nextRange.end),
     };
-  }, [prevDate, nextDate, viewMode]);
+  }, [prevDate, nextDate, viewMode, today, agendaRead.days]);
+
+  // The agenda always starts from now, so a page made there ("c", the phone's
+  // new-page button) lands on today, not on a day left open in another view.
+  useEffect(() => {
+    if (viewMode === "agenda") {
+      setSelectedDate((prev) => (isSameDay(prev, wallNow()) ? prev : wallNow()));
+    }
+  }, [viewMode]);
 
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const selectedDays = useMemo(() => [selectedDate], [selectedDate]);
   const prevWeekDays = useMemo(() => getWeekDays(prevDate), [prevDate]);
   const nextWeekDays = useMemo(() => getWeekDays(nextDate), [nextDate]);
 
-  const { data: pages } = useGetCalendarPages(start, end);
+  // The agenda keeps its list while it reads further ahead, so the list does
+  // not empty and lose its place.
+  const { data: pages, isPlaceholderData } = useGetCalendarPages(start, end, {
+    keepPrevious: viewMode === "agenda",
+  });
 
   // Calendar entries are keyed by entry id, which for an occurrence of a
   // repeating event is not a page id (see PageCalendarItem.id). Everything that
@@ -2464,6 +2508,35 @@ export default function CalendarPage() {
     return () => clearInterval(interval);
   }, []);
 
+  // The agenda's list, from the current moment as a wall date, ticking with
+  // the now indicator.
+  const agenda = useMemo(() => {
+    if (viewMode !== "agenda") return null;
+    const now = new Date(today);
+    now.setHours(0, nowMinutes, 0, 0);
+    return {
+      now,
+      ...trimAgenda(buildAgenda(pages ?? [], now), now, agendaSteps),
+    };
+  }, [viewMode, pages, today, nowMinutes, agendaSteps]);
+  // The list has ended once a longer read found nothing new.
+  const agendaEnded =
+    !!agenda &&
+    !agenda.more &&
+    !!pages &&
+    !isPlaceholderData &&
+    agendaRead.lastCount === pages.length;
+  // With everything it has read on show, the agenda reads a year further, so
+  // "Show more" is there whenever something is left and gone when nothing is.
+  useEffect(() => {
+    if (!agenda || agenda.more || !pages || isPlaceholderData) return;
+    setAgendaRead((read) =>
+      read.lastCount === pages.length || read.days >= AGENDA_MAX_READ_DAYS
+        ? read
+        : { days: read.days + AGENDA_READ_DAYS, lastCount: pages.length },
+    );
+  }, [agenda, pages, isPlaceholderData]);
+
   // An undone event is often on a day that isn't on screen, so say what
   // happened rather than letting the keystroke look like it did nothing.
   const runUndo = useCallback(async () => {
@@ -2545,6 +2618,10 @@ export default function CalendarPage() {
         case "2":
           e.preventDefault();
           setViewMode("week");
+          break;
+        case "3":
+          e.preventDefault();
+          setViewMode("agenda");
           break;
       }
     }
@@ -2824,12 +2901,17 @@ export default function CalendarPage() {
   const viewOptions: { mode: ViewMode; label: string }[] = [
     { mode: "day", label: t("calendar.day", "Day") },
     { mode: "week", label: t("calendar.week", "Week") },
+    { mode: "agenda", label: t("calendar.agenda.label", "Agenda") },
   ];
+  // The agenda runs from now on: no day to step through, no month to pick.
+  const isAgenda = viewMode === "agenda";
+  const agendaHeading = t("calendar.agenda.heading", "Up next");
   // Whether today is already on screen, so "Today" would do nothing.
   const todayShown =
-    viewMode === "week"
+    isAgenda ||
+    (viewMode === "week"
       ? weekDays.some((day) => isSameDay(day, today))
-      : isToday;
+      : isToday);
 
   // Creation from the all-day row follows the hour grid's rule: not while a
   // popover preview is open, nor on the press that closed one.
@@ -2891,7 +2973,7 @@ export default function CalendarPage() {
   return (
     <div className={style.container}>
       <TopActionBarPortal>
-        <div className={style.headerNav}>
+        <div className={clsx(style.headerNav, isAgenda && "hidden!")}>
           <button
             type="button"
             className={style.headerNavButton}
@@ -2916,20 +2998,41 @@ export default function CalendarPage() {
             {isRtl ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
           </button>
         </div>
-        <HeaderDatePicker
-          className={style.headerTitle}
-          unit={viewMode === "week" ? "week" : "day"}
-          date={selectedDate}
-          today={today}
-          showWeekNumbers={showWeekNumbers}
-          onSelect={(date) => guardDiscard(() => setSelectedDate(date))}
-        />
+        {isAgenda ? (
+          <span
+            className={clsx(style.headerTitle, style.headerTitleDesktop)}
+            data-window-drag
+          >
+            {agendaHeading}
+          </span>
+        ) : (
+          <HeaderDatePicker
+            className={style.headerTitle}
+            unit={viewMode === "week" ? "week" : "day"}
+            date={selectedDate}
+            today={today}
+            showWeekNumbers={showWeekNumbers}
+            onSelect={(date) => guardDiscard(() => setSelectedDate(date))}
+          />
+        )}
         {/* Phone: the month. Apple draws a capsule with the short name ("Dec")
             so the bar keeps free room beside "Today"; Material draws it as the
             bar's title, the whole name with a drop-down arrow after it. It
             unfolds the week below into the month, and names that month and
             its year while it is open. */}
         <div className={style.monthSlot}>
+          {/* Agenda: no month. Material names the view in the bar; Apple
+              leaves the bar free and the view draws its own large title. */}
+          {isAgenda && (
+            <span
+              className={clsx(
+                style.headerTitle,
+                "hidden material:inline px-1",
+              )}
+            >
+              {agendaHeading}
+            </span>
+          )}
           <button
             type="button"
             className={clsx(
@@ -2937,6 +3040,7 @@ export default function CalendarPage() {
               style.headerTitleMobile,
               style.miniCalTrigger,
               "bar-button w-auto px-4",
+              isAgenda && "hidden!",
             )}
             onClick={toggleMonth}
             aria-expanded={monthOpen}
@@ -2966,7 +3070,7 @@ export default function CalendarPage() {
             <ChevronDown size={14} aria-hidden />
           </button>
         </div>
-        {monthOpen && (
+        {monthOpen && !isAgenda && (
           <div className={clsx(style.monthSteps, "bar-button w-auto")}>
             <button
               type="button"
@@ -2992,7 +3096,7 @@ export default function CalendarPage() {
             unfolded its arrows take their place. */}
         <div
           className={style.viewGroup}
-          data-month-open={monthOpen || undefined}
+          data-month-open={(monthOpen && !isAgenda) || undefined}
         >
           {!todayShown && (
             <button
@@ -3064,7 +3168,25 @@ export default function CalendarPage() {
         onDragCancel={handleDragCancel}
         autoScroll={false}
       >
-        {viewMode === "day" ? (
+        {isAgenda ? (
+          /* ── Agenda ── */
+          <AgendaView
+            days={agenda?.days ?? []}
+            more={agenda?.more ?? false}
+            ended={agendaEnded}
+            now={agenda?.now ?? today}
+            selectedId={previewPageId}
+            onEventClick={handleEventClick}
+            onToggleDone={handleToggleDone}
+            onDuplicate={(id) => duplicatePage(id, { select: true })}
+            onDelete={handleEventDelete}
+            onShowMore={() => setAgendaSteps((s) => s + 1)}
+            onCreate={createPageAtDefaultTime}
+            onSplitChange={setAgendaSplit}
+            onLeaveSeries={leaveSeries}
+            onRejoinSeries={rejoinSeries}
+          />
+        ) : viewMode === "day" ? (
           /* ── Day View ── */
           <>
             {isMobile ? (
@@ -3422,6 +3544,7 @@ export default function CalendarPage() {
         onClose={handlePreviewClose}
         sidebarMode={sidebarMode ?? false}
         onSidebarModeChange={setSidebarMode}
+        notesElsewhere={isAgenda && agendaSplit}
         onDuplicate={() => {
           if (previewPageId)
             void duplicatePage(previewPageId, { select: true });

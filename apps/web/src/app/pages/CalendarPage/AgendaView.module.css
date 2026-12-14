@@ -1,0 +1,655 @@
+/* The agenda: what is coming, stacked along a rail, one stack per day. The
+   time sits before the rail, a dot in the page's colour sits on it, and the
+   page's card follows. */
+
+.agenda {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 16px 32px 12px;
+  font-family: var(--font-chrome);
+}
+
+/* Narrow on a wide window, so a page's preview opens beside its card. */
+.column {
+  display: flex;
+  flex-direction: column;
+  max-width: 440px;
+}
+
+/* The bar already names the view, except on an Apple phone. */
+.title {
+  display: none;
+}
+
+.dayHeading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 0 8px;
+  font-size: var(--chrome-size);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.day:first-of-type .dayHeading {
+  padding-top: 4px;
+}
+
+.dayDate {
+  font-size: var(--chrome-size-sm);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The rail. */
+.stack::before {
+  content: "";
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 51px;
+  width: 2px;
+  border-radius: 1px;
+  background-color: var(--border);
+}
+
+.row {
+  --event-color: var(--page-color-default);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+}
+
+/* The dot on the rail, ringed in the page colour so the rail stops short. */
+.row::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 48px;
+  top: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--event-color);
+  box-shadow: 0 0 0 3px var(--background);
+}
+
+.time {
+  flex: none;
+  width: 64px;
+  padding-top: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--chrome-size-xs);
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+
+.card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+  background-color: color-mix(
+    in oklab,
+    var(--event-color) 26%,
+    var(--background)
+  );
+  transition: background-color 0.1s;
+}
+
+@media (hover: hover) {
+  .card:hover {
+    background-color: color-mix(
+      in oklab,
+      var(--event-color) 32%,
+      var(--background)
+    );
+  }
+}
+
+/* The first one still to start. */
+.cardNext {
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--event-color) 50%, transparent);
+}
+
+.cardSelected {
+  box-shadow: 0 0 0 2px var(--event-color);
+}
+
+.cardMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px 8px;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--chrome-size);
+  line-height: 1.35;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cardMain:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.cardTitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.cardDone .cardTitle {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+
+.meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--chrome-size-sm);
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+}
+
+.repeatIcon {
+  display: inline-block;
+  margin-inline-end: 4px;
+  vertical-align: -1px;
+}
+
+.countdown {
+  font-size: var(--chrome-size-sm);
+  font-weight: 600;
+  color: color-mix(in oklab, var(--event-color) 50%, var(--foreground));
+}
+
+/* A task's box, drawn larger than in the grid's small blocks. */
+.tick {
+  flex: none;
+  display: flex;
+  padding-inline-start: 10px;
+}
+
+.tick > :not([data-tap-tick]) {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border-radius: 4px;
+}
+
+/* Now: the grid's line, between what is running and what is still to start. */
+.nowRow {
+  --event-color: var(--destructive);
+  align-items: center;
+  height: 16px;
+}
+
+.nowRow::before {
+  top: 4px;
+}
+
+.nowRow .time {
+  padding-top: 0;
+  font-weight: 600;
+  color: var(--destructive);
+}
+
+.nowLine {
+  flex: 1;
+  height: 2px;
+  margin-inline-start: -8px;
+  border-radius: 1px;
+  background-color: var(--destructive);
+}
+
+/* The time between two entries that sit far apart. */
+.gap {
+  padding-inline-start: 74px;
+  font-size: var(--chrome-size-sm);
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+
+.more {
+  align-self: flex-start;
+  min-height: var(--control-h);
+  margin-block-start: 16px;
+  margin-inline-start: 64px;
+  padding: 0 var(--control-px);
+  border: none;
+  border-radius: var(--radius-button);
+  background-color: var(--hover);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--chrome-size);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.more:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* Where the list stops: nothing further ahead to show. */
+.end {
+  margin: 8px 0 0;
+  padding-inline-start: 74px;
+  font-size: var(--chrome-size-sm);
+  line-height: 16px;
+  color: var(--muted-foreground);
+}
+
+/* ── Wide window: the list on one side, the picked page beside it ── */
+
+.split {
+  display: flex;
+  gap: 10px;
+  padding: 0 4px 8px;
+  overflow: hidden;
+}
+
+.split .column {
+  flex: none;
+  width: 400px;
+  max-width: none;
+  padding-block: 0 8px;
+  padding-inline: 8px 10px;
+  overflow-y: auto;
+}
+
+/* The page sits in a well: page colour and a hairline, no shadow. */
+.pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background-color: var(--background);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  overflow: hidden;
+}
+
+.paneHeader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding-inline: 16px 8px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--chrome-size-sm);
+  color: var(--muted-foreground);
+}
+
+.paneDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.paneMeta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.paneBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* One page of a repeating series: a strip over the page says whether it is
+   still in its series or on its own, with the way across at its end. */
+.paneSeries {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-block: 6px;
+  padding-inline: 16px 8px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  color: var(--muted-foreground);
+}
+
+.paneSeries > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  stroke-width: var(--icon-stroke);
+}
+
+.paneSeriesNote {
+  flex: 1;
+  min-width: 0;
+}
+
+.paneState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  font-size: var(--chrome-size);
+  color: var(--muted-foreground);
+}
+
+/* ── Wide window, nothing coming up: no rail, one quiet block in the middle ── */
+
+.agendaBlank {
+  display: flex;
+  padding: 0;
+}
+
+.blank {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* Sits a little above the middle, where the eye expects it. */
+  padding: 0 24px 72px;
+  text-align: center;
+}
+
+.blankIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background-color: var(--hover);
+  color: var(--muted-foreground);
+}
+
+.blankTitle {
+  margin: 0;
+  font-size: var(--chrome-size-title);
+  line-height: var(--chrome-leading-title);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.blankHint {
+  max-width: 300px;
+  margin: 0;
+  font-size: var(--chrome-size);
+  color: var(--muted-foreground);
+}
+
+.blankAction {
+  margin-top: 12px;
+}
+
+/* ── Phone ── */
+
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .agenda {
+    /* Room at the end for the floating new-page button and the fade under it. */
+    padding: 8px 16px
+      calc(120px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+
+  .column {
+    max-width: none;
+    gap: 22px;
+  }
+
+  .title {
+    display: block;
+    margin: 0;
+    padding: 0 4px;
+    font-size: 34px;
+    line-height: 41px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--foreground);
+  }
+
+  .day {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .dayHeading,
+  .day:first-of-type .dayHeading {
+    justify-content: space-between;
+    padding: 0 4px;
+    font-size: 20px;
+    line-height: 25px;
+    font-weight: 700;
+  }
+
+  .dayDate {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .stack {
+    gap: 8px;
+    margin: 0 4px;
+  }
+
+  .stack::before {
+    inset-inline-start: 47px;
+    background-color: var(--hairline);
+  }
+
+  .row::before {
+    inset-inline-start: 43px;
+    top: 15px;
+    width: 10px;
+    height: 10px;
+  }
+
+  .time {
+    width: 62px;
+    padding-top: 11px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .card {
+    border-radius: 18px;
+  }
+
+  .cardMain {
+    gap: 0;
+    padding: 9px 14px 10px;
+    font-size: 17px;
+    line-height: 22px;
+  }
+
+  /* The start of a task's card is its tick, the card's full height; the rest
+     of it opens the sheet. */
+  .tick {
+    align-self: stretch;
+    padding: 0;
+  }
+
+  .tick + .cardMain {
+    padding-inline-start: 0;
+  }
+
+  /* Ticked off: the card steps back, its meta line too. */
+  .cardDone {
+    background-color: color-mix(
+      in oklab,
+      var(--event-color) 13%,
+      var(--background)
+    );
+  }
+
+  .meta,
+  .countdown {
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .meta {
+    color: color-mix(in oklab, var(--foreground) 72%, transparent);
+  }
+
+  .cardDone .meta {
+    color: var(--muted-foreground);
+  }
+
+  /* On a phone the grid's line is green, and so is this one. */
+  .nowRow {
+    --event-color: var(--primary);
+    height: 18px;
+  }
+
+  .nowRow::before {
+    top: 4px;
+  }
+
+  .nowRow .time {
+    color: var(--primary);
+  }
+
+  .nowLine {
+    margin-inline-start: -9px;
+    background-color: var(--primary);
+  }
+
+  .gap {
+    padding-inline-start: 76px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .more {
+    align-self: stretch;
+    margin: 0 4px;
+  }
+
+  .end {
+    margin: 0;
+    padding-inline: 4px;
+    font-size: 13px;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  /* ── Material: the bar carries the title, and type follows its scale ── */
+
+  :global([data-look="material"]) .title {
+    display: none;
+  }
+
+  :global([data-look="material"]) .column {
+    gap: 8px;
+  }
+
+  :global([data-look="material"]) .day {
+    gap: 0;
+  }
+
+  :global([data-look="material"]) .dayHeading,
+  :global([data-look="material"]) .day:first-of-type .dayHeading {
+    align-items: center;
+    min-height: 40px;
+    padding: 0 4px 0 0;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  :global([data-look="material"]) .dayDate {
+    font-size: 14px;
+  }
+
+  :global([data-look="material"]) .stack {
+    margin: 0;
+  }
+
+  :global([data-look="material"]) .time {
+    width: 64px;
+    padding-top: 12px;
+    line-height: 16px;
+  }
+
+  :global([data-look="material"]) .card {
+    border-radius: 16px;
+  }
+
+  :global([data-look="material"]) .cardMain {
+    padding: 8px 16px 10px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  :global([data-look="material"]) .tick + .cardMain {
+    padding-inline-start: 0;
+  }
+
+  :global([data-look="material"]) .cardTitle,
+  :global([data-look="material"]) .countdown {
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .meta,
+  :global([data-look="material"]) .countdown {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  :global([data-look="material"]) .nowRow {
+    height: 16px;
+  }
+
+  :global([data-look="material"]) .nowRow::before {
+    top: 3px;
+  }
+
+  :global([data-look="material"]) .nowRow .time {
+    padding-top: 0;
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .nowLine {
+    margin-inline-start: -11px;
+  }
+
+  :global([data-look="material"]) .gap {
+    padding-inline-start: 80px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+}
