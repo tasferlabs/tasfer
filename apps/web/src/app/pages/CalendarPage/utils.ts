@@ -194,6 +194,16 @@ export function getWeekNumber(date: Date): number {
   return Math.floor(dayOfYear / 7) + 1;
 }
 
+/**
+ * The month grid behind the week picker: six weeks from the one `month` starts
+ * in. Always six, so the picker keeps its height from month to month.
+ */
+export function getMonthWeeks(month: Date): Date[][] {
+  return Array.from({ length: 6 }, (_, i) =>
+    getWeekDays(new Date(month.getFullYear(), month.getMonth(), 1 + i * 7)),
+  );
+}
+
 export function getWeekDays(date: Date): Date[] {
   const { start } = getWeekRange(date);
   const first = new Date(start);
@@ -558,4 +568,12 @@ export function formatMonthShort(date: Date): string {
 /** The month's whole name ("December"): the title of the Material top bar. */
 export function formatMonthLong(date: Date): string {
   return formatDatePreferred(date, { month: "long" });
+}
+
+/** A month of any year ("December 2026"). */
+export function formatMonthYear(
+  date: Date,
+  month: "long" | "short" = "long",
+): string {
+  return formatDatePreferred(date, { month, year: "numeric" });
 }

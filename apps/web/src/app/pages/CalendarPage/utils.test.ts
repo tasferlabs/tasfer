@@ -13,7 +13,9 @@ import {
   clipToDay,
   dayKey,
   eventDayKeys,
+  getMonthWeeks,
   getWeekNumber,
+  isSameDay,
   layoutAllDayRow,
   layoutCalendarIntervals,
   maxResizeMinutes,
@@ -205,6 +207,25 @@ describe("all-day row", () => {
     expect(allDayDayCount(3 * 24 * 60)).toBe(3);
     const [span] = layoutAllDayRow([page("a", 2026, 9, 13, 1, 2)], week);
     expect(span.endCol - span.startCol).toBe(1);
+  });
+});
+
+describe("getMonthWeeks", () => {
+  it("starts at the week the month's first day is in", () => {
+    const weeks = getMonthWeeks(new Date(2026, 11, 20));
+    expect(weeks[0].some((d) => isSameDay(d, new Date(2026, 11, 1)))).toBe(true);
+  });
+
+  it("always gives six whole weeks, one after the other", () => {
+    for (let month = 0; month < 24; month++) {
+      const days = getMonthWeeks(new Date(2026, month, 1)).flat();
+      expect(days).toHaveLength(42);
+      days.forEach((day, i) => {
+        const expected = new Date(days[0]);
+        expected.setDate(expected.getDate() + i);
+        expect(isSameDay(day, expected)).toBe(true);
+      });
+    }
   });
 });
 
