@@ -1324,31 +1324,22 @@ button.previewRowText:disabled {
 
 /* Deeper rows are inset so the drill path reads top-to-bottom. Marked by the
    row's depth rather than its position: the "Recent" shortcut row sits above
-   the top level without being part of the path. Set on the frame, not the
-   scroller, so the back arrow is inset with the row. */
+   the top level without being part of the path. */
 .draftTagRowNested {
   padding-inline-start: 19px;
 }
 
-/* Holds a row and, once it overflows, the arrows on either side of it. */
-.draftTagRowFrame {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.draftTagScroll {
-  /* Centered on the tags, not on the strip left below them for focus rings. */
-  margin-bottom: 2px;
+/* Caption over the shortcut row — the only row that isn't a level of the tree,
+   so it says what it is, and folds it away for anyone who files from the tree
+   instead. Sized to the label so the rest of the line stays dead space rather
+   than a hit target that collapses the row by accident. */
+.draftTagRowLabel {
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
-  justify-content: center;
-  inline-size: 28px;
-  block-size: 28px;
+  align-self: flex-start;
+  gap: 4px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: none;
   background: none;
   color: var(--muted-foreground);
   font-size: var(--chrome-size-xs);
@@ -1360,26 +1351,11 @@ button.previewRowText:disabled {
 
 .draftTagRowLabel:hover {
   color: var(--foreground);
-  cursor: pointer;
 }
 
-.draftTagScroll:hover:not(:disabled) {
-  background-color: var(--accent);
-}
-
-/* The forward arrow, kept in place at the end so the row never resizes there. */
-.draftTagScroll:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
-:global([dir="rtl"]) .draftTagScrollIcon {
-  transform: scaleX(-1);
-}
-
-/* The tree's rows, grouped so they part from the shortcut row as one. Carries
-   the column layout the picker gives its own children, since the group takes
-   their place in it. */
+/* The tree's rows, grouped so the caption above can name them to assistive tech
+   and fold them as one. Carries the column layout the picker gives its own
+   children, since the group takes their place in it. */
 .draftTagLevelGroup {
   display: flex;
   flex-direction: column;
@@ -1387,10 +1363,9 @@ button.previewRowText:disabled {
 }
 
 /* Parts the tree from the shortcuts above it: they are two ways of answering
-   the same question, and at the row gap alone they read as one list. Each also
-   carries its own caption, so the tree reads as a second section rather than
-   more of the first. */
-.draftTagLevelGroupParted {
+   the same question, and at the row gap alone they read as one list. Space
+   alone does it — the two captions already mark where one ends. */
+.draftTagRowLabelParted {
   margin-top: 10px;
 }
 
@@ -1400,15 +1375,25 @@ button.previewRowText:disabled {
   border-radius: 4px;
 }
 
-/* Larger on touch, to match the text around it there. */
-@media (pointer: coarse) {
-  .draftTagSectionLabel {
+/* On touch the caption is a thumb target, not a caption with a hit box: it
+   takes the full width so the whole line folds the section, stands as tall as
+   the bar's own controls, and sends the chevron to the far end where a mobile
+   accordion keeps it. Short landscape screens keep the compact one — there the
+   rows themselves are the scarce thing. */
+@media (pointer: coarse) and (min-height: 601px) {
+  .draftTagRowLabel {
+    align-self: stretch;
+    min-block-size: 2.75rem;
     gap: 8px;
   }
 
-  .draftTagSectionLabel svg {
+  .draftTagRowLabel svg {
     inline-size: 1rem;
     block-size: 1rem;
+  }
+
+  .draftTagRowLabel svg:last-child {
+    margin-inline-start: auto;
   }
 }
 

@@ -102,6 +102,10 @@ export const OWN_PREF_KEYS = {
    * `PARENT_USAGE_PREF_PREFIX` there.
    */
   calendarParentUsagePrefix: "calendar.parentUsage.",
+  /** `boolean` — the draft parent picker's "Recent" row; absent means open. */
+  calendarRecentParentsOpen: "calendar.recentParentsOpen",
+  /** `boolean` — the draft parent picker's page tree; absent means open. */
+  calendarParentTreeOpen: "calendar.parentTreeOpen",
   /** `string` — the space a new calendar event is drafted into. */
   calendarEventSpace: "calendar.eventSpace",
   /**
@@ -173,7 +177,8 @@ const LEGACY: Array<{
   },
   {
     storageKey: "tasfer:p2p-tutorial-seen",
-    read: (raw) => (raw === "1" ? [[OWN_PREF_KEYS.p2pTutorialSeen, true]] : []),
+    read: (raw) =>
+      raw === "1" ? [[OWN_PREF_KEYS.p2pTutorialSeen, true]] : [],
   },
   // The Date & Time tab wrote each of these as its own browser key. A value
   // equal to the default is not adopted: "system" and Monday are what an unset
@@ -207,9 +212,8 @@ const LEGACY: Array<{
     read: (raw) =>
       raw && raw !== "system" ? [[OWN_PREF_KEYS.dateTimeTimezone, raw]] : [],
   },
-  // The event draft's parent picker kept its shortcut stats, its fold and
-  // the draft's space in this browser alone. The fold is gone, so its old
-  // value is only dropped, not adopted.
+  // The event draft's parent picker kept its shortcut stats, its two folds and
+  // the draft's space in this browser alone.
   {
     storageKey: LEGACY_PARENT_USAGE_KEY,
     read: (raw, ctx) => readLegacyParentUsage(raw, requireDevice(ctx)),
@@ -220,7 +224,17 @@ const LEGACY: Array<{
   },
   {
     storageKey: "tasfer:remember:calendar-recent-parents",
-    read: () => [],
+    read: (raw) =>
+      raw === "open" || raw === "closed"
+        ? [[OWN_PREF_KEYS.calendarRecentParentsOpen, raw === "open"]]
+        : [],
+  },
+  {
+    storageKey: "tasfer:remember:calendar-parent-tree",
+    read: (raw) =>
+      raw === "open" || raw === "closed"
+        ? [[OWN_PREF_KEYS.calendarParentTreeOpen, raw === "open"]]
+        : [],
   },
   {
     storageKey: LEGACY_FRECENCY_KEY,
