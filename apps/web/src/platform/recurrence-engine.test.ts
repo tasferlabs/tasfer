@@ -200,6 +200,63 @@ describe("repeating events", () => {
     expect(week.filter((e) => e.pageId === page.id)).toHaveLength(6);
   });
 
+  it("tells a page that left its series from one still in it, and takes it back", async () => {
+    const { engine } = await joinedDevice();
+    const page = await engine.pages.create({
+      title: "Standup",
+      parentId: null,
+      spaceId: SPACE,
+      scheduledAt: "2026-10-12T09:00:00.000Z",
+      recurrence: "FREQ=DAILY;TZID=UTC",
+    });
+    const key = "2026-10-13T09:00:00.000Z";
+    const tuesday = async () =>
+      (
+        await engine.pages.calendar(WEEK_START, WEEK_START + 7 * DAY - 1)
+      ).find((e) => e.occurrenceStart === key)!;
+    expect((await tuesday()).ownSchedule).toBe(false);
+
+    // A time of its own, then notes of its own.
+    await engine.pages.updateOccurrence({
+      seriesId: page.id,
+      occurrenceStart: key,
+      scheduledAt: "2026-10-13T11:00:00.000Z",
+      duration: 30,
+    });
+    const fork = await engine.pages.forkOccurrence(page.id, key);
+    let entry = await tuesday();
+    expect(entry.ownSchedule).toBe(true);
+    expect(entry.pageId).toBe(fork);
+    // Ticking it off is not a change to its schedule.
+    await engine.pages.updateOccurrence({
+      seriesId: page.id,
+      occurrenceStart: "2026-10-14T09:00:00.000Z",
+      done: true,
+    });
+    const wednesday = (
+      await engine.pages.calendar(WEEK_START, WEEK_START + 7 * DAY - 1)
+    ).find((e) => e.occurrenceStart === "2026-10-14T09:00:00.000Z")!;
+    expect(wednesday.ownSchedule).toBe(false);
+
+    // Back in the series: its own values dropped, its notes archived.
+    await engine.pages.updateOccurrence({
+      seriesId: page.id,
+      occurrenceStart: key,
+      scheduledAt: null,
+      duration: null,
+      allDay: null,
+    });
+    await engine.pages.delete(fork);
+    entry = await tuesday();
+    expect(entry.ownSchedule).toBe(false);
+    expect(entry.pageId).toBe(page.id);
+    expect(entry.scheduledAt).toBe(key);
+
+    // And out again, by bringing the notes back.
+    await engine.pages.restore(fork);
+    expect((await tuesday()).pageId).toBe(fork);
+  });
+
   it("splits a series for this and following, taking later changes along", async () => {
     const { engine } = await joinedDevice();
     const page = await engine.pages.create({

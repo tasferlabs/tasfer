@@ -75,6 +75,7 @@ import {
   SquareCheck,
   Sun,
   Type,
+  Unlink2,
   X,
 } from "lucide-react";
 import { DateTime } from "luxon";
@@ -84,7 +85,6 @@ import { useTranslation } from "react-i18next";
 import i18next from "i18next";
 import { Link } from "react-router-dom";
 import {
-  forkOccurrence,
   useDeletePage,
   updatePage as updatePageApi,
   useGetPage,
@@ -98,6 +98,7 @@ import { SpaceSelect } from "../../components/SpaceSelect";
 import { useSidebarPanel } from "../../contexts/SidebarPanelContext";
 import { useSpaces } from "../../contexts/SpaceContext";
 import { useDebouncedSave } from "../../hooks/useDebouncedSave";
+import { useOwnNotes } from "./useOwnNotes";
 import useMobileLayout from "../../hooks/useMobileLayout";
 import usePhoneLook from "../../hooks/usePhoneLook";
 import { MountedEditor } from "../../MountedEditor";
@@ -116,9 +117,12 @@ import {
 import { DraftReminderRow, ReminderRow } from "@/reminders/ReminderRow";
 import type { ReminderSetting } from "@/reminders/reminders";
 import { RepeatRow } from "./RepeatRow";
-import type {
-  ChangeMessages,
-  EntryScheduleChange,
+import { seriesWording } from "./recurrenceLabels";
+import {
+  isOnItsOwn,
+  type ChangeMessages,
+  type EntryScheduleChange,
+  type RescheduleOptions,
 } from "./useOccurrenceActions";
 import style from "./CalendarPage.module.css";
 
@@ -250,6 +254,8 @@ export function EventPreview({
   occurrence = null,
   onOccurrenceReschedule,
   onOccurrenceArchive,
+  onOccurrenceLeave,
+  onOccurrenceRejoin,
   anchor,
   onClose,
   sidebarMode,
@@ -277,8 +283,12 @@ export function EventPreview({
     entry: ICalendarPage,
     change: EntryScheduleChange,
     messages: ChangeMessages,
+    options?: RescheduleOptions,
   ) => Promise<void>;
   onOccurrenceArchive?: (entry: ICalendarPage) => Promise<void>;
+  /** Take the previewed occurrence out of its series, or put it back. */
+  onOccurrenceLeave?: (entry: ICalendarPage) => Promise<void>;
+  onOccurrenceRejoin?: (entry: ICalendarPage) => Promise<void>;
   anchor: DOMRect | null;
   // Requests a close. The host confirms before dropping an in-progress draft, so
   // every dismissal affordance here can call it unconditionally.
@@ -1073,6 +1083,14 @@ export function EventPreview({
       ) {
         return;
       }
+      // A toast's button acts on what was just done here (Undo, after the
+      // page went back into its series); pressing it is not a dismissal.
+      if (
+        target instanceof Element &&
+        target.closest('[role="region"][aria-live]')
+      ) {
+        return;
+      }
       // A pointerdown on an event card (the resize handle is inside one) starts a
       // move or resize on the grid behind the popover — not a dismissal. This
       // covers the open event's own card and the draft's, both of which stay
@@ -1205,16 +1223,23 @@ export function EventPreview({
           change.allDay = allDay;
         }
         if (Object.keys(change).length === 0) return;
-        void onOccurrenceReschedule?.(occurrence, change, {
-          undoMessage: t(
-            "calendar.undo.rescheduleUndone",
-            "Previous time restored",
-          ),
-          redoMessage: t(
-            "calendar.undo.rescheduleRedone",
-            "Time changed again",
-          ),
-        });
+        void onOccurrenceReschedule?.(
+          occurrence,
+          change,
+          {
+            undoMessage: t(
+              "calendar.undo.rescheduleUndone",
+              "Previous time restored",
+            ),
+            redoMessage: t(
+              "calendar.undo.rescheduleRedone",
+              "Time changed again",
+            ),
+          },
+          // The panel says which it is: a page still in its series changes
+          // the series, one on its own changes alone (see `seriesCard`).
+          { withinSeries: true },
+        );
         return;
       }
       if (!pageId) return;
@@ -1264,10 +1289,32 @@ export function EventPreview({
     ? draftRecurrence
     : (occurrence?.recurrence ?? previewPage?.recurrence ?? null);
   const isRepeating = !!repeatValue;
+  // An occurrence is either still in its series or, with a time or notes of
+  // its own, on its own (see `seriesCard`).
+  const onItsOwn = isOnItsOwn(occurrence);
 
-  // A page with sub-pages cannot become a task: the row is off and an info
-  // button at its end says why.
-  const convertBlocked = !isDraft && !isTask && !!previewPage?.hasChildren;
+  // Why the convert row is off, if it is. Switching a repeating one would
+  // switch the whole series, and a page with sub-pages cannot become a task.
+  // Repeating is checked first: an occurrence's `previewPage` may not be the
+  // series' page, so its sub-pages say nothing here.
+  const convertBlockedReason = isDraft
+    ? null
+    : isRepeating
+      ? isTask
+        ? t(
+            "calendar.repeat.cannotConvertTask",
+            "Repeating tasks can't be converted to pages",
+          )
+        : t(
+            "calendar.repeat.cannotConvertPage",
+            "Repeating pages can't be converted to tasks",
+          )
+      : !isTask && previewPage?.hasChildren
+        ? t(
+            "calendar.moveSubPagesToConvert",
+            "Move sub-pages to convert to task",
+          )
+        : null;
   const convertLabel = isTask
     ? t("calendar.convertToEvent", "Convert to page")
     : t("calendar.convertToTask", "Convert to Task");
@@ -1310,7 +1357,7 @@ export function EventPreview({
         </button>
       </div>
     </div>
-  ) : convertBlocked ? (
+  ) : convertBlockedReason ? (
     <div className={style.previewRow}>
       <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
       <button type="button" className={style.previewRowText} disabled>
@@ -1322,20 +1369,12 @@ export function EventPreview({
             <button
               type="button"
               className={style.previewTaskInfoIcon}
-              aria-label={t(
-                "calendar.moveSubPagesToConvert",
-                "Move sub-pages to convert to task",
-              )}
+              aria-label={convertBlockedReason}
             >
               <Info aria-hidden />
             </button>
           </TooltipTrigger>
-          <TooltipContent>
-            {t(
-              "calendar.moveSubPagesToConvert",
-              "Move sub-pages to convert to task",
-            )}
-          </TooltipContent>
+          <TooltipContent>{convertBlockedReason}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
     </div>
@@ -1349,10 +1388,6 @@ export function EventPreview({
       <span className={style.previewRowText}>{convertLabel}</span>
     </button>
   );
-
-  // Switching a repeating one would switch the whole series, and the sub-page
-  // check above reads this occurrence's page, not the series'; not offered.
-  const shownTaskEventRow = !isDraft && isRepeating ? null : taskEventRow;
 
   // Display time zone from Settings: the stored instant is unchanged, it is
   // just displayed and edited in the preferred zone.
@@ -1585,54 +1620,15 @@ export function EventPreview({
 
   // ── Notes of a repeating event ──
   //
-  // Until someone writes into an occurrence it shows the series' notes,
-  // read-only: every keystroke would otherwise land in the series and change
-  // what all the other occurrences say. The first tap or click in them gives
-  // the occurrence a notes page of its own (a copy of the series' notes), the
-  // editor moves over to it, and the click is replayed there so the caret
-  // lands where it was aimed.
-  const sharesSeriesNotes =
-    !!occurrence && !!pageId && pageId === occurrence.seriesId;
-  const pendingPressRef = useRef<{ x: number; y: number } | null>(null);
-  const pressStartRef = useRef<{ x: number; y: number } | null>(null);
-  const forkingRef = useRef(false);
-  const startOwnNotes = useCallback(
-    async (press: { x: number; y: number } | null) => {
-      if (!occurrence?.seriesId || !occurrence.occurrenceStart) return;
-      if (forkingRef.current) return;
-      forkingRef.current = true;
-      pendingPressRef.current = press;
-      try {
-        await forkOccurrence(occurrence.seriesId, occurrence.occurrenceStart);
-        await queryClient.invalidateQueries({ queryKey: ["calendar-pages"] });
-        queryClient.invalidateQueries({ queryKey: ["pages"] });
-      } finally {
-        forkingRef.current = false;
-      }
-    },
-    [occurrence, queryClient],
-  );
-  const handleEditorReady = useCallback((instance: unknown) => {
-    const press = pendingPressRef.current;
-    if (!instance || !press) return;
-    pendingPressRef.current = null;
-    // Touch-only devices place the caret from touch events, which can't be
-    // replayed faithfully; the editor's autofocus covers them.
-    requestAnimationFrame(() => {
-      const target = document.elementFromPoint(press.x, press.y);
-      if (!(target instanceof HTMLCanvasElement)) return;
-      const init: MouseEventInit = {
-        bubbles: true,
-        cancelable: true,
-        clientX: press.x,
-        clientY: press.y,
-        button: 0,
-        buttons: 1,
-      };
-      target.dispatchEvent(new MouseEvent("mousedown", init));
-      target.dispatchEvent(new MouseEvent("mouseup", { ...init, buttons: 0 }));
-    });
-  }, []);
+  // A page still in its series writes in the series' notes. One that left it
+  // with only a time of its own shows them read-only until someone writes
+  // into it, then gets a notes page of its own: see `useOwnNotes`. The card
+  // over the rows says which of the two this page is (see `seriesCard`).
+  const {
+    sharesSeriesNotes,
+    replayPress: handleEditorReady,
+    pressProps,
+  } = useOwnNotes(occurrence, pageId);
 
   const handlePreviewEditorReady = useCallback(
     (previewEditor: AppMountedEditor["editor"] | null) => {
@@ -1669,38 +1665,9 @@ export function EventPreview({
   ) : pageSnapshot && pageId && sharesSeriesNotes ? (
     <div
       className="flex h-full flex-col"
-      // A press that comes back up where it went down: a tap or click, not a
-      // scroll through the notes (which cancels the pointer) or a drag.
-      onPointerDownCapture={(e) => {
-        pressStartRef.current =
-          e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
-      }}
-      onPointerCancelCapture={() => {
-        pressStartRef.current = null;
-      }}
-      onPointerUpCapture={(e) => {
-        const start = pressStartRef.current;
-        pressStartRef.current = null;
-        if (!start) return;
-        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) return;
-        void startOwnNotes({ x: e.clientX, y: e.clientY });
-      }}
+      // A tap or click in the shared notes starts this one's own.
+      {...pressProps}
     >
-      <div className={style.previewSharedNotesHint}>
-        <span>
-          {t(
-            "calendar.repeat.sharedNotes",
-            "Every page in this series shares these notes.",
-          )}
-        </span>
-        <button
-          type="button"
-          className={style.previewSharedNotesAction}
-          onClick={() => void startOwnNotes(null)}
-        >
-          {t("calendar.repeat.ownNotes", "Write notes for this one only")}
-        </button>
-      </div>
       <div className="min-h-0 flex-1">
         <MountedEditor
           key={pageId}
@@ -1779,9 +1746,9 @@ export function EventPreview({
   // picker opens its drill path to the selection. An existing page can't be its
   // own parent, so it — and with it its subtree — is left out of the rows.
   const renderParentPicker = (iconSize: number) =>
-    // An occurrence's own notes page is filed under its series; the series'
-    // place is changed from the series.
-    !hasParentCandidates || (occurrence && previewPage?.recurrenceId) ? null : (
+    // A page that left its series is filed under it; the series' place is
+    // changed from a page still in the series.
+    !hasParentCandidates || onItsOwn ? null : (
       <>
         <div className={style.draftSectionHeader}>
           {isMobile ? (
@@ -1872,11 +1839,8 @@ export function EventPreview({
   // A row's leading icon. Material rows start with one; Apple rows do not.
   const rowIcon = "hidden material:block";
 
-  // Page / Task, as the two-part switch that leads the sheet. A page with
-  // sub-pages cannot become a task, so that half is off for it.
-  const cannotBecomeTask = !isDraft && !isTask && !!previewPage?.hasChildren;
-  // Switching a repeating one would switch the whole series; not offered.
-  const typeLocked = !isDraft && isRepeating;
+  // Page / Task, as the two-part switch of the new-page sheet only. A saved
+  // one changes type from its "Convert to…" row instead.
   // The shared segmented control. Apple keeps the 2px between the halves and
   // their full height; Material sets the switch 24px in from the sheet's
   // edges. The 36px switch still takes a 44px tap: the shared press layer
@@ -1901,11 +1865,7 @@ export function EventPreview({
         <TabsTrigger value="page" className={typeTab}>
           {t("calendar.event", "Page")}
         </TabsTrigger>
-        <TabsTrigger
-          value="task"
-          disabled={cannotBecomeTask}
-          className={typeTab}
-        >
+        <TabsTrigger value="task" className={typeTab}>
           {t("calendar.task", "Task")}
         </TabsTrigger>
       </TabsList>
@@ -1999,6 +1959,65 @@ export function EventPreview({
     [isDraft, occurrence, pageId, updatePage, reportDraftFilled],
   );
   const canRepeat = !!repeatStart && (isDraft || !!previewPage);
+
+  // ── One page of a series ──
+  //
+  // A card says which of two things the page is, and holds the way across.
+  // Still in its series: everything in the panel is the series', the repeat
+  // rule included, and what is changed here is changed for every page of it.
+  // On its own: what is changed here stays here, and nothing asks which pages
+  // a change covers.
+  const { note: seriesNote, action: seriesActionLabel } = seriesWording(
+    t,
+    onItsOwn,
+    !!isTask,
+  );
+  const seriesBusyRef = useRef(false);
+  const handleSeriesAction = useCallback(async () => {
+    if (!occurrence || seriesBusyRef.current) return;
+    seriesBusyRef.current = true;
+    try {
+      // What was typed so far belongs to the page it was typed in.
+      await flush();
+      if (onItsOwn) await onOccurrenceRejoin?.(occurrence);
+      else await onOccurrenceLeave?.(occurrence);
+    } finally {
+      seriesBusyRef.current = false;
+    }
+  }, [occurrence, onItsOwn, flush, onOccurrenceLeave, onOccurrenceRejoin]);
+
+  // Desktop: a well over the popover's rows, like the notes card under them.
+  const seriesCard = occurrence ? (
+    <div className={style.previewSeriesCard}>
+      {onItsOwn ? (
+        <div className={style.previewRow}>
+          <Unlink2 className={style.previewRowIcon} aria-hidden />
+          <span className={style.previewRowText}>
+            {t("calendar.repeat.onItsOwn", "On its own")}
+          </span>
+        </div>
+      ) : canRepeat && repeatStart ? (
+        <RepeatRow
+          value={repeatValue}
+          start={repeatStart}
+          timezone={tz}
+          onChange={handleRepeatChange}
+          className={cn(style.previewRow, style.previewSelectRow)}
+          iconClassName={style.previewRowIcon}
+        />
+      ) : null}
+      <p className={style.previewSeriesNote}>{seriesNote}</p>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className={style.previewSeriesAction}
+        onClick={handleSeriesAction}
+      >
+        {seriesActionLabel}
+      </Button>
+    </div>
+  ) : null;
   // This person's reminder for the event (a repeating one's lives on its
   // series). A draft holds its pick until it is saved.
   const reminderOwnerId =
@@ -2034,6 +2053,29 @@ export function EventPreview({
         />
       </div>
     ) : null;
+  // Phone: the same card as the first group of rows, its note under it. A
+  // row in a card reads as something to tap, so a page on its own gets no
+  // row naming its state: the note under the card says it.
+  const sheetSeriesCard = occurrence ? (
+    <div className={style.sheetSeries}>
+      <div className="list-card shrink-0">
+        {!onItsOwn && sheetRepeatRow}
+        <button
+          type="button"
+          className="list-row"
+          onClick={handleSeriesAction}
+        >
+          {onItsOwn ? (
+            <Repeat className={rowIcon} aria-hidden />
+          ) : (
+            <Unlink2 className={rowIcon} aria-hidden />
+          )}
+          <span className="min-w-0 flex-1 truncate">{seriesActionLabel}</span>
+        </button>
+      </div>
+      <p className={style.sheetSeriesNote}>{seriesNote}</p>
+    </div>
+  ) : null;
   const sheetReminderRow =
     isDraft || reminderOwnerId ? (
       <div className={cn("list-row", style.sheetSelectRow)}>
@@ -2188,8 +2230,8 @@ export function EventPreview({
     const eventTitle =
       previewPage?.title?.trim() || t("common.untitled", "Untitled");
     const Back = isRtl ? ChevronRight : ChevronLeft;
-    // An occurrence's own notes page is filed under its series.
-    const parentFixed = !!occurrence && !!previewPage?.recurrenceId;
+    // A page that left its series is filed under it.
+    const parentFixed = onItsOwn;
     const canPickParent = hasParentCandidates && !parentFixed;
     const pickingParent = mobileView === "parent" && canPickParent;
 
@@ -2236,13 +2278,14 @@ export function EventPreview({
       </div>
     ) : (
       <div className={style.sheetBody}>
-        {!typeLocked && typeSwitch}
         {isTask && <div className={style.sheetEditor}>{editor}</div>}
+        {sheetSeriesCard}
         <div className="list-card shrink-0">
           {dateRow}
           {sheetAllDayRow}
           {durationRow}
-          {sheetRepeatRow}
+          {/* A page of a series has its repeat rule in the card above. */}
+          {!occurrence && sheetRepeatRow}
           {sheetReminderRow}
           <button
             type="button"
@@ -2280,35 +2323,35 @@ export function EventPreview({
               {t("page.openPage", "Open page")}
             </Link>
           )}
-          {!typeLocked && (
-            <button
-              type="button"
-              className="list-row"
-              disabled={cannotBecomeTask}
-              onClick={handleTaskToggle}
-            >
-              {isTask ? (
-                <FileText className={rowIcon} aria-hidden />
-              ) : (
-                <ListTodo className={rowIcon} aria-hidden />
-              )}
-              <span className="flex min-w-0 flex-col">
-                <span>
-                  {isTask
-                    ? t("calendar.convertToEvent", "Convert to page")
-                    : t("calendar.convertToTask", "Convert to Task")}
-                </span>
-                {cannotBecomeTask && (
-                  <span className="chrome-text-xs text-muted-foreground">
-                    {t(
-                      "calendar.moveSubPagesToConvert",
-                      "Move sub-pages to convert to task",
-                    )}
-                  </span>
-                )}
+          <button
+            type="button"
+            className="list-row"
+            disabled={!!convertBlockedReason}
+            onClick={handleTaskToggle}
+          >
+            {/* Off, the icon and label fade; the reason stays readable. */}
+            {isTask ? (
+              <FileText
+                className={cn(rowIcon, convertBlockedReason && "opacity-50")}
+                aria-hidden
+              />
+            ) : (
+              <ListTodo
+                className={cn(rowIcon, convertBlockedReason && "opacity-50")}
+                aria-hidden
+              />
+            )}
+            <span className="flex min-w-0 flex-col">
+              <span className={cn(convertBlockedReason && "opacity-50")}>
+                {convertLabel}
               </span>
-            </button>
-          )}
+              {convertBlockedReason && (
+                <span className="chrome-text-xs text-muted-foreground">
+                  {convertBlockedReason}
+                </span>
+              )}
+            </span>
+          </button>
           {pageId && onDuplicate && (
             <button
               type="button"
@@ -2393,6 +2436,7 @@ export function EventPreview({
   // the parent page with its tags, then the two things to do with the page.
   const scheduleRows = (
     <>
+      {seriesCard}
       <div className={style.previewPickRow}>
         <Calendar className={style.previewRowIcon} aria-hidden />
         <DateTimePicker
@@ -2448,7 +2492,8 @@ export function EventPreview({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {canRepeat && repeatStart && (
+      {/* A page of a series has its repeat rule in the card above. */}
+      {!occurrence && canRepeat && repeatStart && (
         <RepeatRow
           value={repeatValue}
           start={repeatStart}
@@ -2476,7 +2521,7 @@ export function EventPreview({
       ) : null}
       {spaceRow}
       {renderParentPicker(14)}
-      {shownTaskEventRow}
+      {taskEventRow}
       {canOpenPage && (
         <Link
           to={`/page/${pageId}`}

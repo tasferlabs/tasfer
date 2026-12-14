@@ -332,6 +332,11 @@ export interface PageCalendarItem {
   occurrenceStart: string | null;
   /** The series' first start, on occurrences. */
   seriesStart: string | null;
+  /**
+   * On occurrences: whether this one has a time, length or all-day setting of
+   * its own, apart from what its series gives it.
+   */
+  ownSchedule: boolean;
   task: boolean;
   /** A task that was ticked off. */
   done: boolean;

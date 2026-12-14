@@ -870,29 +870,41 @@ button.previewRowText:disabled {
   text-overflow: ellipsis;
 }
 
-/* Above an occurrence's notes while they are still the series': says so, and
-   offers a keyboard way to start this occurrence's own notes. */
-.previewSharedNotesHint {
+/* One page of a repeating series: the card over the rows says whether the
+   page is still in its series or on its own, and holds the way across. A well
+   on the page colour, like the notes card under the rows. */
+.previewSeriesCard {
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  padding: 6px 12px 0;
-  font-size: 0.75rem;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 6px;
+  padding: 2px 2px 10px;
+  border-radius: 12px;
+  background-color: var(--background);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+/* Its first row names the state. 6px in, so its icon stands in line with the
+   icons of the rows under the card. */
+.previewSeriesCard > .previewRow {
+  padding-inline: 6px;
+  font-weight: 500;
+}
+
+/* The note and the button start where the rows' text does: 6px, the 15px
+   icon, the 10px gap. */
+.previewSeriesNote {
+  margin: 0;
+  padding-block: 0 8px;
+  padding-inline: 31px 10px;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
 }
 
-.previewSharedNotesAction {
-  padding: 0;
-  font-size: inherit;
-  color: var(--primary);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-.previewSharedNotesAction:hover {
-  text-decoration: underline;
+.previewSeriesAction {
+  margin-inline-start: 31px;
 }
 
 /* Stands in for an empty event body: covers the area so a click anywhere
@@ -1070,6 +1082,23 @@ button.previewRowText:disabled {
 
 .sheetBody :global(.list-row.text-destructive):disabled {
   opacity: 0.5;
+}
+
+/* One page of a repeating series, on the phone sheet: a card of two rows
+   (which it is, and the way across) with its note close under it. */
+.sheetSeries {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheetSeriesNote {
+  margin: 0;
+  padding-inline: 16px;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  color: var(--muted-foreground);
 }
 
 /* Page / Task is the shared `Tabs` (see `typeSwitch` in EventPreview). */
@@ -3139,12 +3168,13 @@ button.previewRowText:disabled {
   }
 
   /* The date row's icon stands over the row's start (see `dateRow`); the row
-     makes room for it: 24px, the icon, then the rows' 16px gap. */
+     makes room for it: 24px, the icon, then the rows' 16px gap. No `top`: it
+     starts where the row does, under the padding a card after a rule has. */
   :global([data-look="material"]) .sheetDateIcon {
     display: block;
     position: absolute;
     z-index: 1;
-    top: 16px;
+    margin-top: 16px;
     inset-inline-start: 24px;
     width: 24px;
     height: 24px;
@@ -3164,6 +3194,30 @@ button.previewRowText:disabled {
     :global(.list-card)
     + :global(.list-card),
   :global([data-look="material"]) :is(.sheetBody, .draftScroll) .draftSection {
+    margin-top: 8px;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--hairline);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* A page of a series: its two rows, then the note under them, starting
+     where the rows' text does (24px, the icon, the 16px gap). The group after
+     it is set off by the same rule as one group of rows from the next. */
+  :global([data-look="material"]) .sheetSeries {
+    gap: 0;
+  }
+
+  :global([data-look="material"]) .sheetSeriesNote {
+    padding-block: 4px 8px;
+    padding-inline: 64px 24px;
+  }
+
+  :global([data-look="material"])
+    .sheetBody
+    .sheetSeries
+    + :global(.list-card) {
     margin-top: 8px;
     padding: 8px 0 0;
     border-top: 1px solid var(--hairline);

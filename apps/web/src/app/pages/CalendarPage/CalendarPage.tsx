@@ -46,6 +46,7 @@ import {
 import { useToast } from "../../components/Toast";
 import { useCalendarUndo, type CalendarUndoEntry } from "./useCalendarUndo";
 import { isOccurrence, useOccurrenceActions } from "./useOccurrenceActions";
+import { occurrenceKey } from "@/platform/recurrence";
 import {
   DEFAULT_HOUR_HEIGHT,
   TOTAL_HOURS,
@@ -495,6 +496,12 @@ export default function CalendarPage() {
   // The previewed entry, kept while it scrolls out of the loaded range so the
   // open preview doesn't lose track of which occurrence it shows.
   const previewEntryRef = useRef<ICalendarPage | null>(null);
+  // Where a change to its whole series sent the previewed occurrence.
+  const previewMovedRef = useRef<{
+    fromId: string;
+    seriesId: string;
+    occurrenceStart: string;
+  } | null>(null);
   const foundPreviewEntry = useMemo(() => {
     if (!previewPageId || !pages) return undefined;
     const exact = pages.find((p) => p.id === previewPageId);
@@ -504,7 +511,20 @@ export default function CalendarPage() {
       previewEntryRef.current?.id === previewPageId
         ? previewEntryRef.current
         : null;
+    const moved =
+      previewMovedRef.current?.fromId === previewPageId
+        ? previewMovedRef.current
+        : null;
     return (
+      // - the same occurrence, after its series moved or was split;
+      (moved
+        ? pages.find(
+            (p) =>
+              p.seriesId === moved.seriesId &&
+              !!p.occurrenceStart &&
+              occurrenceKey(p.occurrenceStart) === moved.occurrenceStart,
+          )
+        : undefined) ??
       // - the same occurrence, now under its own notes page's id;
       (last?.seriesId
         ? pages.find(
@@ -551,12 +571,36 @@ export default function CalendarPage() {
   const {
     reschedule: rescheduleOccurrence,
     archive: archiveOccurrence,
+    leave: leaveSeries,
+    rejoin: rejoinSeries,
     scopeDialog,
   } = useOccurrenceActions({
     recordUndo,
+    // Going back drops what the page had of its own, so the way back out is
+    // offered at once. The button undoes this, not whatever was done after.
+    onRejoined: (entry, hadNotes) => {
+      toast({
+        message: hadNotes
+          ? t(
+              "calendar.undo.backInSeriesNotes",
+              "Back in its series. Its own notes moved to the Timeline.",
+            )
+          : t("calendar.undo.backInSeries", "Back in its series"),
+        duration: 6000,
+        action: {
+          label: t("common.undo", "Undo"),
+          onClick: () => void undoEntry(entry),
+        },
+      });
+    },
     onArchived: (entry) => {
       if (previewEntry?.seriesId && previewEntry.seriesId === entry.seriesId) {
         closePreviewNow();
+      }
+    },
+    onOccurrenceMoved: (entry, next) => {
+      if (entry.id === previewPageId) {
+        previewMovedRef.current = { fromId: entry.id, ...next };
       }
     },
   });
@@ -1049,6 +1093,7 @@ export default function CalendarPage() {
         seriesId: null,
         occurrenceStart: null,
         seriesStart: null,
+        ownSchedule: false,
         task: true,
         done: false,
         path: null,
@@ -3436,6 +3481,8 @@ export default function CalendarPage() {
         occurrence={isOccurrence(previewEntry) ? previewEntry : null}
         onOccurrenceReschedule={rescheduleOccurrence}
         onOccurrenceArchive={archiveOccurrence}
+        onOccurrenceLeave={leaveSeries}
+        onOccurrenceRejoin={rejoinSeries}
         anchor={previewAnchor}
         onClose={handlePreviewClose}
         sidebarMode={sidebarMode ?? false}

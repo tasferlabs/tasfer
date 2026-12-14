@@ -356,6 +356,7 @@ function calendarItemBase(
     seriesId: null,
     occurrenceStart: null,
     seriesStart: null,
+    ownSchedule: false,
     task: r.task === 1,
     done: r.done === 1,
     createdAt: r.created_at,
@@ -4652,6 +4653,11 @@ export class Engine implements Platform {
               seriesId: row.id,
               occurrenceStart: key,
               seriesStart: row.scheduled_at,
+              ownSchedule:
+                !!o &&
+                (o.scheduled_at !== null ||
+                  o.duration !== null ||
+                  o.all_day !== null),
               path,
             });
           }

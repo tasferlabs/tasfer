@@ -18,13 +18,16 @@ export type ScopeAction = "change" | "archive";
  * Ask which occurrences a change to a repeating event or task covers. Returns
  * the prompt and the dialog element to render; the prompt resolves to the
  * choice, or null when it is dismissed. "This and following" is left out for
- * the first occurrence, where it would mean the same as "All pages".
+ * the first occurrence, where it would mean the same as "All pages". "This
+ * page" is left out when the change was made to the series (`withinSeries`):
+ * a page changes alone only once it has left its series.
  */
 export function useRecurrenceScope(): [
   (
     action: ScopeAction,
     isFirst: boolean,
     isTask: boolean,
+    withinSeries?: boolean,
   ) => Promise<RecurrenceScope | null>,
   ReactNode,
 ] {
@@ -33,18 +36,24 @@ export function useRecurrenceScope(): [
     action: ScopeAction;
     isFirst: boolean;
     isTask: boolean;
+    withinSeries: boolean;
   } | null>(null);
   const resolveRef = useRef<((scope: RecurrenceScope | null) => void) | null>(
     null,
   );
 
   const prompt = useCallback(
-    (action: ScopeAction, isFirst: boolean, isTask: boolean) =>
+    (
+      action: ScopeAction,
+      isFirst: boolean,
+      isTask: boolean,
+      withinSeries = false,
+    ) =>
       new Promise<RecurrenceScope | null>((resolve) => {
         // A prompt still open is answered "cancel" rather than left hanging.
         resolveRef.current?.(null);
         resolveRef.current = resolve;
-        setRequest({ action, isFirst, isTask });
+        setRequest({ action, isFirst, isTask, withinSeries });
       }),
     [],
   );
@@ -57,12 +66,16 @@ export function useRecurrenceScope(): [
 
   const isTask = !!request?.isTask;
   const choices: { scope: RecurrenceScope; label: string }[] = [
-    {
-      scope: "this",
-      label: isTask
-        ? t("calendar.repeat.scopeThisTask", "This task")
-        : t("calendar.repeat.scopeThis", "This page"),
-    },
+    ...(request?.withinSeries
+      ? []
+      : [
+          {
+            scope: "this" as const,
+            label: isTask
+              ? t("calendar.repeat.scopeThisTask", "This task")
+              : t("calendar.repeat.scopeThis", "This page"),
+          },
+        ]),
     ...(request?.isFirst
       ? []
       : [
