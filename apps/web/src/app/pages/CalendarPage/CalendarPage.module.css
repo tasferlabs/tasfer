@@ -1592,6 +1592,13 @@ button.previewRowText:disabled {
   color: var(--foreground);
 }
 
+/* A caption over a tree that does not fold: nothing to press. */
+.draftTagRowLabelFixed,
+.draftTagRowLabelFixed:hover {
+  color: var(--muted-foreground);
+  cursor: default;
+}
+
 /* The tree's rows, grouped so the caption above can name them to assistive tech
    and fold them as one. Carries the column layout the picker gives its own
    children, since the group takes their place in it. */
@@ -1620,18 +1627,18 @@ button.previewRowText:disabled {
    accordion keeps it. Short landscape screens keep the compact one — there the
    rows themselves are the scarce thing. */
 @media (pointer: coarse) and (min-height: 601px) {
-  .draftTagRowLabel {
+  button.draftTagRowLabel {
     align-self: stretch;
     min-block-size: 2.75rem;
     gap: 8px;
   }
 
-  .draftTagRowLabel svg {
+  button.draftTagRowLabel svg {
     inline-size: 1rem;
     block-size: 1rem;
   }
 
-  .draftTagRowLabel svg:last-child {
+  button.draftTagRowLabel svg:last-child {
     margin-inline-start: auto;
   }
 }
