@@ -53,7 +53,6 @@ import {
   SNAP_MINUTES,
   KEYBOARD_CREATE_START_MINUTES,
   KEYBOARD_CREATE_MINUTES,
-  MIN_DRAG_MINUTES,
   minCreateMinutes,
   clampHourHeight,
   hourLabelStep,
@@ -67,22 +66,24 @@ import {
   getWeekDays,
   getWeekNumber,
   pxToMinutes,
-  snapPx,
+  MIN_DRAG_MINUTES,
+  resizeEvent,
   snapStartMin,
   pageStartMinOnDay,
   clipToDay,
   clampDragStartMin,
-  maxResizeMinutes,
   eventDayKeys,
   dayKey,
   layoutCalendarIntervals,
   getEventLaneInsets,
   type CalendarEventLayout,
+  type ResizeEdge,
   shortDayName,
   formatMonthShort,
   formatMonthYear,
   formatMonthLong,
   wallDateToUtcIso,
+  zonedWallDate,
   wallMsToInstantMs,
   allDayStartIso,
   MINUTES_PER_DAY,
@@ -95,6 +96,7 @@ import {
 } from "./utils";
 import { triggerHaptic } from "@/platform/bridge";
 import { playFeedback } from "@/lib/feedback";
+import { PEEK_SHEET_FRACTION } from "@/components/ui/bottom-sheet";
 import { EventCard } from "./EventCard";
 import { AgendaView } from "./AgendaView";
 import { AllDayRow } from "./AllDayRow";
@@ -165,13 +167,30 @@ interface ZoomAnchor {
 
 interface ResizeState {
   pageId: string;
+  edge: ResizeEdge;
+  /** The day of the piece whose edge is dragged. */
+  day: Date;
   originalDuration: number;
-  // Minutes from the start of the day the bottom edge is dragged on; negative
-  // for the piece of an event that started the day before.
+  // Minutes from the start of `day`; negative for the piece of an event that
+  // started the day before.
   originalStartMin: number;
   startY: number;
   startScrollTop: number;
 }
+
+type ResizeTimes = ReturnType<typeof resizeEvent>;
+
+/** The instant `minutes` after the start of a wall day. */
+function minutesOnDayToIso(day: Date, minutes: number): string {
+  const date = new Date(day);
+  date.setHours(0, minutes, 0, 0);
+  return wallDateToUtcIso(date);
+}
+
+/** Room kept around the open event above its sheet: half a handle and air. */
+const REVEAL_MARGIN_PX = 24;
+/** …and above one too long to fit, to pull its start up without scrolling. */
+const REVEAL_LONG_TOP_PX = 56;
 
 // ── Main component ──
 
@@ -535,6 +554,180 @@ export default function CalendarPage() {
     }
   }, [foundPreviewEntry, previewPageId]);
 
+  // ── Phone: the open event on the grid behind its half-open sheet ──
+  // Whether the open preview stands over the hour grid. Decided when it opens
+  // and kept, so a switch to all day doesn't swap the sheet under the finger,
+  // and kept once closed, so the sheet leaves as it came.
+  const overGridRef = useRef<{ id: string | null; overGrid: boolean }>({
+    id: null,
+    overGrid: true,
+  });
+  if (draftEvent) {
+    overGridRef.current = { id: "__draft__", overGrid: true };
+  } else if (!previewPageId) {
+    overGridRef.current.id = null;
+  } else if (previewEntry && overGridRef.current.id !== previewPageId) {
+    overGridRef.current = {
+      id: previewPageId,
+      overGrid: viewMode !== "agenda" && !previewEntry.allDay,
+    };
+  }
+  const previewOverGrid = isMobile && overGridRef.current.overGrid;
+  const gridUnderSheet = previewOverGrid && !!(draftEvent || previewPageId);
+  const gridUnderSheetRef = useRef(gridUnderSheet);
+  gridUnderSheetRef.current = gridUnderSheet;
+
+  // The stretch of the timeline you can see: under the week's sticky header,
+  // and above the sheet while one is half open over it.
+  const getVisibleTimeline = useCallback((timeline: HTMLElement) => {
+    const rect = timeline.getBoundingClientRect();
+    if (!gridUnderSheetRef.current) return { top: rect.top, bottom: rect.bottom };
+    const header = timeline.querySelector(`.${style.weekHeaderSticky}`);
+    return {
+      top: rect.top + (header?.getBoundingClientRect().height ?? 0),
+      bottom: Math.min(
+        rect.bottom,
+        window.innerHeight * (1 - PEEK_SHEET_FRACTION),
+      ),
+    };
+  }, []);
+
+  // Set while the shown day changes to follow the open event, as opposed to
+  // the person leaving for another day.
+  const followingPreviewRef = useRef(false);
+  const followPreview = useCallback(
+    (scheduledAt: string) => {
+      if (!isMobile || viewMode === "agenda") return;
+      const day = zonedWallDate(scheduledAt);
+      const shown = viewMode === "week" ? weekDays : selectedDays;
+      if (shown.some((d) => isSameDay(d, day))) return;
+      day.setHours(0, 0, 0, 0);
+      followingPreviewRef.current = true;
+      setSelectedDate(day);
+    },
+    [isMobile, viewMode, weekDays, selectedDays],
+  );
+
+  // Going to another day or view leaves the open event behind: its sheet
+  // closes, as the desktop popover does on a click elsewhere. Read by its key:
+  // the same day is set again when the header's date picker catches up.
+  const selectedDayKey = dayKey(selectedDate);
+  useEffect(() => {
+    const following = followingPreviewRef.current;
+    followingPreviewRef.current = false;
+    if (following || !isMobile || !previewEntry || dragActiveRef.current) return;
+    const days = eventDayKeys(
+      previewEntry.scheduledAt,
+      previewEntry.duration || 60,
+    );
+    const shown = viewMode === "week" ? weekDays : selectedDays;
+    if (
+      viewMode === "agenda" ||
+      !shown.some((day) => days.includes(dayKey(day)))
+    ) {
+      closePreviewNow();
+    }
+    // Only a change of what is shown closes it, not a change of the event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDayKey, viewMode]);
+
+  // Bring the open event into the part of the grid above the sheet: all of it
+  // when it opens, and back into view when an edit moved it out.
+  const openId = draftEvent ? "__draft__" : (previewEntry?.id ?? null);
+  const openStart = draftEvent?.scheduledAt ?? previewEntry?.scheduledAt;
+  const openDuration = draftEvent?.duration ?? previewEntry?.duration;
+  const revealedRef = useRef<string | null>(null);
+  const followedRef = useRef<{ id: string; start: string } | null>(null);
+  useEffect(() => {
+    if (!gridUnderSheet || !openId || !openStart) {
+      revealedRef.current = null;
+      followedRef.current = null;
+      return;
+    }
+    const before = followedRef.current;
+    followedRef.current = { id: openId, start: openStart };
+    if (before?.id === openId && before.start !== openStart) {
+      followPreview(openStart);
+    }
+    const frame = requestAnimationFrame(() => {
+      const timeline = timelineRef.current;
+      const card = timeline?.querySelector("[data-open-card]");
+      if (!timeline || !card) return;
+      const view = `${openId} ${viewMode} ${selectedDayKey}`;
+      const opening = revealedRef.current !== view;
+      revealedRef.current = view;
+      const visible = getVisibleTimeline(timeline);
+      const { top, bottom, height } = card.getBoundingClientRect();
+      const room = visible.bottom - visible.top;
+      if (opening) {
+        if (
+          top >= visible.top + REVEAL_MARGIN_PX &&
+          bottom <= visible.bottom - REVEAL_MARGIN_PX
+        ) {
+          return;
+        }
+      } else {
+        const shown =
+          Math.min(bottom, visible.bottom) - Math.max(top, visible.top);
+        if (shown >= Math.min(height, 44)) return;
+      }
+      // A little of the hours before it when it fits; a long event starts near
+      // the top instead.
+      const offset = Math.max(
+        height > room ? REVEAL_LONG_TOP_PX : REVEAL_MARGIN_PX,
+        Math.min(72, room - height - REVEAL_MARGIN_PX),
+      );
+      timeline.scrollTo({
+        top: Math.max(0, timeline.scrollTop + top - visible.top - offset),
+        behavior: "smooth",
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [
+    gridUnderSheet,
+    openId,
+    openStart,
+    openDuration,
+    viewMode,
+    selectedDate,
+    selectedDayKey,
+    followPreview,
+    getVisibleTimeline,
+  ]);
+
+  // Phone: a tap beside the open event closes its half-open sheet, as a tap on
+  // the dimmed page closes a tall one. A new page stays: it would be lost. The
+  // press has to start on the grid too: a tap that closed a menu of the sheet
+  // can end there.
+  const gridPressRef = useRef(false);
+  const isBesideEvents = (e: React.SyntheticEvent) => {
+    const target = e.target as Element;
+    return (
+      e.currentTarget.contains(target) &&
+      !target.closest(
+        `.${style.eventCard}, .${style.edgeHandle}, .${style.weekHeaderSticky}`,
+      )
+    );
+  };
+  function handleTimelinePress(e: React.PointerEvent) {
+    gridPressRef.current = isBesideEvents(e);
+  }
+  function handleTimelineTap(e: React.MouseEvent) {
+    const pressed = gridPressRef.current;
+    gridPressRef.current = false;
+    if (!pressed || !gridUnderSheet || draftEvent || !isBesideEvents(e)) return;
+    handlePreviewClose();
+  }
+  const timelineProps = {
+    ref: timelineRef,
+    onPointerDown: handleTimelinePress,
+    onClick: handleTimelineTap,
+    // Room to scroll the last hours up above the sheet.
+    style: gridUnderSheet
+      ? { paddingBottom: `${PEEK_SHEET_FRACTION * 100}dvh`, transition: "none" }
+      : undefined,
+  };
+
   // ── Undo / redo for calendar-level edits ──
   // Only what the calendar itself does to a page: moves, resizes, creations,
   // duplications, archives, reschedules. Body text typed inside an event's
@@ -752,8 +945,11 @@ export default function CalendarPage() {
         undo: () => updatePage({ id: pageId, ...before }),
         redo: () => updatePage({ id: pageId, ...after }),
       });
+      // The new day may be past what the grid has loaded, so it is followed
+      // from here and not only from the entry.
+      if (after.scheduledAt) followPreview(after.scheduledAt);
     },
-    [recordUndo, updatePage, t],
+    [recordUndo, updatePage, followPreview, t],
   );
 
   const handlePreviewTaskToggled = useCallback(
@@ -993,20 +1189,10 @@ export default function CalendarPage() {
       ) as HTMLElement | null;
       if (el) {
         setPreviewAnchor(el.getBoundingClientRect());
-        // On mobile the draft sheet covers the lower part of the grid, so scroll
-        // the new event up near the top of the timeline where it stays visible
-        // (and draggable) above the sheet.
-        const timeline = timelineRef.current;
-        if (isMobile && timeline && !draftEvent.allDay) {
-          const cardRect = el.getBoundingClientRect();
-          const tlRect = timeline.getBoundingClientRect();
-          const target = timeline.scrollTop + (cardRect.top - tlRect.top) - 72;
-          timeline.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
-        }
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [draftEvent, previewAnchor, isMobile]);
+  }, [draftEvent, previewAnchor]);
 
   const draftSnapshotRef = useRef<{
     blocks?: Block[];
@@ -1163,8 +1349,17 @@ export default function CalendarPage() {
 
   function getLaidOutPages(dayPages: ICalendarPage[], day: Date) {
     const displayPages = dayPages.map((page) =>
-      resize?.pageId === page.id && resizeDuration !== null
-        ? { ...page, duration: resizeDuration }
+      resize?.pageId === page.id && resizeTimes
+        ? {
+            ...page,
+            duration: resizeTimes.duration,
+            ...(resize.edge === "start" && {
+              scheduledAt: minutesOnDayToIso(
+                resize.day,
+                resizeTimes.startMinutes,
+              ),
+            }),
+          }
         : page,
     );
     const transientIntervals = getTransientIntervalsForDay(day);
@@ -1551,14 +1746,35 @@ export default function CalendarPage() {
     setDragDuplicate(false);
   }
 
-  // ── Resize (bottom handle drag) ──
+  // ── Resize (drag the end, or on a phone either edge) ──
   const [resize, setResize] = useState<ResizeState | null>(null);
-  const [resizeDuration, setResizeDuration] = useState<number | null>(null);
+  const [resizeTimes, setResizeTimes] = useState<ResizeTimes | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
-  const resizeDurationRef = useRef<number | null>(null);
+  const resizeTimesRef = useRef<ResizeTimes | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
 
-  function handleResizeStart(pageId: string, e: React.PointerEvent, day: Date) {
+  // Put the dragged edge where the pointer is, counting what has scrolled by.
+  function resizeToPointer(clientY: number) {
+    const r = resizeRef.current;
+    if (!r) return;
+    const scrollDelta =
+      (timelineRef.current?.scrollTop ?? r.startScrollTop) - r.startScrollTop;
+    const next = resizeEvent(
+      r.edge,
+      r.originalStartMin,
+      r.originalDuration,
+      pxToMinutes(clientY - r.startY + scrollDelta, hourHeightRef.current),
+    );
+    resizeTimesRef.current = next;
+    setResizeTimes(next);
+  }
+
+  function handleResizeStart(
+    pageId: string,
+    e: React.PointerEvent,
+    day: Date,
+    edge: ResizeEdge,
+  ) {
     const page = timedPages.find((p) => p.id === pageId);
     if (!page) return;
     e.preventDefault();
@@ -1568,17 +1784,22 @@ export default function CalendarPage() {
 
     const state: ResizeState = {
       pageId,
+      edge,
+      day,
       originalDuration: page.duration || 60,
       originalStartMin: pageStartMinOnDay(page, day),
       startY: e.clientY,
       startScrollTop: timelineRef.current?.scrollTop ?? 0,
     };
-    const dur = page.duration || 60;
+    const times: ResizeTimes = {
+      startMinutes: state.originalStartMin,
+      duration: state.originalDuration,
+    };
 
     resizeRef.current = state;
-    resizeDurationRef.current = dur;
+    resizeTimesRef.current = times;
     setResize(state);
-    setResizeDuration(dur);
+    setResizeTimes(times);
     interactionPointerRef.current = { x: e.clientX, y: e.clientY };
 
     // Clean up any previous listeners
@@ -1591,57 +1812,55 @@ export default function CalendarPage() {
     }
 
     function handlePointerMove(ev: PointerEvent) {
-      const r = resizeRef.current;
-      if (!r) return;
-      const scrollDelta =
-        (timelineRef.current?.scrollTop ?? r.startScrollTop) - r.startScrollTop;
-      const deltaPx = snapPx(
-        ev.clientY - r.startY + scrollDelta,
-        hourHeightRef.current,
-      );
-      const deltaMin = pxToMinutes(deltaPx, hourHeightRef.current);
-      const newDuration = Math.max(
-        MIN_DRAG_MINUTES,
-        r.originalDuration + deltaMin,
-      );
-      const maxDuration = maxResizeMinutes(r.originalStartMin);
-      const clamped = Math.min(newDuration, maxDuration);
-      resizeDurationRef.current = clamped;
-      setResizeDuration(clamped);
+      resizeToPointer(ev.clientY);
     }
 
     function handlePointerUp() {
       const r = resizeRef.current;
-      const d = resizeDurationRef.current;
-      if (r && d !== null && d !== r.originalDuration) {
-        if (r.pageId === "__draft__") {
-          setDraftEvent((prev) => (prev ? { ...prev, duration: d } : prev));
-        } else if (isOccurrence(page)) {
-          void rescheduleOccurrence(
-            page,
-            { duration: d },
-            {
+      const times = resizeTimesRef.current;
+      if (page && r && times && times.duration !== r.originalDuration) {
+        // Dragging the start moves the event as well as stretching it.
+        const movesStart = r.edge === "start";
+        const after = {
+          duration: times.duration,
+          ...(movesStart && {
+            scheduledAt: minutesOnDayToIso(r.day, times.startMinutes),
+          }),
+        };
+        const before = {
+          duration: r.originalDuration,
+          ...(movesStart && { scheduledAt: page.scheduledAt }),
+        };
+        const messages = movesStart
+          ? {
+              undoMessage: t(
+                "calendar.undo.rescheduleUndone",
+                "Previous time restored",
+              ),
+              redoMessage: t(
+                "calendar.undo.rescheduleRedone",
+                "Time changed again",
+              ),
+            }
+          : {
               undoMessage: t("calendar.undo.resizeUndone", "Duration restored"),
               redoMessage: t(
                 "calendar.undo.resizeRedone",
                 "Duration changed again",
               ),
-            },
-          );
+            };
+        if (r.pageId === "__draft__") {
+          changeDraft(after);
+        } else if (isOccurrence(page)) {
+          void rescheduleOccurrence(page, after, messages);
         } else {
           const resizedId = r.pageId;
-          const previousDuration = r.originalDuration;
-          updatePage({ id: resizedId, duration: d });
+          updatePage({ id: resizedId, ...after });
           recordUndo({
-            undoMessage: t("calendar.undo.resizeUndone", "Duration restored"),
-            redoMessage: t(
-              "calendar.undo.resizeRedone",
-              "Duration changed again",
-            ),
+            ...messages,
             pageId: resizedId,
-            undo: () =>
-              updatePage({ id: resizedId, duration: previousDuration }),
-            redo: () => updatePage({ id: resizedId, duration: d }),
+            undo: () => updatePage({ id: resizedId, ...before }),
+            redo: () => updatePage({ id: resizedId, ...after }),
           });
         }
       }
@@ -1650,9 +1869,9 @@ export default function CalendarPage() {
 
     function resetResize() {
       resizeRef.current = null;
-      resizeDurationRef.current = null;
+      resizeTimesRef.current = null;
       setResize(null);
-      setResizeDuration(null);
+      setResizeTimes(null);
       interactionPointerRef.current = null;
       cleanup();
     }
@@ -2120,17 +2339,38 @@ export default function CalendarPage() {
       const pointer = interactionPointerRef.current;
       if (timeline && pointer) {
         const rect = timeline.getBoundingClientRect();
-        const edgeSize = Math.min(80, rect.height / 3);
+        const { top, bottom } = getVisibleTimeline(timeline);
+        // Only a few hours show above a sheet: a thin edge and a slow scroll, or
+        // the day would fly by.
+        const overSheet = gridUnderSheetRef.current;
+        const edgeSize = Math.min(overSheet ? 40 : 80, (bottom - top) / 3);
+        const maxSpeed = overSheet ? 4 : 20;
         let speed = 0;
 
         if (pointer.x >= rect.left && pointer.x <= rect.right) {
-          if (pointer.y < rect.top + edgeSize) {
+          if (pointer.y < top + edgeSize) {
             speed =
-              -20 * Math.min(1, (rect.top + edgeSize - pointer.y) / edgeSize);
-          } else if (pointer.y > rect.bottom - edgeSize) {
+              -maxSpeed * Math.min(1, (top + edgeSize - pointer.y) / edgeSize);
+          } else if (pointer.y > bottom - edgeSize) {
             speed =
-              20 *
-              Math.min(1, (pointer.y - (rect.bottom - edgeSize)) / edgeSize);
+              maxSpeed *
+              Math.min(1, (pointer.y - (bottom - edgeSize)) / edgeSize);
+          }
+        }
+        // The stretch above a sheet is short, so a handle is often taken hold
+        // of right at its edge: scroll only the way the finger has gone.
+        if (overSheet && resizeRef.current) {
+          const moved = pointer.y - resizeRef.current.startY;
+          // At its shortest the event stops, and the day stops with it.
+          const shortest =
+            resizeTimesRef.current?.duration === MIN_DRAG_MINUTES &&
+            (resizeRef.current.edge === "end" ? speed < 0 : speed > 0);
+          if (
+            shortest ||
+            Math.abs(moved) < 8 ||
+            Math.sign(moved) !== Math.sign(speed)
+          ) {
+            speed = 0;
           }
         }
 
@@ -2146,21 +2386,7 @@ export default function CalendarPage() {
               dragDeltaMinutesRef.current = minutes;
               setDragDeltaMinutes(minutes);
             } else if (resizeRef.current) {
-              const r = resizeRef.current;
-              const totalScrollDelta = timeline.scrollTop - r.startScrollTop;
-              const deltaMin = pxToMinutes(
-                snapPx(
-                  pointer.y - r.startY + totalScrollDelta,
-                  hourHeightRef.current,
-                ),
-                hourHeightRef.current,
-              );
-              const duration = Math.min(
-                Math.max(MIN_DRAG_MINUTES, r.originalDuration + deltaMin),
-                maxResizeMinutes(r.originalStartMin),
-              );
-              resizeDurationRef.current = duration;
-              setResizeDuration(duration);
+              resizeToPointer(pointer.y);
             } else if (createDrag) {
               updateCreateAtPointer(pointer.y);
             }
@@ -2641,6 +2867,10 @@ export default function CalendarPage() {
 
   // ── Render helpers ──
 
+  // Phone: the open event can be stretched from either end.
+  const hasEdgeHandles = (id: string) =>
+    gridUnderSheet && id === (draftEvent ? "__draft__" : previewPageId);
+
   function renderHourLines() {
     return Array.from({ length: TOTAL_HOURS }, (_, hour) => (
       <div
@@ -2684,6 +2914,7 @@ export default function CalendarPage() {
             compact={viewMode === "week"}
             isDraft={page.id === "__draft__"}
             selected={page.id === previewPageId}
+            edgeHandles={hasEdgeHandles(page.id)}
           />
         ))}
 
@@ -2804,6 +3035,14 @@ export default function CalendarPage() {
     } else if (createDrag && days.some((d) => isSameDay(d, createDrag.date))) {
       start = createDrag.startMinutes;
       end = createDrag.endMinutes;
+    } else if (
+      isMobile &&
+      resize &&
+      resizeTimes &&
+      days.some((d) => isSameDay(d, resize.day))
+    ) {
+      start = Math.max(0, resizeTimes.startMinutes);
+      end = resizeTimes.startMinutes + resizeTimes.duration;
     } else {
       return [];
     }
@@ -3210,7 +3449,7 @@ export default function CalendarPage() {
               </div>
             )}
             {allDayRow(selectedDays)}
-            <div className={style.timeline} ref={timelineRef}>
+            <div className={style.timeline} {...timelineProps}>
               <div
                 className={style.swipeStrip}
                 /* Day view pans between days on a horizontal drag, so the
@@ -3293,6 +3532,7 @@ export default function CalendarPage() {
                           onToggleDone={handleToggleDone}
                           isDraft={page.id === "__draft__"}
                           selected={page.id === previewPageId}
+                          edgeHandles={hasEdgeHandles(page.id)}
                         />
                       ))}
 
@@ -3358,17 +3598,19 @@ export default function CalendarPage() {
 
                       {/* Resize ghost time label */}
                       {resize &&
-                        resizeDuration !== null &&
+                        resizeTimes &&
                         (() => {
-                          const endMin =
-                            resize.originalStartMin + resizeDuration;
-                          const top = (endMin / 60) * hourHeight;
+                          const edgeMin =
+                            resize.edge === "start"
+                              ? resizeTimes.startMinutes
+                              : resizeTimes.startMinutes + resizeTimes.duration;
+                          const top = (edgeMin / 60) * hourHeight;
                           return (
                             <div
                               className={style.resizeTimeLabel}
                               style={{ top }}
                             >
-                              {formatTime(endMin)}
+                              {formatTime(edgeMin)}
                             </div>
                           );
                         })()}
@@ -3467,7 +3709,7 @@ export default function CalendarPage() {
           /* ── Week View ── */
           <>
             {isMobile && monthOpen && phoneMonth}
-            <div className={style.timeline} ref={timelineRef}>
+            <div className={style.timeline} {...timelineProps}>
               <div className={style.weekHeaderSticky}>
                 <div className={style.weekHeader}>
                   {weekCorner}
@@ -3545,6 +3787,7 @@ export default function CalendarPage() {
         sidebarMode={sidebarMode ?? false}
         onSidebarModeChange={setSidebarMode}
         notesElsewhere={isAgenda && agendaSplit}
+        overGrid={previewOverGrid}
         onDuplicate={() => {
           if (previewPageId)
             void duplicatePage(previewPageId, { select: true });

@@ -399,6 +399,43 @@ export function maxResizeMinutes(startMinutesOnDay: number): number {
   return Math.min(MINUTES_PER_DAY - startMinutesOnDay, MINUTES_PER_DAY);
 }
 
+/** Which edge of an event a resize drags. */
+export type ResizeEdge = "start" | "end";
+
+/**
+ * An event's start (in minutes from the start of the day it is drawn on) and
+ * length after one of its edges was dragged by `deltaMinutes`.
+ *
+ * The end moves in whole snap steps and the start stays. The start lands on
+ * the snap grid and the end stays: it can't pass the end, leave the day, or
+ * make the event longer than a day.
+ */
+export function resizeEvent(
+  edge: ResizeEdge,
+  startMinutes: number,
+  duration: number,
+  deltaMinutes: number,
+): { startMinutes: number; duration: number } {
+  const steps = Math.round(deltaMinutes / SNAP_MINUTES);
+  if (steps === 0) return { startMinutes, duration };
+  if (edge === "end") {
+    return {
+      startMinutes,
+      duration: Math.min(
+        Math.max(MIN_DRAG_MINUTES, duration + steps * SNAP_MINUTES),
+        maxResizeMinutes(startMinutes),
+      ),
+    };
+  }
+  const end = startMinutes + duration;
+  const start = Math.max(
+    0,
+    end - MINUTES_PER_DAY,
+    Math.min(snapStartMin(startMinutes + deltaMinutes), end - MIN_DRAG_MINUTES),
+  );
+  return { startMinutes: start, duration: end - start };
+}
+
 export function dayKey(date: Date): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }

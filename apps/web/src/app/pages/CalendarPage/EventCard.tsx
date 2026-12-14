@@ -35,6 +35,7 @@ import {
   formatTime,
   getEventLaneInsets,
   type CalendarEventLayout,
+  type ResizeEdge,
 } from "./utils";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
 import useMobileLayout from "../../hooks/useMobileLayout";
@@ -65,12 +66,18 @@ export function EventCard({
   compact,
   isDraft,
   selected,
+  edgeHandles,
   hourHeight = DEFAULT_HOUR_HEIGHT,
 }: {
   page: ICalendarPage;
   /** The day this card draws; an event past midnight gets one card per day. */
   day: Date;
-  onResizeStart: (pageId: string, e: React.PointerEvent, day: Date) => void;
+  onResizeStart: (
+    pageId: string,
+    e: React.PointerEvent,
+    day: Date,
+    edge: ResizeEdge,
+  ) => void;
   onEventClick: (pageId: string, rect: DOMRect) => void;
   onDuplicate?: (pageId: string) => void;
   onDelete?: (pageId: string) => void;
@@ -81,6 +88,11 @@ export function EventCard({
   isDraft?: boolean;
   /** The event whose preview is open: it gets a ring in its own colour. */
   selected?: boolean;
+  /**
+   * Phone: show a round handle on the card's start and end. Only the open
+   * event has them, so scrolling past the others can't resize one.
+   */
+  edgeHandles?: boolean;
   hourHeight?: number;
 }) {
   const { t } = useTranslation();
@@ -175,7 +187,9 @@ export function EventCard({
   const titleFontSize = tight ? "0.65rem" : phoneWeek ? "0.7rem" : undefined;
   const titleMathSize = tight ? 10 : phoneWeek ? 11 : 12;
 
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; slop: number } | null>(
+    null,
+  );
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   // The card keeps `touch-action: none` so the browser can't steal the gesture
@@ -216,6 +230,7 @@ export function EventCard({
         isTask && page.done && style.eventCardDone,
       )}
       {...(isDraft ? { "data-draft-card": "" } : {})}
+      {...(isDraft || selected ? { "data-open-card": "" } : {})}
       {...(showTimeSeparate ? { "data-roomy": "" } : {})}
       {...(dotOnly
         ? {
@@ -238,7 +253,10 @@ export function EventCard({
       {...listeners}
       {...attributes}
       onPointerDown={(e) => {
-        pointerStartRef.current = { x: e.clientX, y: e.clientY };
+        // A browser may move a finger's click onto the nearest thing to tap, so
+        // it can land a little away from where the finger went down.
+        const slop = e.pointerType === "mouse" ? 5 : 15;
+        pointerStartRef.current = { x: e.clientX, y: e.clientY, slop };
       }}
       onTouchStart={(e) => {
         stopFling();
@@ -290,7 +308,8 @@ export function EventCard({
         if (!pointerStartRef.current) return;
         const dx = e.clientX - pointerStartRef.current.x;
         const dy = e.clientY - pointerStartRef.current.y;
-        if (Math.abs(dx) < 5 && Math.abs(dy) < 5) {
+        const { slop } = pointerStartRef.current;
+        if (Math.abs(dx) < slop && Math.abs(dy) < slop) {
           const card = (e.currentTarget as HTMLElement).getBoundingClientRect();
           onEventClick(page.id, card);
         }
@@ -351,7 +370,7 @@ export function EventCard({
           tracks the card height and disappears once only a dot is left. The
           piece before midnight ends at the day's edge, not the event's end, so
           only the last piece can be resized. */}
-      {!dotOnly && !continuesAfter && (
+      {!dotOnly && !continuesAfter && !edgeHandles && (
         <div
           className={style.resizeHandle}
           style={
@@ -359,7 +378,7 @@ export function EventCard({
           }
           onPointerDown={(e) => {
             e.stopPropagation();
-            onResizeStart(page.id, e, day);
+            onResizeStart(page.id, e, day, "end");
           }}
           // A press fires more than pointerdown (handled above): touchstart on
           // touch, mousedown with a mouse. Either one bubbling to the card trips
@@ -371,38 +390,82 @@ export function EventCard({
     </div>
   );
 
-  if (isDraft || !onDuplicate || !onDelete) return card;
+  // The handles stand on the card's edges, half outside it, so they are its
+  // neighbours rather than its children: the card clips what it holds. The
+  // piece of an event at midnight has no handle on the cut side.
+  const handles =
+    edgeHandles && !isDragging ? (
+      <div
+        className={style.edgeHandles}
+        style={{
+          top,
+          height,
+          ["--event-color" as string]: accentColor,
+          ["--handle-reach" as string]: `${Math.min(14, height / 2)}px`,
+          ...getEventLaneInsets(layout, !!compact),
+        }}
+        aria-hidden
+      >
+        {(["start", "end"] as const).map((edge) =>
+          (edge === "start" ? continuesBefore : continuesAfter) ? null : (
+            <div
+              key={edge}
+              className={style.edgeHandle}
+              data-edge={edge}
+              // A sideways start here must not open the sidebar.
+              data-drawer-swipe="off"
+              onPointerDown={(e) => onResizeStart(page.id, e, day, edge)}
+              // Keep the press from the day swipe and the long-press create.
+              onTouchStart={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+            />
+          ),
+        )}
+      </div>
+    ) : null;
+
+  if (isDraft || !onDuplicate || !onDelete) {
+    return (
+      <>
+        {card}
+        {handles}
+      </>
+    );
+  }
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem
-          onSelect={() => {
-            const rect = cardRef.current?.getBoundingClientRect();
-            if (rect) onEventClick(page.id, rect);
-          }}
-        >
-          <Pencil />
-          {t("common.edit", "Edit")}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => onDuplicate(page.id)}>
-          <Copy />
-          {t("calendar.duplicateEvent", "Duplicate page")}
-        </ContextMenuItem>
-        {isTask && onToggleDone && (
-          <ContextMenuItem onSelect={() => onToggleDone(page.id)}>
-            {page.done ? <Square /> : <SquareCheck />}
-            {doneLabel}
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            onSelect={() => {
+              const rect = cardRef.current?.getBoundingClientRect();
+              if (rect) onEventClick(page.id, rect);
+            }}
+          >
+            <Pencil />
+            {t("common.edit", "Edit")}
           </ContextMenuItem>
-        )}
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => onDelete(page.id)}>
-          <Archive />
-          {t("calendar.archiveEvent", "Archive page")}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+          <ContextMenuItem onSelect={() => onDuplicate(page.id)}>
+            <Copy />
+            {t("calendar.duplicateEvent", "Duplicate page")}
+          </ContextMenuItem>
+          {isTask && onToggleDone && (
+            <ContextMenuItem onSelect={() => onToggleDone(page.id)}>
+              {page.done ? <Square /> : <SquareCheck />}
+              {doneLabel}
+            </ContextMenuItem>
+          )}
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => onDelete(page.id)}>
+            <Archive />
+            {t("calendar.archiveEvent", "Archive page")}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      {handles}
+    </>
   );
 }
 

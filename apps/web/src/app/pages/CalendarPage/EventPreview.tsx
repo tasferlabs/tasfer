@@ -262,6 +262,7 @@ export function EventPreview({
   sidebarMode,
   onSidebarModeChange,
   notesElsewhere = false,
+  overGrid = false,
   onDuplicate,
   draft,
   onDraftSave,
@@ -303,6 +304,12 @@ export function EventPreview({
    * open in two editors at once.
    */
   notesElsewhere?: boolean;
+  /**
+   * Phone: the sheet stands over the hour grid, with the event drawn on it. It
+   * opens half way and leaves the grid usable, so the event can be moved and
+   * resized there while its sheet is open.
+   */
+  overGrid?: boolean;
   // Duplicate the currently-previewed event into a new page and select it.
   onDuplicate?: (pageId: string) => void;
   draft?: DraftEvent | null;
@@ -1699,7 +1706,9 @@ export function EventPreview({
       pageId={pageId}
       onContentChange={handleContentChange}
       className="h-full"
-      autoFocus
+      // A half-open sheet waits for a tap on the text: focus would raise the
+      // keyboard and the sheet over the event.
+      autoFocus={!(isMobile && overGrid)}
       padding={editorPadding}
       blockStyleOverrides={editorBlockStyleOverrides}
       placeholderOverrides={previewPlaceholderOverrides}
@@ -2390,16 +2399,17 @@ export function EventPreview({
       </div>
     );
 
-    // A task keeps the sheet that leaves the editor's touches alone; a page's
-    // sheet is only rows, so it is a drawer as tall as what is in it.
-    if (isTask) {
+    // Over the hour grid the sheet opens half way. Elsewhere a task keeps the
+    // sheet that leaves the editor's touches alone; a page's sheet is only
+    // rows, so it is a drawer as tall as what is in it.
+    if (isTask || overGrid) {
       return (
         <BottomSheet
           open={isActive}
           onOpenChange={(open) => {
             if (!open) handleClose();
           }}
-          variant="sheet"
+          variant={overGrid ? "peek" : "sheet"}
           className="p-0"
         >
           {top(

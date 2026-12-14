@@ -22,9 +22,10 @@ import { useKeyboardMotion } from "@/app/hooks/useKeyboardInset";
 // Detents (snap points), as fractions of the viewport height:
 //   • "peek"  — [compact, full]. Opens compact so the grid behind it stays
 //     visible and interactive; drag the sheet up to snap to full and edit
-//     everything by hand. Used for the new-event draft.
+//     everything by hand. Used for the new-event draft, and for an event opened
+//     from the hour grid.
 //   • "sheet" — [tall]. A single tall detent with a dimmed backdrop (tap to
-//     close). Used for previewing an existing event.
+//     close). Used for an event with no hour grid behind it.
 //
 // Once raised (by dragging up, or by focusing a keyboard field — see below), the
 // sheet STAYS raised; it only collapses on an explicit downward drag. The soft
@@ -116,7 +117,9 @@ function scrollableConsumes(
   return false;
 }
 
-const PEEK_SNAPS = [0.46, 0.92];
+/** How much of the screen a resting `peek` sheet covers, from the bottom. */
+export const PEEK_SHEET_FRACTION = 0.46;
+const PEEK_SNAPS = [PEEK_SHEET_FRACTION, 0.92];
 const SHEET_SNAPS = [0.85];
 
 /**
@@ -266,15 +269,18 @@ export function BottomSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Re-fit the sheet to its detent when the screen size actually changes
-  // (rotation) — not the keyboard, which no longer changes innerHeight. Animated,
-  // not an instant set, so the adjustment is smooth. Skipped mid-drag.
+  // Re-fit the sheet to its detent when the detents change: the screen size
+  // (rotation) — not the keyboard, which no longer changes innerHeight — or the
+  // variant of an open sheet. Animated, not an instant set, so the adjustment
+  // is smooth. Skipped mid-drag.
   React.useEffect(() => {
     if (!draggingRef.current) {
-      animateHeight(resolveHeight(snapIndex));
+      const index = Math.min(snapIndex, snaps.length - 1);
+      setSnapIndex(index);
+      animateHeight(resolveHeight(index));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vh]);
+  }, [snaps]);
 
   // Raise a peek sheet to full once a keyboard-raising field inside it focuses,
   // but a beat LATER (KEYBOARD_RAISE_DELAY) rather than in the focus handler: the
@@ -293,6 +299,8 @@ export function BottomSheet({
     return () => clearTimeout(id);
   }, [inputFocused, isFull, lastIndex]);
 
+  const openRef = React.useRef(open);
+  openRef.current = open;
   const requestClose = React.useCallback(() => {
     if (dismissible) onOpenChange(false);
   }, [dismissible, onOpenChange]);
@@ -485,6 +493,11 @@ export function BottomSheet({
       (cur < snaps[0] - DISMISS_DRAG || v > DISMISS_FLICK)
     ) {
       requestClose();
+      // The host may ask before closing. While it does, the sheet rests at its
+      // detent again instead of staying where the finger left it.
+      requestAnimationFrame(() => {
+        if (openRef.current) snapTo(0);
+      });
       return;
     }
     snapTo(nearest);

@@ -23,9 +23,57 @@ import {
   maxResizeMinutes,
   pageStartMinOnDay,
   pxToMinutes,
+  resizeEvent,
   snapPx,
 } from "./utils";
 import type { ICalendarPage } from "../../api/pages.api";
+
+describe("resizeEvent", () => {
+  it("moves the end in snap steps and keeps the start", () => {
+    expect(resizeEvent("end", 600, 60, 34)).toEqual({
+      startMinutes: 600,
+      duration: 90,
+    });
+    expect(resizeEvent("end", 600, 60, -300).duration).toBe(15);
+    expect(resizeEvent("end", 23 * 60, 30, 300).duration).toBe(60);
+  });
+
+  it("moves the start onto the grid and keeps the end", () => {
+    expect(resizeEvent("start", 600, 60, -34)).toEqual({
+      startMinutes: 570,
+      duration: 90,
+    });
+    expect(resizeEvent("start", 605, 55, -15)).toEqual({
+      startMinutes: 585,
+      duration: 75,
+    });
+  });
+
+  it("keeps the start on its day and before the end", () => {
+    expect(resizeEvent("start", 60, 60, -300)).toEqual({
+      startMinutes: 0,
+      duration: 120,
+    });
+    expect(resizeEvent("start", 600, 60, 300)).toEqual({
+      startMinutes: 645,
+      duration: 15,
+    });
+  });
+
+  it("never stretches an event past midnight beyond a day", () => {
+    expect(resizeEvent("start", 1380, 180, -1380)).toEqual({
+      startMinutes: 120,
+      duration: 1440,
+    });
+  });
+
+  it("leaves an event alone until the drag covers half a step", () => {
+    expect(resizeEvent("start", 607, 10, 5)).toEqual({
+      startMinutes: 607,
+      duration: 10,
+    });
+  });
+});
 
 describe("layoutCalendarIntervals", () => {
   it("keeps separate events at full width", () => {

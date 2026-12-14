@@ -2010,6 +2010,63 @@ button.previewRowText:disabled {
   opacity: 0.6 !important;
 }
 
+/* Phone: the open event's two handles, a ring on its start and one on its end.
+   They stand on opposite sides, so a short event keeps them apart. */
+.edgeHandles {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* A finger-sized box around each ring. It reaches away from the event and only
+   `--handle-reach` into it, which leaves the card itself to drag and to tap. */
+.edgeHandle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.edgeHandle[data-edge="start"] {
+  top: calc(var(--handle-reach) - 44px);
+  inset-inline-end: 2px;
+}
+
+.edgeHandle[data-edge="end"] {
+  bottom: calc(var(--handle-reach) - 44px);
+  inset-inline-start: 2px;
+}
+
+.edgeHandle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2.5px solid var(--event-color);
+  border-radius: 50%;
+  background-color: var(--background);
+  box-sizing: border-box;
+}
+
+.edgeHandle[data-edge="start"]::after {
+  bottom: var(--handle-reach);
+  transform: translate(-50%, 50%);
+}
+
+.edgeHandle[data-edge="end"]::after {
+  top: var(--handle-reach);
+  transform: translate(-50%, -50%);
+}
+
+/* A week's columns are about as wide as one handle: centre both. */
+.weekColumn .edgeHandle {
+  inset-inline: 0;
+  width: auto;
+}
+
 /* ── Drop ghost (snapped preview on grid during move) ── */
 
 /* Where a dragged event will land: a grey dashed outline. Grey on purpose, so
@@ -2539,10 +2596,6 @@ button.previewRowText:disabled {
     inset-inline-start: 36px;
   }
 
-  .resizeHandle {
-    display: none;
-  }
-
   .weekHeader {
     --time-col: 40px;
   }
@@ -2590,8 +2643,25 @@ button.previewRowText:disabled {
     align-self: flex-start;
   }
 
+  /* An empty all-day row is a full tap target: the day names right above it
+     open the day, so a near miss would change the view. */
+  .allDayGrid {
+    min-height: 44px;
+  }
+
+  .allDayLabel {
+    padding-top: 14px;
+  }
+
+  /* Over the row's 2px of padding too, so every part of it takes the tap. */
+  .allDayCell {
+    margin-block: -2px;
+  }
+
   /* A finger needs more of a chip than a pointer does. */
   .allDayChip {
+    /* Keeps its own height when the row is taller than one lane. */
+    align-self: center;
     min-height: 28px;
     /* A week's columns are narrow: less padding, more of the title. */
     padding: 0 5px;
@@ -2806,11 +2876,16 @@ button.previewRowText:disabled {
     pointer-events: none;
   }
 
+  /* Resizing is done with the open event's two handles (`.edgeHandles`). */
+  .resizeHandle {
+    display: none;
   }
 
-  /* Room under the last hour for the floating button. */
+  /* Room under the last hour for the floating button. An open sheet asks for
+     more; the room goes away gradually so the day doesn't jump on close. */
   .timeline {
     padding-bottom: 110px;
+    transition: padding-bottom 0.3s;
   }
 
   /* The day grid: 20px in from the screen edges, hour labels at its start,
