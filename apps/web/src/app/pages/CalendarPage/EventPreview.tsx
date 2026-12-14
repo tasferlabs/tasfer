@@ -357,6 +357,15 @@ export function EventPreview({
   const prefillGoneRef = useRef(new Set<string>());
   // Whether the user has picked this draft's space themselves.
   const draftSpaceTouchedRef = useRef(false);
+  // The clock time and length an event had when it was switched to all day,
+  // so switching back returns them. Kept for the last one switched only.
+  const timeBeforeAllDayRef = useRef<{
+    key: string | null;
+    allDayAt: number;
+    hour: number;
+    minute: number;
+    duration: number | null;
+  } | null>(null);
   const [draftIsTask, setDraftIsTask] = useState(true);
   const [draftSpaceId, setDraftSpaceId] = useState<string | null>(firstSpaceId);
   const [draftReminder, setDraftReminder] = useState<
@@ -488,6 +497,8 @@ export function EventPreview({
       setDraftRecurrence(null);
       draftFilledRef.current.fields = false;
       draftSpaceTouchedRef.current = false;
+      // A new draft has no earlier time of its own to go back to.
+      if (!shownKey) timeBeforeAllDayRef.current = null;
       const pickSpace = () => {
         // A draft opens in the space the last one was filed under — on any of
         // the person's devices — not in whichever space the sidebar happens
@@ -1402,23 +1413,49 @@ export function EventPreview({
     }
   };
 
-  // Switching to all day keeps the day and takes all of it; switching back
-  // gives the day an hour at the start of the working day, as "c" does.
+  // Switching to all day keeps the day and takes all of it. Switching back
+  // returns the time and length it had before; one that was all day from the
+  // start gets an hour at the start of the working day, as "c" does.
   const handleAllDayChange = (allDay: boolean) => {
     const base = dateValue
       ? DateTime.fromISO(dateValue).setZone(tz)
       : DateTime.now().setZone(tz);
     if (!base.isValid) return;
     const dayStart = base.startOf("day");
+    const key = shownKey ?? (isDraft ? "draft" : null);
+    if (allDay && !isAllDay) {
+      timeBeforeAllDayRef.current = {
+        key,
+        allDayAt: dayStart.toMillis(),
+        hour: base.hour,
+        minute: base.minute,
+        duration: isDraft ? currentDuration : savedDuration,
+      };
+    }
+    // A repeating event can come back under another identity once the change
+    // went to its whole series, so it is also known by the day it was put on.
+    const kept = timeBeforeAllDayRef.current;
+    const before =
+      !allDay &&
+      kept &&
+      (kept.key === key || (!!occurrence && kept.allDayAt === base.toMillis()))
+        ? kept
+        : null;
     const scheduledAt = (
       allDay
         ? dayStart
-        : dayStart.plus({ minutes: KEYBOARD_CREATE_START_MINUTES })
+        : before
+          ? dayStart.set({ hour: before.hour, minute: before.minute })
+          : dayStart.plus({ minutes: KEYBOARD_CREATE_START_MINUTES })
     )
       .toUTC()
       .toISO();
     if (!scheduledAt) return;
-    const duration = allDay ? MINUTES_PER_DAY : KEYBOARD_CREATE_MINUTES;
+    const duration = allDay
+      ? MINUTES_PER_DAY
+      : before
+        ? before.duration
+        : KEYBOARD_CREATE_MINUTES;
     if (isDraft) {
       handleDraftScheduleChange(
         scheduledAt,
