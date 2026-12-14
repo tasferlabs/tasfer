@@ -111,10 +111,17 @@
 .todayButton:focus-visible,
 .todayButtonMobile:focus-visible,
 .viewMenuTrigger:focus-visible,
-.miniCalTrigger:focus-visible,
-.viewToggleButton:focus-visible {
+.miniCalTrigger:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 1px;
+}
+
+/* The parts of a switch touch, so a ring outside one is covered by the part
+   after it. Theirs is drawn inside. */
+.viewToggleButton:focus-visible,
+.previewTypeToggleButton:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
 }
 
 /* Phone: "Today" and the view menu, each its own capsule. The fill
@@ -679,7 +686,6 @@ button.doneBox::after {
 .previewCloseBtn:focus-visible,
 .previewDeleteIconBtn:focus-visible,
 .previewTaskInfoIcon:focus-visible,
-.previewTypeToggleButton:focus-visible,
 .draftSectionHeaderAction:focus-visible,
 .parentSearchClear:focus-visible {
   outline: 3px solid var(--ring);
