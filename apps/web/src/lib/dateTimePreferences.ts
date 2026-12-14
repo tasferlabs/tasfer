@@ -11,25 +11,29 @@ export type TimezonePreference = string;
 
 // ── The live source ──
 
-/** The four choices, as one value. */
+/** The choices, as one value. */
 export interface DateTimePrefs {
   timeFormat: TimeFormat;
   dateFormat: DateFormat;
   weekStart: WeekStart;
   timezone: TimezonePreference;
+  /** Whether the calendar names each week by its number. */
+  showWeekNumbers: boolean;
 }
 
 /**
  * What the formatters answer with before this person's choices have arrived —
  * and forever, in a host that never installs any (tests, the onboarding screen,
  * a story). Every field defers to the device except the week start, which has
- * no device answer to defer to.
+ * no device answer to defer to, and the week numbers, which stay off until
+ * asked for.
  */
 export const DEVICE_DATE_TIME_PREFS: DateTimePrefs = {
   timeFormat: "system",
   dateFormat: "system",
   weekStart: 1,
   timezone: "system",
+  showWeekNumbers: false,
 };
 
 /**
@@ -58,7 +62,8 @@ export function installDateTimePrefs(next: DateTimePrefs): void {
     next.timeFormat === current.timeFormat &&
     next.dateFormat === current.dateFormat &&
     next.weekStart === current.weekStart &&
-    next.timezone === current.timezone
+    next.timezone === current.timezone &&
+    next.showWeekNumbers === current.showWeekNumbers
   ) {
     return;
   }
@@ -93,6 +98,10 @@ export function getWeekStart(): WeekStart {
 
 export function getTimezone(): TimezonePreference {
   return current.timezone;
+}
+
+export function getShowWeekNumbers(): boolean {
+  return current.showWeekNumbers;
 }
 
 /** The IANA zone all dates are displayed in: the preference, or the device zone. */

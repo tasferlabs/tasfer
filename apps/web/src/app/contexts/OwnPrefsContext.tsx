@@ -92,6 +92,8 @@ export const OWN_PREF_KEYS = {
   dateTimeWeekStart: "dateTime.weekStart",
   /** An IANA zone id, or "system" to follow whichever device is reading. */
   dateTimeTimezone: "dateTime.timezone",
+  /** `boolean` — name each week by its number in the calendar; absent means off. */
+  dateTimeShowWeekNumbers: "dateTime.showWeekNumbers",
   /**
    * Key PREFIX: `calendar.parentUsage.<spaceId>.<deviceKey>` → which pages
    * that device files events under in that space (see `@/lib/parentUsage`).

@@ -24,6 +24,7 @@ const PREF_KEYS: Record<keyof DateTimePrefs, string> = {
   dateFormat: OWN_PREF_KEYS.dateTimeDateFormat,
   weekStart: OWN_PREF_KEYS.dateTimeWeekStart,
   timezone: OWN_PREF_KEYS.dateTimeTimezone,
+  showWeekNumbers: OWN_PREF_KEYS.dateTimeShowWeekNumbers,
 };
 
 /**
@@ -48,10 +49,11 @@ export function DateTimePrefsProvider({
   const dateFormat = useDateTimePref("dateFormat").value;
   const weekStart = useDateTimePref("weekStart").value;
   const timezone = useDateTimePref("timezone").value;
+  const showWeekNumbers = useDateTimePref("showWeekNumbers").value;
 
   const prefs = useMemo(
-    () => ({ timeFormat, dateFormat, weekStart, timezone }),
-    [timeFormat, dateFormat, weekStart, timezone],
+    () => ({ timeFormat, dateFormat, weekStart, timezone, showWeekNumbers }),
+    [timeFormat, dateFormat, weekStart, timezone, showWeekNumbers],
   );
 
   // Installed after the render rather than during it, because installing

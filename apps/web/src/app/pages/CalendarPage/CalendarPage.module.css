@@ -2169,9 +2169,19 @@ button.previewRowText:disabled {
   background-color: var(--background);
 }
 
+/* The corner over the hour labels. It holds the week's number when the
+   settings ask for it, set like the hour labels under it. */
 .weekTimeLabelSpacer {
   width: var(--time-col);
   flex-shrink: 0;
+  padding-inline-end: 8px;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  text-align: end;
+  white-space: nowrap;
+  user-select: none;
 }
 
 .dayHeaderDay,
@@ -2337,7 +2347,8 @@ button.previewRowText:disabled {
     --time-col: 40px;
   }
 
-  .allDayLabel {
+  .allDayLabel,
+  .weekTimeLabelSpacer {
     padding-inline-end: 4px;
   }
 
@@ -2390,8 +2401,14 @@ button.previewRowText:disabled {
   .timeLabel,
   .weekTimeLabel,
   .weekDragTime,
-  .resizeTimeLabel {
+  .resizeTimeLabel,
+  .weekTimeLabelSpacer {
     font-size: 12px;
+  }
+
+  /* The week's number sits on the row of day names, not between the rows. */
+  .weekHeader .weekTimeLabelSpacer {
+    align-self: flex-start;
   }
 
   /* A finger needs more of a chip than a pointer does. */

@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  DEVICE_DATE_TIME_PREFS,
+  installDateTimePrefs,
+} from "@/lib/dateTimePreferences";
 import {
   DEFAULT_HOUR_HEIGHT,
   allDayDayCount,
@@ -9,6 +13,7 @@ import {
   clipToDay,
   dayKey,
   eventDayKeys,
+  getWeekNumber,
   layoutAllDayRow,
   layoutCalendarIntervals,
   maxResizeMinutes,
@@ -200,5 +205,37 @@ describe("all-day row", () => {
     expect(allDayDayCount(3 * 24 * 60)).toBe(3);
     const [span] = layoutAllDayRow([page("a", 2026, 9, 13, 1, 2)], week);
     expect(span.endCol - span.startCol).toBe(1);
+  });
+});
+
+describe("getWeekNumber", () => {
+  afterEach(() => installDateTimePrefs(DEVICE_DATE_TIME_PREFS));
+
+  it("counts a Monday week the ISO way", () => {
+    installDateTimePrefs({ ...DEVICE_DATE_TIME_PREFS, weekStart: 1 });
+    expect(getWeekNumber(new Date(2026, 11, 14))).toBe(51);
+    // 2026 opens on a Thursday, so its first days are already week 1…
+    expect(getWeekNumber(new Date(2026, 0, 1))).toBe(1);
+    expect(getWeekNumber(new Date(2025, 11, 29))).toBe(1);
+    // …and it is a long year: 53 weeks, running into January 2027.
+    expect(getWeekNumber(new Date(2026, 11, 31))).toBe(53);
+    expect(getWeekNumber(new Date(2027, 0, 3))).toBe(53);
+    expect(getWeekNumber(new Date(2027, 0, 4))).toBe(1);
+  });
+
+  it("counts a Sunday week from the week 1 January is in", () => {
+    installDateTimePrefs({ ...DEVICE_DATE_TIME_PREFS, weekStart: 0 });
+    expect(getWeekNumber(new Date(2026, 0, 1))).toBe(1);
+    expect(getWeekNumber(new Date(2025, 11, 28))).toBe(1);
+    expect(getWeekNumber(new Date(2026, 0, 4))).toBe(2);
+    expect(getWeekNumber(new Date(2026, 11, 14))).toBe(51);
+    expect(getWeekNumber(new Date(2026, 11, 27))).toBe(1);
+  });
+
+  it("counts a Saturday week from the week 1 January is in", () => {
+    installDateTimePrefs({ ...DEVICE_DATE_TIME_PREFS, weekStart: 6 });
+    expect(getWeekNumber(new Date(2026, 0, 2))).toBe(1);
+    expect(getWeekNumber(new Date(2026, 0, 3))).toBe(2);
+    expect(getWeekNumber(new Date(2026, 11, 26))).toBe(1);
   });
 });

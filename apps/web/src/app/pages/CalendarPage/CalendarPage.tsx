@@ -66,6 +66,7 @@ import {
   getDayRange,
   getWeekRange,
   getWeekDays,
+  getWeekNumber,
   pxToMinutes,
   snapPx,
   snapStartMin,
@@ -173,7 +174,7 @@ interface ResizeState {
 export default function CalendarPage() {
   const { t } = useTranslation();
   // Re-render when this person changes a date or time setting on any device.
-  useDateTimePrefs();
+  const { showWeekNumbers } = useDateTimePrefs();
   const isRtl = i18next.dir() === "rtl";
   const { getConfirmation } = useConfirmation();
   const { isMobile } = useMobileLayout();
@@ -2858,6 +2859,24 @@ export default function CalendarPage() {
       previewJustClosedRef.current
     );
 
+  // The corner over the hour labels: empty, or the week's number when the
+  // Date & Time settings ask for it.
+  const weekNumber = { number: getWeekNumber(selectedDate) };
+  const weekNumberName = t(
+    "calendar.weekNumber",
+    "Week {{number}}",
+    weekNumber,
+  );
+  const weekCorner = (
+    <div className={style.weekTimeLabelSpacer}>
+      {showWeekNumbers && (
+        <span title={weekNumberName} aria-label={weekNumberName}>
+          {t("calendar.weekNumberShort", "W{{number}}", weekNumber)}
+        </span>
+      )}
+    </div>
+  );
+
   const allDayRow = (days: Date[]) => (
     <AllDayRow
       days={days}
@@ -3073,7 +3092,7 @@ export default function CalendarPage() {
               </div>
             ) : (
               <div className={style.dayHeader}>
-                <div className={style.weekTimeLabelSpacer} />
+                {weekCorner}
                 <div
                   className={clsx(
                     style.dayHeaderDay,
@@ -3349,7 +3368,7 @@ export default function CalendarPage() {
             <div className={style.timeline} ref={timelineRef}>
               <div className={style.weekHeaderSticky}>
                 <div className={style.weekHeader}>
-                  <div className={style.weekTimeLabelSpacer} />
+                  {weekCorner}
                   {weekDays.map((day, i) => (
                     <button
                       type="button"

@@ -174,6 +174,26 @@ export function getWeekRange(date: Date): { start: number; end: number } {
   return { start: first.getTime(), end: last.getTime() };
 }
 
+/**
+ * The number of the week `date` falls in, counted the way the week start asks
+ * for. A Monday week is the ISO one: week 1 is the week with the year's first
+ * Thursday. A Sunday or Saturday week counts from the week 1 January is in, as
+ * calendars in those regions do. Either way the last days of December can
+ * already be in week 1.
+ */
+export function getWeekNumber(date: Date): number {
+  const { start } = getWeekRange(date);
+  // The day that decides which year the week belongs to: its Thursday for an
+  // ISO week, its last day otherwise.
+  const anchor = new Date(start);
+  anchor.setDate(anchor.getDate() + (getWeekStart() === 1 ? 3 : 6));
+  const yearStart = new Date(anchor.getFullYear(), 0, 1);
+  const dayOfYear = Math.round(
+    (anchor.getTime() - yearStart.getTime()) / 86_400_000,
+  );
+  return Math.floor(dayOfYear / 7) + 1;
+}
+
 export function getWeekDays(date: Date): Date[] {
   const { start } = getWeekRange(date);
   const first = new Date(start);
