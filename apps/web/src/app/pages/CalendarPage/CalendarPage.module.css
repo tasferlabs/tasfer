@@ -2231,10 +2231,9 @@ button.previewRowText:disabled {
   color: var(--foreground);
 }
 
-/* Today: a green disc. */
+/* Today: green type, nothing behind it. */
 .weekDayHeaderToday .weekDayNumber {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
+  color: var(--primary);
 }
 
 /* ── Week view ── */
@@ -2291,7 +2290,7 @@ button.previewRowText:disabled {
 
 /* ── Now indicator ── */
 
-/* Red on a wide window, so it stands apart from today's green disc. The
+/* Red on a wide window, so it stands apart from today's green number. The
    phone layout keeps it green. */
 .nowIndicator {
   position: absolute;
@@ -2477,10 +2476,6 @@ button.previewRowText:disabled {
   .weekDayHeaderToday .weekDayNumber {
     color: var(--primary);
     font-weight: 600;
-  }
-
-  .weekDayHeaderToday .weekDayNumber {
-    background: none;
   }
 
   .nowIndicator,
