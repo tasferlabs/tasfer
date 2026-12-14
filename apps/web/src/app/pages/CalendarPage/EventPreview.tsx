@@ -102,6 +102,7 @@ import { useDebouncedSave } from "../../hooks/useDebouncedSave";
 import { useOwnNotes } from "./useOwnNotes";
 import useMobileLayout from "../../hooks/useMobileLayout";
 import usePhoneLook from "../../hooks/usePhoneLook";
+import useResponsive from "../../hooks/useResponsive";
 import { MountedEditor } from "../../MountedEditor";
 import { TitleEditor } from "../../TitleEditor";
 import { appSchema, type AppMountedEditor } from "../../../editorSchema";
@@ -248,6 +249,65 @@ export interface ScheduleFields {
   scheduledAt: string | null;
   duration: number | null;
   allDay?: boolean | null;
+}
+
+/**
+ * The convert row while it is off. With a mouse, the whole row says why on
+ * hover; a touch tablet has no hover, so there an info button says it on tap.
+ * The phone sheet does not use this: it writes the reason under the label.
+ */
+function BlockedConvertRow({
+  label,
+  reason,
+}: {
+  label: string;
+  reason: string;
+}) {
+  const isCoarse = useResponsive("(pointer: coarse)");
+  const [open, setOpen] = useState(false);
+
+  // A press closes a tooltip by default. Here it is what asks for the reason.
+  const handlePress = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setOpen(true);
+  };
+
+  return (
+    <TooltipProvider delayDuration={isCoarse ? 0 : 300}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        {isCoarse ? (
+          <div className={style.previewRow}>
+            <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
+            <button type="button" className={style.previewRowText} disabled>
+              {label}
+            </button>
+            <TooltipTrigger onClick={handlePress} asChild>
+              <button
+                type="button"
+                className={style.previewTaskInfoIcon}
+                aria-label={reason}
+              >
+                <Info aria-hidden />
+              </button>
+            </TooltipTrigger>
+          </div>
+        ) : (
+          <TooltipTrigger onClick={handlePress} asChild>
+            {/* Not `disabled`: that would also take away hover and focus. */}
+            <button
+              type="button"
+              className={cn(style.previewRow, style.previewRowBlocked)}
+              aria-disabled
+            >
+              <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
+              <span className={style.previewRowText}>{label}</span>
+            </button>
+          </TooltipTrigger>
+        )}
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
 }
 
 export function EventPreview({
@@ -1373,26 +1433,7 @@ export function EventPreview({
       </div>
     </div>
   ) : convertBlockedReason ? (
-    <div className={style.previewRow}>
-      <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
-      <button type="button" className={style.previewRowText} disabled>
-        {convertLabel}
-      </button>
-      <TooltipProvider delayDuration={0}>
-        <Tooltip>
-          <TooltipTrigger onClick={(e) => e.preventDefault()} asChild>
-            <button
-              type="button"
-              className={style.previewTaskInfoIcon}
-              aria-label={convertBlockedReason}
-            >
-              <Info aria-hidden />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>{convertBlockedReason}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </div>
+    <BlockedConvertRow label={convertLabel} reason={convertBlockedReason} />
   ) : (
     <button
       type="button"

@@ -972,7 +972,15 @@ label.previewRow {
   background-color: var(--pressed);
 }
 
-.previewRowButton:focus-visible {
+/* A row that is off for now: its tooltip says why. */
+.previewRowBlocked {
+  --press-plain: 0;
+  color: var(--muted-foreground);
+  cursor: default;
+}
+
+.previewRowButton:focus-visible,
+.previewRowBlocked:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: -3px;
 }
