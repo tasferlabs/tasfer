@@ -256,7 +256,6 @@ export function EventPreview({
   onSidebarModeChange,
   onDuplicate,
   draft,
-  onDraftDiscard,
   onDraftSave,
   onDraftScheduleChange,
   onDraftContentChange,
@@ -289,9 +288,6 @@ export function EventPreview({
   // Duplicate the currently-previewed event into a new page and select it.
   onDuplicate?: (pageId: string) => void;
   draft?: DraftEvent | null;
-  // Drops the draft without confirming — for the footer's Cancel, where the
-  // discard is the user's stated intent.
-  onDraftDiscard?: () => void;
   onDraftSave?: (
     blocks?: Block[],
     clock?: unknown,
@@ -310,8 +306,8 @@ export function EventPreview({
     duration: number,
     allDay?: boolean,
   ) => void;
-  // Reports whether the draft has a typed title, so the host can guard
-  // navigation away from an in-progress draft.
+  // Reports whether anything has been filled in on the draft (a title or any
+  // other field), so the host can ask before it is dropped.
   onDraftContentChange?: (hasContent: boolean) => void;
   // The three edits below are reported to the host so it can put them on the
   // calendar's undo stack — it owns that history, and holds the mutations that
@@ -378,7 +374,22 @@ export function EventPreview({
   // TitleEditor (a single-heading window) instead of mounting the full page
   // editor for what is only an event title. Created when a draft opens and
   // destroyed on close; existing events still use the full MountedEditor.
-  const [draftDoc, setDraftDoc] = useState<Doc | null>(null);
+  const [draftTitle, setDraftTitle] = useState<{
+    draftId: number;
+    doc: Doc;
+  } | null>(null);
+  const draftDoc = draftTitle?.doc ?? null;
+  // What has been filled in on the draft: its title, and any of its other
+  // fields. Reported to the host together; see `onDraftContentChange`.
+  const draftFilledRef = useRef({ title: false, fields: false });
+  const reportDraftFilled = useCallback(
+    (part: "title" | "fields", filled: boolean) => {
+      draftFilledRef.current[part] = filled;
+      const { title, fields } = draftFilledRef.current;
+      onDraftContentChange?.(title || fields);
+    },
+    [onDraftContentChange],
+  );
 
   // Remember the last user-resized dimensions across event switches
   const lastSizeRef = useRef({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
@@ -449,10 +460,12 @@ export function EventPreview({
 
   // When opening a new preview, restore the last user-resized dimensions
   // but recompute position from anchor so the active event stays visible.
-  // Keyed on draft *presence*, not the draft object: editing the draft's
+  // Keyed on the draft's id, not the draft object: editing the draft's
   // schedule mints a new draft object every change, and re-running this would
-  // wipe the space picker / collapse the details mid-edit.
-  const draftActive = !!draft;
+  // wipe the space picker / collapse the details mid-edit. Its presence alone
+  // is not enough: docked in the sidebar, one draft can replace another.
+  const draftId = draft?.id ?? null;
+  const draftActive = draftId !== null;
   // Spaces change identity as their query settles, so they reach the reset
   // below through a ref: in its deps they would re-run it mid-draft, which is
   // exactly what the comment above rules out.
@@ -473,6 +486,7 @@ export function EventPreview({
       setDraftIsTask(true);
       setDraftReminder(undefined);
       setDraftRecurrence(null);
+      draftFilledRef.current.fields = false;
       draftSpaceTouchedRef.current = false;
       const pickSpace = () => {
         // A draft opens in the space the last one was filed under — on any of
@@ -523,7 +537,7 @@ export function EventPreview({
       }
     }
     // Keyed on what is shown (shownKey), not on pageId: see above.
-  }, [shownKey, draftActive, firstSpaceId, ownPrefs]);
+  }, [shownKey, draftActive, draftId, firstSpaceId, ownPrefs]);
 
   // Compute initial position from anchor (only when pos is null)
   const computed = useMemo(
@@ -790,6 +804,7 @@ export function EventPreview({
   const handleDraftSpaceChange = useCallback(
     (spaceId: string) => {
       setDraftSpaceId(spaceId);
+      reportDraftFilled("fields", true);
       draftSpaceTouchedRef.current = true;
       ownPrefs.set(OWN_PREF_KEYS.calendarEventSpace, spaceId);
       // Parent pages cannot cross space boundaries, so the choice — and the
@@ -801,11 +816,12 @@ export function EventPreview({
       );
       setParentSearchOpen(false);
     },
-    [ownPrefs],
+    [ownPrefs, reportDraftFilled],
   );
 
   const handleTaskToggle = useCallback(() => {
     if (isDraft) {
+      reportDraftFilled("fields", true);
       setDraftIsTask((v) => !v);
       return;
     }
@@ -817,7 +833,15 @@ export function EventPreview({
       old ? { ...old, task: !old.task } : old,
     );
     queryClient.invalidateQueries({ queryKey: ["pages"] });
-  }, [isDraft, pageId, previewPage, updatePage, onTaskToggled, queryClient]);
+  }, [
+    isDraft,
+    pageId,
+    previewPage,
+    updatePage,
+    onTaskToggled,
+    queryClient,
+    reportDraftFilled,
+  ]);
 
   const handleParentChange = useCallback(
     (page: ISearchPage | null) => {
@@ -825,6 +849,7 @@ export function EventPreview({
         // The user has answered the parent question themselves; the pre-fill
         // must not answer it again over the top of them.
         draftParentTouchedRef.current = true;
+        reportDraftFilled("fields", true);
         setDraftParent(page);
         return;
       }
@@ -855,7 +880,15 @@ export function EventPreview({
       );
       movePage({ id: pageId, parentId: page?.id ?? null });
     },
-    [isDraft, pageId, eventSpaceId, movePage, queryClient, ownPrefs],
+    [
+      isDraft,
+      pageId,
+      eventSpaceId,
+      movePage,
+      queryClient,
+      ownPrefs,
+      reportDraftFilled,
+    ],
   );
 
   // ── Pre-filling the parent of a new draft ──
@@ -944,7 +977,8 @@ export function EventPreview({
     (blocks: Block[]) => {
       if (isDraft) {
         draftContentRef.current = { blocks };
-        onDraftContentChange?.(
+        reportDraftFilled(
+          "title",
           extractTitleFromBlocks(blocks).trim().length > 0,
         );
         return;
@@ -952,7 +986,7 @@ export function EventPreview({
       if (!pageId) return;
       debouncedSave({ pageId, blocks });
     },
-    [pageId, isDraft, debouncedSave, onDraftContentChange],
+    [pageId, isDraft, debouncedSave, reportDraftFilled],
   );
 
   // Create the draft's doc during the render that opens it (render-phase state
@@ -961,9 +995,10 @@ export function EventPreview({
   // the editor's synchronous canvas mount hitched the entrance animation.
   // `createDoc` is pure construction (no external registration), so it is safe
   // to call while rendering.
-  if (draftActive && !draftDoc) {
-    setDraftDoc(
-      createDoc({
+  if (draftId !== null && draftTitle?.draftId !== draftId) {
+    setDraftTitle({
+      draftId,
+      doc: createDoc({
         blocks: [
           { id: "draft-1", type: "heading1", charRuns: [], formats: [] },
         ],
@@ -971,19 +1006,16 @@ export function EventPreview({
         peerId: "draft-local",
         schema: appSchema.data,
       }),
-    );
+    });
   }
 
   // Mirror every draft edit to the host (title presence + latest blocks for
-  // save) while the draft is open, and destroy the doc when it closes.
+  // save) while the draft is open, and let go of the doc when it closes.
   // `handleContentChange`'s draft branch stores the blocks and reports whether
   // a title has been typed — the same path the old editor used.
   useEffect(() => {
     if (!draftActive) {
-      if (draftDoc) {
-        draftDoc.destroy();
-        setDraftDoc(null);
-      }
+      setDraftTitle(null);
       return;
     }
     if (!draftDoc) return;
@@ -993,11 +1025,13 @@ export function EventPreview({
     });
   }, [draftActive, draftDoc, handleContentChange]);
 
-  // The cleanup above only unsubscribes, so destroy an open draft's doc if the
-  // preview unmounts mid-draft. `destroy()` is idempotent, so racing the
-  // close-path destroy is harmless.
+  // Destroy a draft's doc once nothing shows it: the draft closed, another took
+  // its place, or the preview unmounted mid-draft.
   const draftDocRef = useRef<Doc | null>(null);
-  draftDocRef.current = draftDoc;
+  useEffect(() => {
+    if (draftDocRef.current !== draftDoc) draftDocRef.current?.destroy();
+    draftDocRef.current = draftDoc;
+  }, [draftDoc]);
   useEffect(() => () => draftDocRef.current?.destroy(), []);
 
   const handleClose = useCallback(() => {
@@ -1227,6 +1261,17 @@ export function EventPreview({
     ? t("calendar.convertToEvent", "Convert to page")
     : t("calendar.convertToTask", "Convert to Task");
 
+  const handleDraftReminderChange = (next: ReminderSetting) => {
+    reportDraftFilled("fields", true);
+    setDraftReminder(next);
+  };
+  const handleDraftScheduleChange: typeof onDraftScheduleChange = (
+    ...change
+  ) => {
+    reportDraftFilled("fields", true);
+    onDraftScheduleChange?.(...change);
+  };
+
   const taskEventRow = isDraft ? (
     <div className={style.previewRow}>
       <CalendarDays className={style.previewRowIcon} aria-hidden />
@@ -1240,7 +1285,7 @@ export function EventPreview({
           type="button"
           className={`${style.previewTypeToggleButton} ${draftIsTask ? style.previewTypeToggleActive : ""}`}
           aria-pressed={draftIsTask}
-          onClick={() => setDraftIsTask(true)}
+          onClick={() => !draftIsTask && handleTaskToggle()}
         >
           {t("calendar.task", "Task")}
         </button>
@@ -1248,7 +1293,7 @@ export function EventPreview({
           type="button"
           className={`${style.previewTypeToggleButton} ${!draftIsTask ? style.previewTypeToggleActive : ""}`}
           aria-pressed={!draftIsTask}
-          onClick={() => setDraftIsTask(false)}
+          onClick={() => draftIsTask && handleTaskToggle()}
         >
           {t("calendar.event", "Page")}
         </button>
@@ -1332,10 +1377,13 @@ export function EventPreview({
     // An all-day page picks a date, and is stored from the start of that day.
     const value = isAllDay
       ? DateTime.fromISO(picked, { zone: tz }).startOf("day").toUTC().toISO()
-      : picked;
+      : DateTime.fromISO(picked).toUTC().toISO();
     if (!value) return;
+    // The picker reports its time again when it switches between a date and a
+    // date with a time. Nothing moved, so there is nothing to save or undo.
+    if (dateValue && Date.parse(value) === Date.parse(dateValue)) return;
     if (isDraft) {
-      onDraftScheduleChange?.(value, currentDuration);
+      handleDraftScheduleChange(value, currentDuration);
       return;
     }
     if (!savedStart) return;
@@ -1346,7 +1394,7 @@ export function EventPreview({
     const idx = durationLabels.indexOf(val);
     if (idx === -1) return;
     if (isDraft) {
-      if (dateValue) onDraftScheduleChange?.(dateValue, DURATION_OPTIONS[idx]);
+      if (dateValue) handleDraftScheduleChange(dateValue, DURATION_OPTIONS[idx]);
       return;
     }
     if (savedStart) {
@@ -1372,7 +1420,11 @@ export function EventPreview({
     if (!scheduledAt) return;
     const duration = allDay ? MINUTES_PER_DAY : KEYBOARD_CREATE_MINUTES;
     if (isDraft) {
-      onDraftScheduleChange?.(scheduledAt, duration, allDay);
+      handleDraftScheduleChange(
+        scheduledAt,
+        duration ?? KEYBOARD_CREATE_MINUTES,
+        allDay,
+      );
       return;
     }
     if (savedStart) {
@@ -1483,13 +1535,9 @@ export function EventPreview({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [isActive, isMobile, isDraft, handleDraftSaveClick]);
 
-  // Cancel states the intent outright, so it skips the host's confirmation. The
-  // fallback keeps the button live if a host doesn't wire the prop.
-  const discardDraft = onDraftDiscard ?? handleClose;
-
   const draftFooter = isDraft ? (
     <div className={style.previewDraftFooter}>
-      <Button variant="secondary" size="sm" onClick={discardDraft}>
+      <Button variant="secondary" size="sm" onClick={handleClose}>
         {t("common.cancel", "Cancel")}
       </Button>
       <Button size="sm" onClick={handleDraftSaveClick}>
@@ -1569,6 +1617,7 @@ export function EventPreview({
       <div className={style.previewTitleRow}>
         <Type className={style.previewRowIcon} aria-hidden />
         <TitleEditor
+          key={draftTitle?.draftId}
           doc={draftDoc}
           autoFocus={!isMobile}
           onSubmit={handleDraftSaveClick}
@@ -1902,6 +1951,7 @@ export function EventPreview({
   const handleRepeatChange = useCallback(
     (rule: string | null) => {
       if (isDraft) {
+        reportDraftFilled("fields", true);
         setDraftRecurrence(rule);
         return;
       }
@@ -1909,7 +1959,7 @@ export function EventPreview({
       if (!target) return;
       updatePage({ id: target, recurrence: rule });
     },
-    [isDraft, occurrence, pageId, updatePage],
+    [isDraft, occurrence, pageId, updatePage, reportDraftFilled],
   );
   const canRepeat = !!repeatStart && (isDraft || !!previewPage);
   // This person's reminder for the event (a repeating one's lives on its
@@ -1957,7 +2007,7 @@ export function EventPreview({
         {isDraft ? (
           <DraftReminderRow
             chosen={draftReminder}
-            onChosenChange={setDraftReminder}
+            onChosenChange={handleDraftReminderChange}
             allDay={isAllDay}
             className={style.sheetSelect}
             iconClassName="hidden"
@@ -2044,7 +2094,7 @@ export function EventPreview({
         size={material ? "default" : "icon"}
         className="material:order-1"
         aria-label={t("common.cancel", "Cancel")}
-        onClick={discardDraft}
+        onClick={handleClose}
       >
         {material ? t("common.cancel", "Cancel") : <X />}
       </Button>
@@ -2374,7 +2424,7 @@ export function EventPreview({
       {isDraft ? (
         <DraftReminderRow
           chosen={draftReminder}
-          onChosenChange={setDraftReminder}
+          onChosenChange={handleDraftReminderChange}
           allDay={isAllDay}
           className={cn(style.previewRow, style.previewSelectRow)}
           iconClassName={style.previewRowIcon}

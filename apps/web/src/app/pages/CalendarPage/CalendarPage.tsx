@@ -117,10 +117,14 @@ import clsx from "clsx";
 // ── Draft event (temporary, not yet saved) ──
 
 export interface DraftEvent {
+  /** New for every draft, so one that replaces another starts from empty. */
+  id: number;
   scheduledAt: string;
   duration: number;
   /** Sits in the all-day row; `scheduledAt` is the start of its day. */
   allDay?: boolean;
+  /** Its time was changed after it was created, in the form or on the grid. */
+  changed?: boolean;
 }
 
 /** How close two gutter times can sit before they run into each other. */
@@ -270,18 +274,29 @@ export default function CalendarPage() {
     };
   }, [newPageButtonShown, materialLook]);
 
-  // Whether the open draft has a typed title. Lifted from EventPreview so we can
-  // guard navigation away from an in-progress draft (Google-Calendar style).
+  const nextDraftIdRef = useRef(1);
+  // Whether anything has been filled in on the open draft: a title, or any
+  // other field. Lifted from EventPreview so we can guard navigation away from
+  // an in-progress draft (Google-Calendar style).
   const [draftHasContent, setDraftHasContent] = useState(false);
+  // The gesture that creates a draft is free to throw away. Anything done to it
+  // afterwards, moving or resizing its card included, is work worth asking about.
+  const draftIsDirty = draftHasContent || !!draftEvent?.changed;
+  const changeDraft = useCallback(
+    (change: Partial<Pick<DraftEvent, "scheduledAt" | "duration" | "allDay">>) =>
+      setDraftEvent((prev) =>
+        prev ? { ...prev, ...change, changed: true } : prev,
+      ),
+    [],
+  );
   // Set synchronously while a draft is being committed so the discard guards
   // (in-page + route) don't fire during the create → onSuccess window.
   const savingDraftRef = useRef(false);
   const queryClient = useQueryClient();
   const ownPrefs = useOwnPrefsStore();
 
-  // Tear down the preview without asking. Only for paths that already carry an
-  // explicit discard intent (the draft footer's Cancel); everything else goes
-  // through `handlePreviewClose`.
+  // Tear down the preview without asking. Only for after the question has been
+  // answered; everything else goes through `handlePreviewClose`.
   const closePreviewNow = useCallback(() => {
     setPreviewPageId(null);
     setPreviewAnchor(null);
@@ -293,8 +308,22 @@ export default function CalendarPage() {
     });
   }, []);
 
-  // Show the discard confirmation before running `proceed` when a titled draft
-  // is open; drop an empty draft silently; pass through when there's no draft
+  const confirmDiscard = useCallback(
+    () =>
+      getConfirmation({
+        title: t("calendar.discardDraftTitle", "Discard this page?"),
+        description: t(
+          "calendar.discardDraftBody",
+          "You've started creating this page. Discard it?",
+        ),
+        cancelText: t("calendar.keepEditing", "Keep editing"),
+        confirmText: t("common.discard", "Discard"),
+      }),
+    [getConfirmation, t],
+  );
+
+  // Show the discard confirmation before running `proceed` when a draft with
+  // work in it is open; drop an untouched one silently; pass through when there's no draft
   // (or one is being saved). `onCancel` runs when the user keeps editing — used
   // by navigations that need to visually revert (swipe snap-back, mini-cal).
   // Used to gate all in-page navigation.
@@ -304,21 +333,13 @@ export default function CalendarPage() {
         proceed();
         return;
       }
-      if (!draftHasContent) {
+      if (!draftIsDirty) {
         setDraftEvent(null);
         setPreviewAnchor(null);
         proceed();
         return;
       }
-      void getConfirmation({
-        title: t("calendar.discardDraftTitle", "Discard this page?"),
-        description: t(
-          "calendar.discardDraftBody",
-          "You've started creating this page. Discard it?",
-        ),
-        cancelText: t("calendar.keepEditing", "Keep editing"),
-        confirmText: t("common.discard", "Discard"),
-      }).then((confirmed) => {
+      void confirmDiscard().then((confirmed) => {
         if (confirmed) {
           setDraftEvent(null);
           setPreviewAnchor(null);
@@ -329,13 +350,13 @@ export default function CalendarPage() {
         }
       });
     },
-    [draftEvent, draftHasContent, getConfirmation, t],
+    [draftEvent, draftIsDirty, confirmDiscard],
   );
 
   // The single close sink for the preview. Every dismissal the preview exposes
-  // (Escape, click-outside, the X buttons, the mobile sheet's swipe-down) funnels
-  // here, so the discard confirmation is structural instead of wired per
-  // affordance — a new dismissal path can't silently drop a draft.
+  // (Escape, click-outside, Cancel and the X buttons, the mobile sheet's
+  // swipe-down) funnels here, so the discard confirmation is structural instead
+  // of wired per affordance — a new dismissal path can't silently drop a draft.
   const handlePreviewClose = useCallback(() => {
     guardDiscard(closePreviewNow);
   }, [guardDiscard, closePreviewNow]);
@@ -386,24 +407,22 @@ export default function CalendarPage() {
   }, [overlayValue, tz, guardDiscard, selectedDate]);
 
   // Guard route navigation away from the calendar (link clicks, back/forward,
-  // navigate()) while a titled draft is open, using the same discard dialog as
-  // the in-page guards so the copy is consistent.
-  const routeBlocker = useBlocker(draftHasContent && !savingDraftRef.current);
+  // navigate()) while a draft with work in it is open, using the same discard
+  // dialog as the in-page guards so the copy is consistent.
+  const routeBlocker = useBlocker(draftIsDirty && !savingDraftRef.current);
   useEffect(() => {
     if (routeBlocker.state !== "blocked") return;
-    void getConfirmation({
-      title: t("calendar.discardDraftTitle", "Discard this page?"),
-      description: t(
-        "calendar.discardDraftBody",
-        "You've started creating this page. Discard it?",
-      ),
-      cancelText: t("calendar.keepEditing", "Keep editing"),
-      confirmText: t("common.discard", "Discard"),
-    }).then((confirmed) => {
-      if (confirmed) routeBlocker.proceed();
-      else routeBlocker.reset();
+    void confirmDiscard().then((confirmed) => {
+      if (!confirmed) {
+        routeBlocker.reset();
+        return;
+      }
+      // A link can lead back to the calendar (a clicked reminder), which keeps
+      // this page mounted: drop the draft here or it would ask a second time.
+      closePreviewNow();
+      routeBlocker.proceed();
     });
-  }, [routeBlocker, getConfirmation, t]);
+  }, [routeBlocker, confirmDiscard, closePreviewNow]);
 
   const handleEventClick = useCallback(
     (pageId: string, rect: DOMRect) => {
@@ -845,6 +864,7 @@ export default function CalendarPage() {
       // grid interactive, so guard here rather than trusting the callers.
       guardDiscard(() => {
         setDraftEvent({
+          id: nextDraftIdRef.current++,
           scheduledAt: wallDateToUtcIso(scheduledDate),
           duration: durationMinutes,
         });
@@ -860,6 +880,7 @@ export default function CalendarPage() {
       if (!firstSpaceId) return;
       guardDiscard(() => {
         setDraftEvent({
+          id: nextDraftIdRef.current++,
           scheduledAt: allDayStartIso(day),
           duration: MINUTES_PER_DAY,
           allDay: true,
@@ -1456,9 +1477,7 @@ export default function CalendarPage() {
         void duplicatePage(activeDragPage.id, { scheduledAt: newISO });
       } else if (newISO !== activeDragPage.scheduledAt) {
         if (activeDragPage.id === "__draft__") {
-          setDraftEvent((prev) =>
-            prev ? { ...prev, scheduledAt: newISO } : prev,
-          );
+          changeDraft({ scheduledAt: newISO });
         } else if (isOccurrence(activeDragPage)) {
           void rescheduleOccurrence(
             activeDragPage,
@@ -3406,12 +3425,13 @@ export default function CalendarPage() {
             void duplicatePage(previewPageId, { select: true });
         }}
         draft={draftEvent}
-        onDraftDiscard={closePreviewNow}
         onDraftSave={handleDraftSave}
         onDraftScheduleChange={(scheduledAt, duration, allDay) =>
-          setDraftEvent((d) =>
-            d ? { ...d, scheduledAt, duration, allDay: allDay ?? d.allDay } : d,
-          )
+          changeDraft({
+            scheduledAt,
+            duration,
+            ...(allDay !== undefined && { allDay }),
+          })
         }
         onDraftContentChange={setDraftHasContent}
         onArchived={recordArchiveUndo}

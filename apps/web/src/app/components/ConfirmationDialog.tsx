@@ -95,6 +95,12 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
     setDialogOpen(false);
     confirm(true);
   };
+  // Escape or a swipe closes the question without pressing a button. That is a
+  // no: the caller still has to hear it, to put back what it was about to do.
+  const onOpenChange = (open: boolean) => {
+    if (open) setDialogOpen(true);
+    else cancel();
+  };
   const cancelLabel = dialogCancelText || t("common.cancel", "Cancel");
   const confirmLabel = dialogConfirmText || t("common.confirm", "Confirm");
 
@@ -107,7 +113,7 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
         // the caller asked for the confirm button.
         <PhoneSheet
           open={isDialogOpen}
-          onOpenChange={setDialogOpen}
+          onOpenChange={onOpenChange}
           title={dialogTitle}
           description={dialogDescription || undefined}
           hideClose
@@ -129,7 +135,7 @@ export function ConfirmationDialogProvider({ children }: { children: React.React
           </SheetButtons>
         </PhoneSheet>
       ) : (
-        <AlertDialog open={isDialogOpen} onOpenChange={setDialogOpen}>
+        <AlertDialog open={isDialogOpen} onOpenChange={onOpenChange}>
           <AlertDialogContent
             onOpenAutoFocus={(e) => {
               if (!focusConfirm) return;
