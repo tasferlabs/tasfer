@@ -836,14 +836,20 @@ button.doneBox::after {
 }
 
 /* A row whose value is a select (repeat, reminder): the select loses its box
-   and reads as the row's text, with its arrows at the row's end. */
+   and reads as the row's text, with its arrows at the row's end. The whole row
+   opens it and lights up like a row that is a button (`.previewRowButton`). */
+.previewSelectRow {
+  position: relative;
+}
+
 .previewSelectRow [data-slot="select-trigger"] {
+  --press-plain: 0;
+  position: static;
   flex: 1;
   min-width: 0;
   height: auto;
   padding: 0;
   border: none;
-  border-radius: 4px;
   background: none;
   box-shadow: none;
   color: inherit;
@@ -851,9 +857,44 @@ button.doneBox::after {
   line-height: inherit;
 }
 
+/* The select's hit area, stretched over the row: the trigger stays `static`
+   so this is measured from the row. */
+.previewSelectRow [data-slot="select-trigger"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+}
+
+/* A button under the value (allow notifications) stays above that area. */
+.previewSelectRow [data-slot="select-trigger"] ~ button {
+  position: relative;
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .previewSelectRow:hover {
+    background-color: var(--hover);
+  }
+}
+
+.previewSelectRow:has(
+    [data-slot="select-trigger"]:is(
+        :active:not([data-touch]),
+        [data-pressed],
+        [aria-expanded="true"]
+      )
+  ) {
+  background-color: var(--pressed);
+}
+
 .previewSelectRow [data-slot="select-trigger"]:focus-visible {
+  outline: none;
+}
+
+.previewSelectRow [data-slot="select-trigger"]:focus-visible::after {
   outline: 3px solid var(--ring);
-  outline-offset: 1px;
+  outline-offset: -3px;
 }
 
 /* The same on a phone sheet, where the row leads with its name and the value
@@ -913,7 +954,8 @@ button.doneBox::after {
   text-decoration: none;
 }
 
-.previewRowButton {
+.previewRowButton,
+label.previewRow {
   cursor: pointer;
 }
 
