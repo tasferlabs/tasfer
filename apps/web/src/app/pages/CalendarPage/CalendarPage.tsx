@@ -90,6 +90,7 @@ import {
   type ViewMode,
 } from "./utils";
 import { triggerHaptic } from "@/platform/bridge";
+import { playFeedback } from "@/lib/feedback";
 import { EventCard } from "./EventCard";
 import { AllDayRow } from "./AllDayRow";
 import { EventPreview, type ScheduleFields } from "./EventPreview";
@@ -762,6 +763,7 @@ export default function CalendarPage() {
       } else {
         write = (value) => updatePage({ id: entry.pageId, done: value });
       }
+      playFeedback(done ? "done" : "undone");
       write(done);
       recordUndo({
         undoMessage: message(!done),
