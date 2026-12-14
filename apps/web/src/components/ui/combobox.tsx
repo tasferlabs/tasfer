@@ -115,6 +115,7 @@ function ComboboxInput({
   placeholder,
   disabled: disabledProp,
   showTrigger = true,
+  "aria-label": ariaLabel,
   // ..._props
 }: React.ComponentProps<"input"> & {
   showTrigger?: boolean
@@ -128,6 +129,7 @@ function ComboboxInput({
     <Popover.Trigger asChild disabled={isDisabled}>
       <div
         data-slot="combobox-trigger"
+        aria-label={ariaLabel}
         className={cn(
           "chrome-text flex h-(--field-h) w-full items-center rounded-(--radius-field) border border-input bg-background px-(--field-px) transition-[color,box-shadow]",
           "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring",

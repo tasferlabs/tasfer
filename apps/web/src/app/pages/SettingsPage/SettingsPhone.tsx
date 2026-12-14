@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@/version";
 import { getDisplayName } from "@tasfer/provider-core/cursors";
 import {
+  Bell,
   ChevronRight,
   Clock,
   FileText,
@@ -25,6 +26,7 @@ import { Data } from "./DataTab/Data";
 import { DateTime } from "./DateTimeTab/DateTime";
 import { ErrorLog } from "./ErrorLogTab/ErrorLog";
 import { Information } from "./InformationTab/Information";
+import { Notifications } from "./NotificationsTab/Notifications";
 import { Preferences } from "./PreferencesTab/Preferences";
 import { Profile } from "./ProfileTab/Profile";
 import { Spelling } from "./SpellingTab/Spelling";
@@ -36,6 +38,7 @@ type Tab =
   | "preferences"
   | "spelling"
   | "dateTime"
+  | "notifications"
   | "data"
   | "errorLog"
   | "information";
@@ -44,6 +47,7 @@ const TAB_ICONS: Record<Exclude<Tab, "profile">, React.ElementType> = {
   preferences: Settings2,
   spelling: SpellCheck,
   dateTime: Clock,
+  notifications: Bell,
   data: Share,
   errorLog: FileText,
   information: Info,
@@ -52,7 +56,7 @@ const TAB_ICONS: Record<Exclude<Tab, "profile">, React.ElementType> = {
 // How the list groups the tabs into cards. The profile sits alone on top as
 // its own row, drawn with the avatar.
 const GROUPS: Exclude<Tab, "profile">[][] = [
-  ["preferences", "spelling", "dateTime"],
+  ["preferences", "spelling", "dateTime", "notifications"],
   ["data", "errorLog", "information"],
 ];
 
@@ -61,6 +65,7 @@ const CONTENT: Record<Tab, React.FC> = {
   preferences: Preferences,
   spelling: Spelling,
   dateTime: DateTime,
+  notifications: Notifications,
   data: Data,
   errorLog: ErrorLog,
   information: Information,
@@ -92,6 +97,7 @@ export default function SettingsPhone() {
     preferences: t("settings.preferences", "Preferences"),
     spelling: t("settings.spelling.title", "Spelling"),
     dateTime: t("settings.dateTime.title", "Date & Time"),
+    notifications: t("reminders.settings.title", "Notifications"),
     data: t("export.title", "Export"),
     errorLog: t("settings.errorLog.title", "Error log"),
     information: t("settings.information.title", "About"),

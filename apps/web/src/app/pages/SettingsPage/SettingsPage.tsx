@@ -7,6 +7,7 @@ import { Data } from "./DataTab/Data";
 import { DateTime } from "./DateTimeTab/DateTime";
 import { ErrorLog } from "./ErrorLogTab/ErrorLog";
 import { Information } from "./InformationTab/Information";
+import { Notifications } from "./NotificationsTab/Notifications";
 import { Preferences } from "./PreferencesTab/Preferences";
 import { Profile } from "./ProfileTab/Profile";
 import { Spelling } from "./SpellingTab/Spelling";
@@ -17,6 +18,7 @@ const TABS = [
   "preferences",
   "spelling",
   "dateTime",
+  "notifications",
   "data",
   "errorLog",
   "information",
@@ -69,6 +71,9 @@ export default function SettingsPage() {
             <TabsTrigger value="dateTime" className={style.tab}>
               {t("settings.dateTime.title", "Date & Time")}
             </TabsTrigger>
+            <TabsTrigger value="notifications" className={style.tab}>
+              {t("reminders.settings.title", "Notifications")}
+            </TabsTrigger>
             <TabsTrigger value="data" className={style.tab}>
               {t("export.title", "Export")}
             </TabsTrigger>
@@ -90,6 +95,9 @@ export default function SettingsPage() {
           </TabsContent>
           <TabsContent value={"dateTime"}>
             <DateTime />
+          </TabsContent>
+          <TabsContent value={"notifications"}>
+            <Notifications />
           </TabsContent>
           <TabsContent value={"data"}>
             <Data />

@@ -24,6 +24,7 @@ import { SidebarPanelProvider } from "../contexts/SidebarPanelContext";
 import { OwnPrefsProvider } from "../contexts/OwnPrefsContext";
 import { DateTimePrefsProvider } from "../contexts/DateTimePrefsContext";
 import { SpellProvider } from "@/spell/SpellProvider";
+import { RemindersProvider } from "@/reminders/RemindersContext";
 import { useGetArchivedSpaces } from "../api/spaces.api";
 import { SpaceProvider, useSpaces } from "../contexts/SpaceContext";
 import { SyncActivityProvider } from "../contexts/SyncActivityContext";
@@ -86,7 +87,9 @@ export default function Layout() {
                                 <ExportDialogProvider>
                                   <PeerVersionProvider>
                                     <ActionCenterProvider>
-                                      <LayoutInner />
+                                      <RemindersProvider>
+                                        <LayoutInner />
+                                      </RemindersProvider>
                                     </ActionCenterProvider>
                                   </PeerVersionProvider>
                                 </ExportDialogProvider>
