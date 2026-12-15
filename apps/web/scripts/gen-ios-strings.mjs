@@ -29,6 +29,13 @@
 // Resources whole), so adding .lproj folders inside it needs no Xcode-project
 // edits — same property the String Catalog relies on.
 //
+// The widget extension (apps/ios/App/TasferWidgets) draws native text too, so
+// its strings are derived the same way: WIDGET_STRINGS below becomes the
+// extension's Localizable.xcstrings. Unlike InfoPlist.xcstrings that catalog
+// is tracked: the widget target is built before the App target's run-script
+// phase, so on a fresh clone it has to exist already, and the target has
+// string extraction off, so Xcode never rewrites it.
+//
 // Run via `npm run gen:ios-strings`. Also run by scripts/build-and-sync.sh —
 // the Xcode run-script phase every real iOS build (including CI releases) goes
 // through — and by the cap:sync convenience scripts.
@@ -46,6 +53,14 @@ const IOS_APP_DIR = join(repoRoot, "apps", "ios", "App", "App");
 const CATALOG = join(IOS_APP_DIR, "InfoPlist.xcstrings");
 const INFO_PLIST = join(IOS_APP_DIR, "Info.plist");
 const SETTINGS_BUNDLE_DIR = join(IOS_APP_DIR, "Settings.bundle");
+const WIDGET_CATALOG = join(
+  repoRoot,
+  "apps",
+  "ios",
+  "App",
+  "TasferWidgets",
+  "Localizable.xcstrings",
+);
 
 // Info.plist key -> translation key. Adding a localized Info.plist string means
 // adding an entry here and the key to translation.json.
@@ -64,6 +79,35 @@ const SETTINGS_BUNDLE = {
   DEVELOPER_GROUP_FOOTER: "settings.devTools.description",
   SHOW_INSPECTOR_TITLE: "menu.showInspector",
 };
+
+// The widget extension's strings: the key its Swift code looks up -> the
+// translation key it comes from. `args` lists the i18next placeholders in the
+// order the Swift code passes them; `plural` names the count placeholder of a
+// key with `_one` / `_other` (and, per language, `_zero` / `_two` / `_few` /
+// `_many`) forms, which Swift looks up as "<key> %lld".
+const WIDGET_STRINGS = [
+  { name: "widget.agenda.name", key: "widget.agenda.name" },
+  { name: "widget.agenda.description", key: "widget.agenda.description" },
+  { name: "widget.capture.name", key: "widget.capture.name" },
+  { name: "widget.capture.description", key: "widget.capture.description" },
+  { name: "widget.today", key: "common.today" },
+  { name: "widget.tomorrow", key: "widget.tomorrow" },
+  { name: "widget.later", key: "common.later" },
+  { name: "widget.now", key: "widget.now" },
+  { name: "widget.startsIn", key: "widget.startsIn", args: ["duration"] },
+  { name: "widget.allDay", key: "calendar.allDay" },
+  { name: "widget.task", key: "calendar.task" },
+  { name: "widget.moreToday", key: "widget.moreToday", plural: "count" },
+  { name: "widget.todayCount", key: "widget.todayCount" },
+  { name: "widget.empty", key: "widget.empty" },
+  { name: "widget.emptyHint", key: "widget.emptyHint" },
+  { name: "widget.openApp", key: "widget.openApp" },
+  { name: "widget.newPage", key: "page.newPage" },
+  { name: "widget.newEvent", key: "widget.newEvent" },
+  { name: "widget.inline", key: "widget.inline", args: ["title", "time"] },
+];
+
+const PLURAL_FORMS = ["zero", "one", "two", "few", "many", "other"];
 
 // Locales to emit. The first is the catalog's source language and the per-key
 // fallback for every other locale.
@@ -106,6 +150,55 @@ function buildCatalog(tables) {
     strings[plistKey] = { extractionState: "manual", localizations };
   }
   return { sourceLanguage: SOURCE_LNG, strings, version: "1.0" };
+}
+
+// An i18next value as a printf format: `{{name}}` (and `{{name, format}}`)
+// becomes the placeholder for that argument, and a literal % is doubled.
+function toFormat(value, args, plural) {
+  const escaped = value.replace(/%/g, "%%");
+  return escaped.replace(/{{\s*([\w.]+)\s*(?:,[^}]*)?}}/g, (whole, name) => {
+    if (name === plural) return "%lld";
+    const index = args.indexOf(name);
+    if (index === -1) {
+      throw new Error(`gen-ios-strings: "${value}" uses {{${name}}}, which its WIDGET_STRINGS entry does not list.`);
+    }
+    return args.length === 1 ? "%@" : `%${index + 1}$@`;
+  });
+}
+
+function buildWidgetCatalog(tables) {
+  const base = tables[SOURCE_LNG];
+  const unit = (value) => ({ stringUnit: { state: "translated", value } });
+  const strings = {};
+  for (const { name, key, args = [], plural } of WIDGET_STRINGS) {
+    const localizations = {};
+    for (const lng of LOCALES) {
+      const table = tables[lng];
+      if (plural) {
+        // A language's own forms, or the source language's when it has none.
+        const from = typeof table[`${key}_other`] === "string" ? table : base;
+        const forms = {};
+        for (const form of PLURAL_FORMS) {
+          const value = from[`${key}_${form}`];
+          if (typeof value === "string") forms[form] = unit(toFormat(value, args, plural));
+        }
+        localizations[lng] = { variations: { plural: forms } };
+      } else {
+        const value = typeof table[key] === "string" ? table[key] : base[key];
+        localizations[lng] = unit(toFormat(value, args));
+      }
+    }
+    strings[plural ? `${name} %lld` : name] = {
+      extractionState: "manual",
+      localizations,
+    };
+  }
+  const sorted = Object.fromEntries(
+    Object.keys(strings)
+      .sort()
+      .map((k) => [k, strings[k]]),
+  );
+  return { sourceLanguage: SOURCE_LNG, strings: sorted, version: "1.0" };
 }
 
 // Skip the write when content is unchanged: this runs on every native build
@@ -187,6 +280,10 @@ function main() {
   const missing = [
     ...Object.entries(IOS_INFOPLIST),
     ...Object.entries(SETTINGS_BUNDLE),
+    ...WIDGET_STRINGS.map(({ name, key, plural }) => [
+      name,
+      plural ? `${key}_other` : key,
+    ]),
   ].filter(([, key]) => typeof base[key] !== "string");
   if (missing.length > 0) {
     throw new Error(
@@ -199,6 +296,10 @@ function main() {
   writeIfChanged(CATALOG, JSON.stringify(buildCatalog(tables), null, 2) + "\n");
   syncInfoPlist(base);
   writeSettingsBundleStrings(tables);
+  writeIfChanged(
+    WIDGET_CATALOG,
+    JSON.stringify(buildWidgetCatalog(tables), null, 2) + "\n",
+  );
 
   console.log(
     `gen-ios-strings: wrote ${Object.keys(IOS_INFOPLIST).length} key(s) x ` +
@@ -207,6 +308,10 @@ function main() {
   console.log(
     `gen-ios-strings: wrote ${Object.keys(SETTINGS_BUNDLE).length} key(s) x ` +
       `${LOCALES.length} locale(s) to Settings.bundle/<lng>.lproj/Root.strings.`,
+  );
+  console.log(
+    `gen-ios-strings: wrote ${WIDGET_STRINGS.length} key(s) x ` +
+      `${LOCALES.length} locale(s) to TasferWidgets/Localizable.xcstrings.`,
   );
 }
 

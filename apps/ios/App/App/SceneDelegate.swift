@@ -45,6 +45,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func open(_ contexts: Set<UIOpenURLContext>) {
         for context in contexts {
+            // A tapped widget: the web app is told directly, once it is
+            // listening, rather than through Capacitor's url-open event.
+            if WidgetLinks.isWidgetLink(context.url) {
+                WidgetLinks.deliver(context.url)
+                continue
+            }
             var options: [UIApplication.OpenURLOptionsKey: Any] = [
                 .openInPlace: context.options.openInPlace
             ]

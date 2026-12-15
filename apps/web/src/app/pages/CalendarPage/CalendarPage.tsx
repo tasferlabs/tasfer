@@ -109,7 +109,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import { DateTime } from "luxon";
-import { useEventLink } from "./useEventLink";
+import { useEventLink, useNewEventLink } from "./useEventLink";
 import style from "./CalendarPage.module.css";
 import clsx from "clsx";
 
@@ -2487,6 +2487,23 @@ export default function CalendarPage() {
       KEYBOARD_CREATE_MINUTES,
     );
   }, [createPageAtTime, isToday, nowMinutes]);
+
+  // The widget's "New event" button lands here: a draft at the next
+  // quarter-hour today, whichever day the calendar was left on.
+  useNewEventLink(() => {
+    guardDiscard(() => {
+      const now = wallNow();
+      const start =
+        Math.ceil((now.getHours() * 60 + now.getMinutes()) / SNAP_MINUTES) *
+        SNAP_MINUTES;
+      setSelectedDate(now);
+      createPageAtTime(
+        Math.min(start, TOTAL_HOURS * 60 - KEYBOARD_CREATE_MINUTES),
+        KEYBOARD_CREATE_MINUTES,
+        now,
+      );
+    });
+  }, firstSpaceId !== null);
 
   // ── Keyboard shortcuts ──
   useEffect(() => {

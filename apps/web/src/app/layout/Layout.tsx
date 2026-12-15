@@ -25,6 +25,7 @@ import { OwnPrefsProvider } from "../contexts/OwnPrefsContext";
 import { DateTimePrefsProvider } from "../contexts/DateTimePrefsContext";
 import { SpellProvider } from "@/spell/SpellProvider";
 import { RemindersProvider } from "@/reminders/RemindersContext";
+import { WidgetSync } from "@/widgets/WidgetSync";
 import { useGetArchivedSpaces } from "../api/spaces.api";
 import { SpaceProvider, useSpaces } from "../contexts/SpaceContext";
 import { SyncActivityProvider } from "../contexts/SyncActivityContext";
@@ -410,6 +411,9 @@ function LayoutInner() {
         }
       />
       <FileDropChrome fileDrop={fileDrop} spaces={spaces} />
+      {/* The widget's "New page" asks where the page goes, in the same sheet
+          as the phone's new-page button. */}
+      <WidgetSync onNewPage={isMobile ? openPhoneNewPage : undefined} />
       {/* Nothing to search or act on yet, and its hotkey would open it over
           the onboarding dialog. */}
       {!needsOnboarding && (
