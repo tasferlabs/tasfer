@@ -203,6 +203,7 @@ import {
 } from "./contexts/PageSettingsContext";
 import useMobileLayout from "./hooks/useMobileLayout";
 import { readWebKeyboardOverlap } from "./hooks/useKeyboardInset";
+import { ROOM_BELOW_VAR, useRoomBelow } from "./hooks/useRoomBelow";
 import {
   activeBlockMathCommand,
   createMobileToolbarModel,
@@ -1926,6 +1927,10 @@ function PageEditor({
   // visualViewport (effect below). Zero on desktop and whenever the keyboard is
   // closed.
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  // Only what the keyboard really covers of this editor comes off its height
+  // (see the wrapper's height below).
+  useRoomBelow(wrapperRef, keyboardHeight > 0 || findBarKeyboardInset !== null);
 
   // Whether the soft keyboard is currently open; drives the mobile toolbar's
   // visibility. Owned per platform by the effects below.
@@ -4356,8 +4361,12 @@ function PageEditor({
         // and toolbar are gone, leaving the plain `h-full` height.
         // The phone find bar docks in the same place and stays up after the
         // keyboard closes, where it floats above the home bar instead.
+        // All of that stands at the bottom of the window, and only an editor
+        // that reaches down there loses height to it: the room under this one
+        // (see useRoomBelow) comes off first. Without that a card near the top
+        // of a sheet, nowhere near the keyboard, shrank to the 100px floor.
         style={{
-          height: `max(100px, calc(100% - max(${Math.max(keyboardHeight, findBarKeyboardInset ?? 0)}px, ${findBarKeyboardInset === null ? "0px" : "var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))"}) - var(--keyboard-toolbar-height, 0px)))`,
+          height: `max(100px, calc(100% - max(0px, max(${Math.max(keyboardHeight, findBarKeyboardInset ?? 0)}px, ${findBarKeyboardInset === null ? "0px" : "var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))"}) + var(--keyboard-toolbar-height, 0px) - var(${ROOM_BELOW_VAR}, 0px))))`,
         }}
         // The editable surface and its ARIA semantics (role="textbox",
         // aria-label, aria-multiline) now live on the engine's contenteditable
