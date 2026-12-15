@@ -4810,6 +4810,7 @@ export class Engine implements Platform {
     splitSeries: async (
       seriesId: string,
       occurrenceStart: string,
+      reuseId?: string,
     ): Promise<string> => {
       const key = occurrenceKey(occurrenceStart);
       const [row] = await this.driver.db.query<{
@@ -4838,6 +4839,12 @@ export class Engine implements Platform {
       // Splitting at the first occurrence leaves nothing before it: the
       // series itself is "this and following".
       if (key <= occurrenceKey(row.scheduled_at)) return seriesId;
+      // Also the guard against splitting twice at one date, which would leave
+      // two later series on top of each other.
+      invariant(
+        expandOccurrences(row.scheduled_at, rule, key, key).length > 0,
+        "splitSeries: the series has no occurrence there",
+      );
 
       const nextRule = { ...rule };
       if (rule.count !== null) {
@@ -4847,50 +4854,57 @@ export class Engine implements Platform {
         );
       }
 
-      const newId = nanoid(10);
-      const now = new Date().toISOString();
-      // Right after the old series among its siblings.
-      const order = row.order + 0.5;
-      await this.driver.db.mutate(
-        `INSERT INTO pages (id, title, title_md, body_text, parent_id, "order",
-                            space_id, task, color, scheduled_at, duration,
-                            all_day, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          newId,
-          row.title,
-          row.title_md,
-          row.body_text,
-          row.parent_id,
-          order,
-          row.space_id,
-          row.task,
-          row.color,
-          key,
-          row.duration,
-          row.all_day,
-          now,
-          now,
-        ],
-      );
-      const contentOps = await this.reoriginateContent(seriesId, newId);
-      if (contentOps.length > 0) {
-        await this.insertOpsBatch(newId, contentOps, Date.now());
-      }
-      if (row.space_id) {
-        await this.emitSpaceOp(row.space_id, {
-          op: "page_add",
-          pageId: newId,
-          parentId: row.parent_id,
-          order,
-          task: row.task === 1,
-          color: row.color ?? undefined,
-          scheduledAt: key,
-          duration: row.duration,
-          allDay: row.all_day === null ? null : row.all_day === 1,
-        });
+      const newId = reuseId ?? nanoid(10);
+      if (reuseId) {
+        // Splitting again after `joinSeries` took the split back: the later
+        // series comes back from the archive as it was, under the same id.
+        await this.pages.restore(reuseId);
+      } else {
+        const now = new Date().toISOString();
+        // Right after the old series among its siblings.
+        const order = row.order + 0.5;
+        await this.driver.db.mutate(
+          `INSERT INTO pages (id, title, title_md, body_text, excerpt, parent_id,
+                              "order", space_id, task, color, scheduled_at,
+                              duration, all_day, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            newId,
+            row.title,
+            row.title_md,
+            row.body_text,
+            row.excerpt,
+            row.parent_id,
+            order,
+            row.space_id,
+            row.task,
+            row.color,
+            key,
+            row.duration,
+            row.all_day,
+            now,
+            now,
+          ],
+        );
+        const contentOps = await this.reoriginateContent(seriesId, newId);
         if (contentOps.length > 0) {
-          this.replicator?.pushPageOps(row.space_id, newId, contentOps);
+          await this.insertOpsBatch(newId, contentOps, Date.now());
+        }
+        if (row.space_id) {
+          await this.emitSpaceOp(row.space_id, {
+            op: "page_add",
+            pageId: newId,
+            parentId: row.parent_id,
+            order,
+            task: row.task === 1,
+            color: row.color ?? undefined,
+            scheduledAt: key,
+            duration: row.duration,
+            allDay: row.all_day === null ? null : row.all_day === 1,
+          });
+          if (contentOps.length > 0) {
+            this.replicator?.pushPageOps(row.space_id, newId, contentOps);
+          }
         }
       }
       await this.pages.update({
@@ -4900,37 +4914,7 @@ export class Engine implements Platform {
 
       // Both series share the rule and clock time, so occurrences from the
       // split on carry the same keys: their changes and notes move over as is.
-      const overrides = await this.driver.db.query<OccurrenceRow>(
-        "SELECT * FROM page_occurrences WHERE page_id = ? AND original_start >= ?",
-        [seriesId, key],
-      );
-      for (const o of overrides) {
-        for (const [field, value] of occurrenceRowFields(o)) {
-          await this.setOccurrenceField(
-            row.space_id,
-            newId,
-            o.original_start,
-            field,
-            value,
-          );
-          await this.setOccurrenceField(
-            row.space_id,
-            seriesId,
-            o.original_start,
-            field,
-            null,
-          );
-        }
-      }
-      const forks = await this.driver.db.query<{ id: string }>(
-        `SELECT id FROM pages WHERE recurrence_id = ? AND recurrence_start >= ?
-         AND archived_at IS NULL`,
-        [seriesId, key],
-      );
-      for (const f of forks) {
-        await this.setPageFields(row.space_id, f.id, { recurrenceId: newId });
-        await this.pages.move({ id: f.id, parentId: newId });
-      }
+      await this.moveOccurrences(row.space_id, seriesId, newId, key);
 
       await this.pages.update({
         id: seriesId,
@@ -4938,6 +4922,31 @@ export class Engine implements Platform {
       });
       if (row.space_id) this.notifySpaceChange(row.space_id);
       return newId;
+    },
+
+    joinSeries: async (
+      seriesId: string,
+      laterId: string,
+      recurrence: string | null,
+    ): Promise<void> => {
+      if (seriesId === laterId) return;
+      const spaceId = await this.getPageSpaceId(seriesId);
+      await this.moveOccurrences(spaceId, laterId, seriesId, "");
+      // A page someone filed under the later series since the split must not
+      // be archived along with it.
+      const children = await this.driver.db.query<{ id: string }>(
+        `SELECT id FROM pages WHERE parent_id = ? AND archived_at IS NULL
+         ORDER BY "order"`,
+        [laterId],
+      );
+      for (const c of children) {
+        await this.pages.move({ id: c.id, parentId: seriesId });
+      }
+      await this.pages.update({ id: seriesId, recurrence });
+      // Archived, not erased: what was written in it since the split stays in
+      // the Timeline, and `splitSeries` can bring it back under the same id.
+      await this.pages.delete(laterId);
+      if (spaceId) this.notifySpaceChange(spaceId);
     },
 
     versions: async (pageId: string): Promise<PageVersion[]> => {
@@ -6065,6 +6074,49 @@ export class Engine implements Platform {
       [parentId],
     );
     return (row?.max_order ?? 0) + 1;
+  }
+
+  /**
+   * Hand one series' per-occurrence changes and notes pages, from the key
+   * `fromKey` on, to another series with the same dates.
+   */
+  private async moveOccurrences(
+    spaceId: string | null,
+    fromId: string,
+    toId: string,
+    fromKey: string,
+  ): Promise<void> {
+    const overrides = await this.driver.db.query<OccurrenceRow>(
+      "SELECT * FROM page_occurrences WHERE page_id = ? AND original_start >= ?",
+      [fromId, fromKey],
+    );
+    for (const o of overrides) {
+      for (const [field, value] of occurrenceRowFields(o)) {
+        await this.setOccurrenceField(
+          spaceId,
+          toId,
+          o.original_start,
+          field,
+          value,
+        );
+        await this.setOccurrenceField(
+          spaceId,
+          fromId,
+          o.original_start,
+          field,
+          null,
+        );
+      }
+    }
+    const forks = await this.driver.db.query<{ id: string }>(
+      `SELECT id FROM pages WHERE recurrence_id = ? AND recurrence_start >= ?
+       AND archived_at IS NULL`,
+      [fromId, fromKey],
+    );
+    for (const f of forks) {
+      await this.setPageFields(spaceId, f.id, { recurrenceId: toId });
+      await this.pages.move({ id: f.id, parentId: toId });
+    }
   }
 
   /**

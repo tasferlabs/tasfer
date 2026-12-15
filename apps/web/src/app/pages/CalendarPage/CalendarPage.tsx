@@ -45,6 +45,7 @@ import {
   type IPage,
 } from "../../api/pages.api";
 import { useToast } from "../../components/Toast";
+import { useScopeToast } from "./useScopeToast";
 import { useCalendarUndo, type CalendarUndoEntry } from "./useCalendarUndo";
 import { isOccurrence, useOccurrenceActions } from "./useOccurrenceActions";
 import { occurrenceKey } from "@/platform/recurrence";
@@ -601,6 +602,8 @@ export default function CalendarPage() {
               occurrenceKey(p.occurrenceStart) === moved.occurrenceStart,
           )
         : undefined) ??
+      // - the same, when the series it was split into no longer repeats;
+      (moved ? pages.find((p) => p.id === moved.seriesId) : undefined) ??
       // - the same occurrence, now under its own notes page's id;
       (last?.seriesId
         ? pages.find(
@@ -811,21 +814,36 @@ export default function CalendarPage() {
   // duplications, archives, reschedules. Body text typed inside an event's
   // preview stays with the editor's own CRDT undo stack.
   const {
-    record: recordUndo,
+    record: pushUndo,
     undo: popUndo,
     redo: popRedo,
     undoEntry,
+    drop: dropUndo,
   } = useCalendarUndo();
   const { toast } = useToast();
+  const { offer: offerScope, dismiss: dismissScopeOffer } = useScopeToast({
+    record: pushUndo,
+    drop: dropUndo,
+    undoEntry,
+  });
+  // A newer change takes away the offer to widen the last one.
+  const recordUndo = useCallback(
+    (entry: CalendarUndoEntry) => {
+      dismissScopeOffer();
+      pushUndo(entry);
+    },
+    [dismissScopeOffer, pushUndo],
+  );
 
   const {
     reschedule: rescheduleOccurrence,
     archive: archiveOccurrence,
     leave: leaveSeries,
     rejoin: rejoinSeries,
-    scopeDialog,
+    splitFrom: splitSeriesFrom,
   } = useOccurrenceActions({
     recordUndo,
+    onAlone: offerScope,
     // Going back drops what the page had of its own, so the way back out is
     // offered at once. The button undoes this, not whatever was done after.
     onRejoined: (entry, hadNotes) => {
@@ -848,9 +866,15 @@ export default function CalendarPage() {
         closePreviewNow();
       }
     },
-    onOccurrenceMoved: (entry, next) => {
-      if (entry.id === previewPageId) {
-        previewMovedRef.current = { fromId: entry.id, ...next };
+    // Through the ref: an undo calls this long after it was made.
+    onOccurrenceMoved: (from, to) => {
+      const open = previewEntryRef.current;
+      if (
+        isOccurrence(open) &&
+        open.seriesId === from.seriesId &&
+        occurrenceKey(open.occurrenceStart) === from.occurrenceStart
+      ) {
+        previewMovedRef.current = { fromId: open.id, ...to };
       }
     },
   });
@@ -1960,7 +1984,7 @@ export default function CalendarPage() {
         if (r.pageId === "__draft__") {
           changeDraft(after);
         } else if (isOccurrence(page)) {
-          void rescheduleOccurrence(page, after, messages);
+          void rescheduleOccurrence(page, after, messages, { kind: "changed" });
         } else {
           const resizedId = r.pageId;
           updatePage({ id: resizedId, ...after });
@@ -2951,14 +2975,16 @@ export default function CalendarPage() {
   // An undone event is often on a day that isn't on screen, so say what
   // happened rather than letting the keystroke look like it did nothing.
   const runUndo = useCallback(async () => {
+    dismissScopeOffer();
     const entry = await popUndo();
     if (entry) toast({ message: entry.undoMessage });
-  }, [popUndo, toast]);
+  }, [popUndo, toast, dismissScopeOffer]);
 
   const runRedo = useCallback(async () => {
+    dismissScopeOffer();
     const entry = await popRedo();
     if (entry) toast({ message: entry.redoMessage });
-  }, [popRedo, toast]);
+  }, [popRedo, toast, dismissScopeOffer]);
 
   // A new draft without a drag: the "c" key, and the phone's round button.
   // Land where the user is looking: the next quarter-hour when today is on
@@ -4002,6 +4028,7 @@ export default function CalendarPage() {
         onOccurrenceArchive={archiveOccurrence}
         onOccurrenceLeave={leaveSeries}
         onOccurrenceRejoin={rejoinSeries}
+        onOccurrenceSplit={splitSeriesFrom}
         anchor={previewAnchor}
         onClose={handlePreviewClose}
         sidebarMode={sidebarMode ?? false}
@@ -4030,7 +4057,6 @@ export default function CalendarPage() {
           activeDragPage !== null || resize !== null || createDrag !== null
         }
       />
-      {scopeDialog}
     </div>
   );
 }

@@ -44,16 +44,21 @@ export function choicesWith(current: ReminderSetting): ReminderSetting[] {
 export function ReminderRow({
   ownerId,
   allDay,
+  onPick,
   ...look
 }: {
   /** The event — or for a repeating one, its series (see `reminderOwner`). */
   ownerId: string;
   allDay: boolean;
+  /** Takes the pick instead, when it is not for `ownerId` itself. */
+  onPick?: (next: ReminderSetting) => void;
 } & RowLook) {
   const own = useOwnPref<unknown>(reminderPrefKey(ownerId), undefined);
   const fallback = useOwnPref<unknown>(DEFAULT_REMINDER_KEY, undefined);
   const setting = effectiveReminder({ allDay }, own.value, fallback.value);
-  return <ReminderField setting={setting} onPick={own.set} {...look} />;
+  return (
+    <ReminderField setting={setting} onPick={onPick ?? own.set} {...look} />
+  );
 }
 
 /**

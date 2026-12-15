@@ -1051,9 +1051,25 @@ export interface Platform {
     /**
      * "This and following": end the series before `occurrenceStart` and start
      * a new series there with the same rule, notes, and later changes. Returns
-     * the new series' id.
+     * the new series' id. `reuseId` names a later series that `joinSeries`
+     * took back, to bring that one back instead of making another.
      */
-    splitSeries(seriesId: string, occurrenceStart: string): Promise<string>;
+    splitSeries(
+      seriesId: string,
+      occurrenceStart: string,
+      reuseId?: string,
+    ): Promise<string>;
+    /**
+     * Take a `splitSeries` back: `seriesId` follows `recurrence` (the rule it
+     * had before) again, the later series' changes and notes return to it, and
+     * the later series itself is archived. The later series has to start where
+     * it was split, so undo any move of it first.
+     */
+    joinSeries(
+      seriesId: string,
+      laterId: string,
+      recurrence: string | null,
+    ): Promise<void>;
     /**
      * Version-history entries derived from the op log, newest first. Metadata
      * only; see `versionBlocks` for the content at one entry.

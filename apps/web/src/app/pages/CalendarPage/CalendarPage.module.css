@@ -1025,6 +1025,46 @@ button.previewRowText:disabled {
   color: var(--muted-foreground);
 }
 
+/* Still in the series: "Changes apply to" and the menu that says which. */
+.scopeLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  color: var(--muted-foreground);
+}
+
+.scopeButton {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding-block: 0;
+  padding-inline: 6px 5px;
+  border-radius: 8px;
+  font-weight: 500;
+  color: var(--foreground);
+  cursor: pointer;
+  outline: none;
+}
+
+.scopeButton:hover,
+.scopeButton[data-state="open"] {
+  background-color: var(--hover);
+}
+
+.scopeButton:focus-visible {
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.scopeButton svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted-foreground);
+}
+
 /* On its own this is the only line: an icon, and the note as large as the
    rows' text. */
 .previewSeriesLineOwn {

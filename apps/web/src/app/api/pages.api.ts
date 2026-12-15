@@ -308,8 +308,17 @@ export async function forkOccurrence(
 export async function splitSeries(
   seriesId: string,
   occurrenceStart: string,
+  reuseId?: string,
 ): Promise<string> {
-  return getPlatform().pages.splitSeries(seriesId, occurrenceStart);
+  return getPlatform().pages.splitSeries(seriesId, occurrenceStart, reuseId);
+}
+
+export async function joinSeries(
+  seriesId: string,
+  laterId: string,
+  recurrence: string | null,
+): Promise<void> {
+  return getPlatform().pages.joinSeries(seriesId, laterId, recurrence);
 }
 
 // Helper to get the query key for a page

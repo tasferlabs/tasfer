@@ -117,10 +117,13 @@ import {
   zonedWallDate,
 } from "./utils";
 import { DraftReminderRow, ReminderRow } from "@/reminders/ReminderRow";
-import type { ReminderSetting } from "@/reminders/reminders";
+import { reminderPrefKey, type ReminderSetting } from "@/reminders/reminders";
 import { RepeatRow } from "./RepeatRow";
 import { seriesWording } from "./recurrenceLabels";
+import { ScopeMenu } from "./ScopeMenu";
 import {
+  isFirstOccurrence,
+  isOccurrence,
   isOnItsOwn,
   type ChangeMessages,
   type EntryScheduleChange,
@@ -317,6 +320,7 @@ export function EventPreview({
   onOccurrenceArchive,
   onOccurrenceLeave,
   onOccurrenceRejoin,
+  onOccurrenceSplit,
   anchor,
   onClose,
   sidebarMode,
@@ -338,8 +342,8 @@ export function EventPreview({
   /**
    * Set when the preview shows one occurrence of a repeating event. `pageId`
    * is then the page holding its notes: its own, or the series' until someone
-   * writes into it. Schedule edits and archiving go to the host, which asks
-   * which occurrences they cover.
+   * writes into it. Schedule edits and archiving go to the host, with what
+   * the panel's scope menu says they cover.
    */
   occurrence?: ICalendarPage | null;
   onOccurrenceReschedule?: (
@@ -352,6 +356,8 @@ export function EventPreview({
   /** Take the previewed occurrence out of its series, or put it back. */
   onOccurrenceLeave?: (entry: ICalendarPage) => Promise<void>;
   onOccurrenceRejoin?: (entry: ICalendarPage) => Promise<void>;
+  /** Make it and the later ones a series of their own. Returns its id. */
+  onOccurrenceSplit?: (entry: ICalendarPage) => Promise<string>;
   anchor: DOMRect | null;
   // Requests a close. The host confirms before dropping an in-progress draft, so
   // every dismissal affordance here can call it unconditionally.
@@ -571,6 +577,24 @@ export function EventPreview({
   const shownKey = occurrence
     ? `${occurrence.seriesId}|${occurrence.occurrenceStart}`
     : pageId;
+
+  // ── What a change made here covers ──
+  //
+  // For a page still in its series, picked in the card over the rows: every
+  // page of it, or this one and the later ones. The series is only split once
+  // something is changed. "Only this page" is not a scope to keep: picking it
+  // takes the page out of its series there and then (see `seriesCard`).
+  // Kept with what it was picked for, so it never carries over to another.
+  const [pickedScope, setPickedScope] = useState<{
+    key: string | null;
+    scope: SeriesScope;
+  } | null>(null);
+  const canFollow =
+    isOccurrence(occurrence) &&
+    !isOnItsOwn(occurrence) &&
+    !isFirstOccurrence(occurrence);
+  const scope: SeriesScope =
+    canFollow && pickedScope?.key === shownKey ? pickedScope.scope : "all";
   useEffect(() => {
     if (shownKey || draftActive) {
       setSize({ ...lastSizeRef.current });
@@ -939,54 +963,6 @@ export function EventPreview({
     reportDraftFilled,
   ]);
 
-  const handleParentChange = useCallback(
-    (page: ISearchPage | null) => {
-      if (isDraft) {
-        // The user has answered the parent question themselves; the pre-fill
-        // must not answer it again over the top of them.
-        draftParentTouchedRef.current = true;
-        reportDraftFilled("fields", true);
-        setDraftParent(page);
-        return;
-      }
-      if (!pageId) return;
-      // Filing an existing page under a parent counts as using that parent,
-      // same as drafting an event under it.
-      if (page) recordParentUse(ownPrefs, eventSpaceId, page);
-      // The picker keeps the chosen tag lit from `previewPage`, so paint the
-      // move into the cache now rather than waiting out the round trip.
-      queryClient.setQueryData(["page", pageId], (old: any) =>
-        old
-          ? {
-              ...old,
-              parentId: page?.id ?? null,
-              parents: page
-                ? [
-                    ...(page.path ?? []),
-                    {
-                      id: page.id,
-                      title: page.title ?? "",
-                      titleMd: page.titleMd ?? undefined,
-                      color: page.color ?? null,
-                    },
-                  ]
-                : [],
-            }
-          : old,
-      );
-      movePage({ id: pageId, parentId: page?.id ?? null });
-    },
-    [
-      isDraft,
-      pageId,
-      eventSpaceId,
-      movePage,
-      queryClient,
-      ownPrefs,
-      reportDraftFilled,
-    ],
-  );
-
   // ── Pre-filling the parent of a new draft ──
   //
   // A run of events usually belongs under one page, so a fresh draft opens
@@ -1063,6 +1039,94 @@ export function EventPreview({
   );
 
   const { save: debouncedSave, flush } = useDebouncedSave(handleSave, 1000);
+
+  // "From here on": a change first makes this page and the later ones a series
+  // of their own, and then goes to that series. Null for any other scope.
+  const laterRef = useRef<{
+    key: string | null;
+    id: Promise<string>;
+  } | null>(null);
+  const changeLater = useMemo(() => {
+    if (scope !== "following" || !occurrence || !onOccurrenceSplit) return null;
+    return () => {
+      // One split, however many changes ask for it before the panel has moved
+      // over to the new series.
+      if (laterRef.current?.key === shownKey) return laterRef.current.id;
+      // What was typed so far belongs to the whole series: save it there first.
+      const id = flush().then(() => onOccurrenceSplit(occurrence));
+      laterRef.current = { key: shownKey, id };
+      const done = () => {
+        laterRef.current = null;
+      };
+      id.then(done, done);
+      return id;
+    };
+  }, [scope, occurrence, shownKey, onOccurrenceSplit, flush]);
+
+  const handleParentChange = useCallback(
+    (page: ISearchPage | null) => {
+      if (isDraft) {
+        // The user has answered the parent question themselves; the pre-fill
+        // must not answer it again over the top of them.
+        draftParentTouchedRef.current = true;
+        reportDraftFilled("fields", true);
+        setDraftParent(page);
+        return;
+      }
+      if (!pageId) return;
+      // Filing an existing page under a parent counts as using that parent,
+      // same as drafting an event under it.
+      if (page) recordParentUse(ownPrefs, eventSpaceId, page);
+      // The picker keeps the chosen tag lit from `previewPage`, so paint the
+      // move into the cache now rather than waiting out the round trip. Not
+      // when it is for the later pages: those are about to be another page.
+      if (!changeLater)
+        queryClient.setQueryData(["page", pageId], (old: any) =>
+          old
+            ? {
+                ...old,
+                parentId: page?.id ?? null,
+                parents: page
+                  ? [
+                      ...(page.path ?? []),
+                      {
+                        id: page.id,
+                        title: page.title ?? "",
+                        titleMd: page.titleMd ?? undefined,
+                        color: page.color ?? null,
+                      },
+                    ]
+                  : [],
+              }
+            : old,
+        );
+      const parentId = page?.id ?? null;
+      if (!changeLater) {
+        movePage({ id: pageId, parentId });
+        return;
+      }
+      void changeLater().then((id) =>
+        movePage(
+          { id, parentId },
+          {
+            onSuccess: () => {
+              queryClient.invalidateQueries({ queryKey: ["page", id] });
+            },
+          },
+        ),
+      );
+    },
+    [
+      isDraft,
+      pageId,
+      eventSpaceId,
+      movePage,
+      queryClient,
+      ownPrefs,
+      reportDraftFilled,
+      changeLater,
+    ],
+  );
 
   // Store latest draft content so we can pass it when saving
   const draftContentRef = useRef<{
@@ -1298,22 +1362,20 @@ export function EventPreview({
           change.allDay = allDay;
         }
         if (Object.keys(change).length === 0) return;
-        void onOccurrenceReschedule?.(
-          occurrence,
-          change,
-          {
-            undoMessage: t(
-              "calendar.undo.rescheduleUndone",
-              "Previous time restored",
-            ),
-            redoMessage: t(
-              "calendar.undo.rescheduleRedone",
-              "Time changed again",
-            ),
-          },
-          // The panel says which it is: a page still in its series changes
-          // the series, one on its own changes alone (see `seriesCard`).
-          { withinSeries: true },
+        const messages = {
+          undoMessage: t(
+            "calendar.undo.rescheduleUndone",
+            "Previous time restored",
+          ),
+          redoMessage: t(
+            "calendar.undo.rescheduleRedone",
+            "Time changed again",
+          ),
+        };
+        // The panel says what it covers (see `seriesCard`), so nothing is
+        // offered afterwards. A split copies the notes: save them first.
+        void (scope === "following" ? flush() : Promise.resolve()).then(() =>
+          onOccurrenceReschedule?.(occurrence, change, messages, { scope }),
         );
         return;
       }
@@ -1347,6 +1409,8 @@ export function EventPreview({
       onScheduleEdited,
       occurrence,
       onOccurrenceReschedule,
+      scope,
+      flush,
       t,
     ],
   );
@@ -1462,7 +1526,11 @@ export function EventPreview({
     : (savedDuration ?? 60);
 
   // Where the rule counts from: the series' first start.
-  const repeatStart = occurrence?.seriesStart ?? dateValue;
+  const repeatStart =
+    // From here on, the rule starts with this page: "every week on" its day.
+    (scope === "following" ? occurrence?.occurrenceStart : null) ??
+    occurrence?.seriesStart ??
+    dateValue;
   const isAllDay = isDraft
     ? !!draft?.allDay
     : occurrence
@@ -1741,25 +1809,31 @@ export function EventPreview({
       </div>
     </div>
   ) : pageSnapshot && pageId ? (
-    <MountedEditor
-      key={pageId}
-      snapshot={pageSnapshot}
-      frontier={pageFrontier}
-      pageId={pageId}
-      onContentChange={handleContentChange}
-      className="h-full"
-      // A half-open sheet waits for a tap on the text: focus would raise the
-      // keyboard and the sheet over the event.
-      autoFocus={!(isMobile && overGrid)}
-      padding={editorPadding}
-      blockStyleOverrides={editorBlockStyleOverrides}
-      placeholderOverrides={previewPlaceholderOverrides}
-      onEditorReady={handlePreviewEditorReady}
-    />
+    // While the next change covers the later pages, the notes take no typing:
+    // a press starts those pages' own copy of them. The editor stays mounted
+    // throughout, so picking a scope never loses what was just typed.
+    <div className="h-full" {...(changeLater ? pressProps : undefined)}>
+      <div className="h-full" inert={!!changeLater}>
+        <MountedEditor
+          key={pageId}
+          snapshot={pageSnapshot}
+          frontier={pageFrontier}
+          pageId={pageId}
+          onContentChange={handleContentChange}
+          className="h-full"
+          // A half-open sheet waits for a tap on the text: focus would raise the
+          // keyboard and the sheet over the event.
+          autoFocus={!(isMobile && overGrid)}
+          padding={editorPadding}
+          blockStyleOverrides={editorBlockStyleOverrides}
+          placeholderOverrides={previewPlaceholderOverrides}
+          onScroll={handleEditorScroll}
+          onEditorReady={handlePreviewEditorReady}
+        />
+      </div>
+    </div>
   ) : null;
 
-  // Each occurrence of a repeating task is ticked off on its own.
-  const isDone = occurrence ? occurrence.done : !!previewPage?.done;
   const doneLabel = isDone
     ? t("calendar.markNotDone", "Mark not done")
     : t("calendar.markDone", "Mark done");
@@ -2032,11 +2106,15 @@ export function EventPreview({
         setDraftRecurrence(rule);
         return;
       }
+      if (changeLater) {
+        void changeLater().then((id) => updatePage({ id, recurrence: rule }));
+        return;
+      }
       const target = occurrence?.seriesId ?? pageId;
       if (!target) return;
       updatePage({ id: target, recurrence: rule });
     },
-    [isDraft, occurrence, pageId, updatePage, reportDraftFilled],
+    [isDraft, occurrence, pageId, updatePage, reportDraftFilled, changeLater],
   );
   const canRepeat = !!repeatStart && (isDraft || !!previewPage);
 
@@ -2044,15 +2122,14 @@ export function EventPreview({
   //
   // A card says which of two things the page is, and holds the way across.
   // Still in its series: everything in the panel is the series', the repeat
-  // rule included, and what is changed here is changed for every page of it.
+  // rule included, and a menu says how much of it a change covers (`scope`).
   // On its own: what is changed here stays here, and nothing asks which pages
   // a change covers.
-  const {
-    note: seriesNote,
-    action: seriesActionLabel,
-    shortNote: seriesShortNote,
-    shortAction: seriesShortAction,
-  } = seriesWording(t, onItsOwn, !!isTask);
+  const { note: seriesNote, action: seriesActionLabel } = seriesWording(
+    t,
+    onItsOwn,
+    !!isTask,
+  );
   const seriesBusyRef = useRef(false);
   const handleSeriesAction = useCallback(async () => {
     if (!occurrence || seriesBusyRef.current) return;
@@ -2067,9 +2144,19 @@ export function EventPreview({
     }
   }, [occurrence, onItsOwn, flush, onOccurrenceLeave, onOccurrenceRejoin]);
 
+  const scopeMenuProps = occurrence && {
+    scope,
+    canFollow,
+    isTask: !!isTask,
+    startsAt: occurrence.scheduledAt,
+    onPickOne: () => void handleSeriesAction(),
+    onPick: (next: SeriesScope) =>
+      setPickedScope({ key: shownKey, scope: next }),
+  };
+
   // Desktop: over the popover's rows. In its series: the repeat rule as a row
-  // like them, then a well with what a change covers and the way out. On its
-  // own: that well alone.
+  // like them, then a well with what a change covers. On its own: that well
+  // alone, with the way back.
   const seriesCard = occurrence ? (
     <div className={style.previewSeriesCard}>
       {!onItsOwn && canRepeat && repeatStart && (
@@ -2088,17 +2175,33 @@ export function EventPreview({
           onItsOwn && style.previewSeriesLineOwn,
         )}
       >
-        {onItsOwn && <Unlink2 className={style.previewRowIcon} aria-hidden />}
-        <p className={style.previewSeriesNote}>{seriesShortNote}</p>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-6 px-2"
-          onClick={handleSeriesAction}
-        >
-          {seriesShortAction}
-        </Button>
+        {onItsOwn ? (
+          <>
+            <Unlink2 className={style.previewRowIcon} aria-hidden />
+            <p className={style.previewSeriesNote}>
+              {isTask
+                ? t(
+                    "calendar.repeat.leftSeriesShortTask",
+                    "Changes stay on this task",
+                  )
+                : t(
+                    "calendar.repeat.leftSeriesShort",
+                    "Changes stay on this page",
+                  )}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2"
+              onClick={handleSeriesAction}
+            >
+              {t("calendar.repeat.rejoinShort", "Rejoin series")}
+            </Button>
+          </>
+        ) : (
+          scopeMenuProps && <ScopeMenu {...scopeMenuProps} />
+        )}
       </div>
     </div>
   ) : null;
@@ -2108,6 +2211,11 @@ export function EventPreview({
     !isDraft && pageId && previewPage
       ? (previewPage.recurrenceId ?? pageId)
       : null;
+
+  const handleLaterReminder = changeLater
+    ? (next: ReminderSetting) =>
+        void changeLater().then((id) => ownPrefs.set(reminderPrefKey(id), next))
+    : undefined;
 
   // Phone: all day, repeat and the reminder as rows of the first card, each
   // with its name at the start and its value at the end.
@@ -2137,23 +2245,35 @@ export function EventPreview({
         />
       </div>
     ) : null;
-  // Phone: the same card as the first group of rows, its note under it. A
+  // Phone: the same card as the first group of rows. A
   // row in a card reads as something to tap, so a page on its own gets no
   // row naming its state: the note under the card says it.
   const sheetSeriesCard = occurrence ? (
     <div className={style.sheetSeries}>
       <div className="list-card shrink-0">
         {!onItsOwn && sheetRepeatRow}
-        <button type="button" className="list-row" onClick={handleSeriesAction}>
-          {onItsOwn ? (
+        {onItsOwn ? (
+          <button
+            type="button"
+            className="list-row"
+            onClick={handleSeriesAction}
+          >
             <Repeat className={rowIcon} aria-hidden />
-          ) : (
-            <Unlink2 className={rowIcon} aria-hidden />
-          )}
-          <span className="min-w-0 flex-1 truncate">{seriesActionLabel}</span>
-        </button>
+            <span className="min-w-0 flex-1 truncate">{seriesActionLabel}</span>
+          </button>
+        ) : (
+          scopeMenuProps && (
+            <ScopeMenu
+              {...scopeMenuProps}
+              row={{
+                iconClassName: rowIcon,
+                valueClassName: style.sheetRowValue,
+              }}
+            />
+          )
+        )}
       </div>
-      <p className={style.sheetSeriesNote}>{seriesNote}</p>
+      {onItsOwn && <p className={style.sheetSeriesNote}>{seriesNote}</p>}
     </div>
   ) : null;
   const sheetReminderRow =
@@ -2174,6 +2294,7 @@ export function EventPreview({
         ) : (
           <ReminderRow
             ownerId={reminderOwnerId!}
+            onPick={handleLaterReminder}
             allDay={isAllDay}
             className={style.sheetSelect}
             iconClassName="hidden"
@@ -2588,6 +2709,7 @@ export function EventPreview({
       ) : reminderOwnerId ? (
         <ReminderRow
           ownerId={reminderOwnerId}
+          onPick={handleLaterReminder}
           allDay={isAllDay}
           className={cn(style.previewRow, style.previewSelectRow)}
           iconClassName={style.previewRowIcon}

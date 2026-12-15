@@ -18,6 +18,9 @@ interface Press {
  * its own (a copy of the series' notes), the editor moves over to it, and the
  * click is replayed there so the caret lands where it was aimed.
  *
+ * The same press can start the notes of this page and the later ones instead,
+ * when that is what the person picked for the next change (`startLater`).
+ *
  * Every place that shows an entry's notes goes through here, so the rule holds
  * in all of them.
  */
@@ -26,6 +29,11 @@ export function useOwnNotes(
   occurrence: ICalendarPage | null,
   /** The page whose notes are on show. */
   pageId: string | null | undefined,
+  /**
+   * Set while the next change covers this page and the later ones: makes them
+   * a series of their own, with their own copy of the notes.
+   */
+  startLater: (() => Promise<unknown>) | null = null,
 ) {
   const queryClient = useQueryClient();
   // Read-only series notes, waiting for the first write: only on a page that
@@ -47,6 +55,10 @@ export function useOwnNotes(
       forkingRef.current = true;
       pendingPressRef.current = press;
       try {
+        if (startLater) {
+          await startLater();
+          return;
+        }
         await forkOccurrence(occurrence.seriesId, occurrence.occurrenceStart);
         await queryClient.invalidateQueries({ queryKey: ["calendar-pages"] });
         queryClient.invalidateQueries({ queryKey: ["pages"] });
@@ -54,7 +66,7 @@ export function useOwnNotes(
         forkingRef.current = false;
       }
     },
-    [occurrence, queryClient],
+    [occurrence, queryClient, startLater],
   );
 
   /**

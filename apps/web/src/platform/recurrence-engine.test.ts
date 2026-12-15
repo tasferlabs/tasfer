@@ -292,6 +292,80 @@ describe("repeating events", () => {
     ]);
   });
 
+  it("takes a split back, and splits again into the same later series", async () => {
+    const { engine } = await joinedDevice();
+    // A second device that only ever sees the ops.
+    const peer = await joinedDevice();
+    const rule = "FREQ=DAILY;COUNT=7;TZID=UTC";
+    const page = await engine.pages.create({
+      title: "Standup",
+      parentId: null,
+      spaceId: SPACE,
+      scheduledAt: "2026-10-12T09:00:00.000Z",
+      recurrence: rule,
+    });
+    await engine.pages.updateOccurrence({
+      seriesId: page.id,
+      occurrenceStart: "2026-10-17T09:00:00.000Z",
+      cancelled: true,
+    });
+    const fork = await engine.pages.forkOccurrence(
+      page.id,
+      "2026-10-16T09:00:00.000Z",
+    );
+    const list = async (e: Engine) =>
+      (await e.pages.calendar(WEEK_START, WEEK_START + 14 * DAY - 1)).map(
+        (o) => [o.scheduledAt, o.seriesId, o.pageId],
+      );
+    const before = await list(engine);
+    const stored = (await engine.pages.get(page.id)).recurrence ?? null;
+
+    // Split, and move the later series an hour on.
+    const splitAt = "2026-10-15T09:00:00.000Z";
+    const move = async (id: string, scheduledAt: string) =>
+      engine.pages.update({ id, scheduledAt });
+    const next = await engine.pages.splitSeries(page.id, splitAt);
+    await move(next, "2026-10-15T10:00:00.000Z");
+    const after = await list(engine);
+    expect(after).toHaveLength(6);
+    expect(after.find((o) => o[2] === fork)).toEqual([
+      "2026-10-16T10:00:00.000Z",
+      next,
+      fork,
+    ]);
+    // Filed under the later series since: it must not be archived with it.
+    const child = await engine.pages.create({
+      title: "Agenda",
+      parentId: next,
+      spaceId: SPACE,
+    });
+
+    // Undo.
+    await move(next, splitAt);
+    await engine.pages.joinSeries(page.id, next, stored);
+    expect(await list(engine)).toEqual(before);
+    expect((await engine.pages.get(page.id)).recurrence).toBe(stored);
+    expect((await engine.pages.get(fork)).parentId).toBe(page.id);
+    expect((await engine.pages.get(child.id)).parentId).toBe(page.id);
+    expect(await engine.pages.getArchived(next)).not.toBeNull();
+
+    // Redo: the same later series, not a third one.
+    expect(await engine.pages.splitSeries(page.id, splitAt, next)).toBe(next);
+    await move(next, "2026-10-15T10:00:00.000Z");
+    expect(await list(engine)).toEqual(after);
+
+    // And undone for good, the other device agrees.
+    await move(next, splitAt);
+    await engine.pages.joinSeries(page.id, next, stored);
+    const ops = await (
+      engine as unknown as {
+        getSpaceOps: (id: string) => Promise<SpaceOperation[]>;
+      }
+    ).getSpaceOps(SPACE);
+    await peer.engine.handleRemoteSpaceOps(SPACE, ops);
+    expect(await list(peer.engine)).toEqual(before);
+  });
+
   it("moves changes and notes along when the whole series moves", async () => {
     const { engine } = await joinedDevice();
     const page = await engine.pages.create({
