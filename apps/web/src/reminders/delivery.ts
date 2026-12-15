@@ -60,12 +60,13 @@ function isNative(): boolean {
   return platform === "ios" || platform === "android";
 }
 
-function loadLocalNotifications(): Promise<
-  LocalNotificationsModule["LocalNotifications"]
-> {
-  return import("@capacitor/local-notifications").then(
-    (m) => m.LocalNotifications,
-  );
+/**
+ * Resolves to the module, never to the plugin inside it. A Capacitor plugin
+ * answers to every property name, `then` included, so a promise that resolves
+ * to one takes it for another promise and waits on it forever.
+ */
+function loadLocalNotifications(): Promise<LocalNotificationsModule> {
+  return import("@capacitor/local-notifications");
 }
 
 function fromNative(state: string): NotifyPermission {
@@ -84,7 +85,7 @@ function fromBrowser(state: NotificationPermission): NotifyPermission {
 export async function notificationPermission(): Promise<NotifyPermission> {
   if (isNative()) {
     try {
-      const ln = await loadLocalNotifications();
+      const { LocalNotifications: ln } = await loadLocalNotifications();
       return fromNative((await ln.checkPermissions()).display);
     } catch {
       return "unsupported";
@@ -101,7 +102,7 @@ export async function notificationPermission(): Promise<NotifyPermission> {
 export async function requestNotificationPermission(): Promise<NotifyPermission> {
   if (isNative()) {
     try {
-      const ln = await loadLocalNotifications();
+      const { LocalNotifications: ln } = await loadLocalNotifications();
       return fromNative((await ln.requestPermissions()).display);
     } catch {
       return "unsupported";
@@ -122,7 +123,7 @@ export async function requestNotificationPermission(): Promise<NotifyPermission>
 export async function exactTimingPermission(): Promise<NotifyPermission | null> {
   if (getClientPlatform() !== "android") return null;
   try {
-    const ln = await loadLocalNotifications();
+    const { LocalNotifications: ln } = await loadLocalNotifications();
     return fromNative((await ln.checkExactNotificationSetting()).exact_alarm);
   } catch {
     return null;
@@ -133,7 +134,7 @@ export async function exactTimingPermission(): Promise<NotifyPermission | null> 
 export async function openExactTimingSettings(): Promise<NotifyPermission | null> {
   if (getClientPlatform() !== "android") return null;
   try {
-    const ln = await loadLocalNotifications();
+    const { LocalNotifications: ln } = await loadLocalNotifications();
     return fromNative((await ln.changeExactNotificationSetting()).exact_alarm);
   } catch {
     return null;
@@ -183,7 +184,7 @@ class NativeDelivery implements ReminderDelivery {
 
   constructor(channelName: string) {
     this.handle = loadLocalNotifications()
-      .then(async (ln) => {
+      .then(async ({ LocalNotifications: ln }) => {
         if (getClientPlatform() === "android") {
           await ln
             .createChannel({
@@ -223,7 +224,7 @@ class NativeDelivery implements ReminderDelivery {
     text: (reminder: PlannedReminder) => ReminderText,
   ): Promise<void> {
     if (this.disposed) return;
-    const ln = await loadLocalNotifications();
+    const { LocalNotifications: ln } = await loadLocalNotifications();
     if ((await ln.checkPermissions()).display !== "granted") return;
 
     const wanted = new Map<
