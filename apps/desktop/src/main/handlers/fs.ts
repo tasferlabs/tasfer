@@ -62,4 +62,11 @@ export function registerFsHandlers() {
   ipcMain.handle("fs:exists", (_, filePath: string) => {
     return fs.existsSync(resolve(filePath));
   });
+
+  /** Size of a file in bytes, or null if it doesn't exist. */
+  ipcMain.handle("fs:size", (_, filePath: string) => {
+    const abs = resolve(filePath);
+    if (!fs.existsSync(abs)) return null;
+    return fs.statSync(abs).size;
+  });
 }

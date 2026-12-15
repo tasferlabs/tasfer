@@ -13,6 +13,7 @@ import { getDisplayName } from "@tasfer/provider-core/cursors";
 import {
   ChevronRight,
   Clock,
+  Database,
   FileText,
   Info,
   Settings2,
@@ -28,6 +29,7 @@ import { Information } from "./InformationTab/Information";
 import { Preferences } from "./PreferencesTab/Preferences";
 import { Profile } from "./ProfileTab/Profile";
 import { Spelling } from "./SpellingTab/Spelling";
+import { Storage } from "./StorageTab/Storage";
 import rows from "./shared/rows.module.css";
 import style from "./SettingsPage.module.css";
 
@@ -37,6 +39,7 @@ type Tab =
   | "spelling"
   | "dateTime"
   | "data"
+  | "storage"
   | "errorLog"
   | "information";
 
@@ -45,6 +48,7 @@ const TAB_ICONS: Record<Exclude<Tab, "profile">, React.ElementType> = {
   spelling: SpellCheck,
   dateTime: Clock,
   data: Share,
+  storage: Database,
   errorLog: FileText,
   information: Info,
 };
@@ -53,7 +57,7 @@ const TAB_ICONS: Record<Exclude<Tab, "profile">, React.ElementType> = {
 // its own row, drawn with the avatar.
 const GROUPS: Exclude<Tab, "profile">[][] = [
   ["preferences", "spelling", "dateTime"],
-  ["data", "errorLog", "information"],
+  ["data", "storage", "errorLog", "information"],
 ];
 
 const CONTENT: Record<Tab, React.FC> = {
@@ -62,6 +66,7 @@ const CONTENT: Record<Tab, React.FC> = {
   spelling: Spelling,
   dateTime: DateTime,
   data: Data,
+  storage: Storage,
   errorLog: ErrorLog,
   information: Information,
 };
@@ -93,6 +98,7 @@ export default function SettingsPhone() {
     spelling: t("settings.spelling.title", "Spelling"),
     dateTime: t("settings.dateTime.title", "Date & Time"),
     data: t("export.title", "Export"),
+    storage: t("storage.title", "Storage"),
     errorLog: t("settings.errorLog.title", "Error log"),
     information: t("settings.information.title", "About"),
   };

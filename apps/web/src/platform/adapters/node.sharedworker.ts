@@ -102,6 +102,7 @@ function serve(port: MessagePort): void {
     pairing: engine.pairing,
     pages: engine.pages,
     assets: engine.assets,
+    storage: engine.storage,
     ops: engine.ops,
     snapshots: engine.snapshots,
     db: engine.db,

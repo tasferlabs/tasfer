@@ -85,4 +85,15 @@ export class OpfsFsDriver implements FsDriver {
       return false;
     }
   }
+
+  /** Size of a file in bytes, without reading it. Null if not found. */
+  async size(path: string): Promise<number | null> {
+    try {
+      const { dir, name } = await this.getDir(path);
+      const handle = await dir.getFileHandle(name);
+      return (await handle.getFile()).size;
+    } catch {
+      return null;
+    }
+  }
 }

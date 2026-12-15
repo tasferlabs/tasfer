@@ -286,6 +286,9 @@ export const PLATFORM_SCHEMA: Record<string, Record<string, MethodDesc>> = {
     has: { kind: "request" },
     delete: { kind: "request" },
   },
+  storage: {
+    usage: { kind: "request" },
+  },
   sync: {
     joinRoom: { kind: "callbackMethod", cbArg: 3 },
     leaveRoom: { kind: "request" },
