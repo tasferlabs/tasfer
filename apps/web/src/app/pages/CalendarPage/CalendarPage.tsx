@@ -136,6 +136,10 @@ export interface DraftEvent {
   changed?: boolean;
 }
 
+/** How far a press on the grid travels before it is a drag, as far as an
+    event has to be pulled before it moves. */
+const GRID_DRAG_PX = 5;
+
 /** How close two gutter times can sit before they run into each other. */
 const DRAG_TIME_CLEARANCE_PX = 16;
 
@@ -1994,6 +1998,7 @@ export default function CalendarPage() {
   }
 
   function handleGridMouseDown(e: React.MouseEvent) {
+    if (e.button !== 0) return;
     if (
       (!sidebarMode && (previewPageId || draftEvent)) ||
       previewJustClosedRef.current
@@ -2022,16 +2027,54 @@ export default function CalendarPage() {
       ),
     );
 
-    isCreateDragging.current = true;
-    interactionPointerRef.current = { x: e.clientX, y: e.clientY };
-    setCreateDrag({
-      startMinutes: minutes,
-      endMinutes: Math.min(
-        minutes + minCreateMinutes(hourHeightRef.current),
-        TOTAL_HOURS * 60,
-      ),
-      date,
-    });
+    const startCreate = (x: number, y: number) => {
+      isCreateDragging.current = true;
+      interactionPointerRef.current = { x, y };
+      setCreateDrag({
+        startMinutes: minutes,
+        endMinutes: Math.min(
+          minutes + minCreateMinutes(hourHeightRef.current),
+          TOTAL_HOURS * 60,
+        ),
+        date,
+      });
+    };
+    // On a phone this is a tap, which creates right there.
+    if (isMobile) {
+      startCreate(e.clientX, e.clientY);
+      return;
+    }
+
+    // Anywhere else only a drag creates, so wait to see whether this is one.
+
+    const { clientX: pressX, clientY: pressY } = e;
+    let moved = false;
+    function handlePressMove(ev: MouseEvent) {
+      // The button was let go outside the window.
+      if (!(ev.buttons & 1)) {
+        cleanup();
+        return;
+      }
+      const dy = Math.abs(ev.clientY - pressY);
+      if (Math.hypot(ev.clientX - pressX, dy) >= GRID_DRAG_PX) moved = true;
+      // Time runs down the grid, so a sideways drag draws nothing.
+      if (dy < GRID_DRAG_PX) return;
+      cleanup();
+      startCreate(ev.clientX, ev.clientY);
+    }
+    function handlePressUp() {
+      cleanup();
+      if (!moved && clickOpensDay) openWeekDay(date);
+    }
+    function cleanup() {
+      window.removeEventListener("mousemove", handlePressMove);
+      window.removeEventListener("mouseup", handlePressUp);
+      gridPressCleanupRef.current = null;
+    }
+    gridPressCleanupRef.current?.();
+    window.addEventListener("mousemove", handlePressMove);
+    window.addEventListener("mouseup", handlePressUp);
+    gridPressCleanupRef.current = cleanup;
   }
 
   useEffect(() => {
