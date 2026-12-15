@@ -187,6 +187,7 @@ import {
   openLinkEditMenu,
   openLinkMenuForSelection,
   type LinkEditOverlayData,
+  type AppTasferEditor,
   type AppMountedEditor as MountedEditorInstance,
 } from "../editorSchema";
 import { useSafeAreaInsets } from "./hooks/useSafeAreaInsets";
@@ -1434,7 +1435,7 @@ interface MountedEditorProps {
    * Editor tab). Only the primary, editing instance should wire this — readonly
    * previews leave it unset so they never become the "active" editor.
    */
-  onEditorReady?: (editor: MountedEditorInstance["editor"] | null) => void;
+  onEditorReady?: (editor: AppTasferEditor | null) => void;
   /** When true, editor is read-only - no editing, no CRDT sync, no native bridge updates */
   readonly?: boolean;
   /**

@@ -502,23 +502,76 @@
   min-height: 0;
 }
 
-/* A task's tick box, before its title on a card or all-day chip. */
+/* A task's tick box, before its title on a card or all-day chip. It moves
+   quietly, for a pointer: it gives a little under a click, the fill fades in
+   and the tick draws. `--tick-fill` and `--tick-drawn` run from 0 to 1. */
 .doneBox {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   flex-shrink: 0;
   width: 12px;
   height: 12px;
   margin-inline-end: 5px;
   padding: 0;
   vertical-align: -2px;
-  border: 1.5px solid var(--muted-foreground);
+  border: none;
   border-radius: 3px;
   background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
   color: var(--primary-foreground);
   cursor: pointer;
+  --tick-fill: 0;
+  --tick-drawn: 0;
+  transition:
+    transform 0.14s cubic-bezier(0.3, 0.7, 0.2, 1),
+    box-shadow 0.12s linear,
+    background-color 0.12s linear;
+}
+
+button.doneBox:active {
+  transform: scale(0.9);
+  transition-duration: 0.07s;
+}
+
+/* The green fill and the tick, in every task box. Both are always there and
+   follow the box's two numbers, so ticking has something to move. */
+.tickFill {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--primary);
+  opacity: var(--tick-fill);
+  transform: scale(calc(0.8 + 0.2 * var(--tick-fill)));
+  transition:
+    opacity 0.1s linear,
+    transform 0.1s ease-in;
+}
+
+.tickMark {
+  grid-area: 1 / 1;
+  position: relative;
+  width: 75%;
+  height: 75%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 20px;
+  stroke-dashoffset: calc(20px - 20px * var(--tick-drawn));
+  transition: stroke-dashoffset 0.08s linear;
+}
+
+.doneBoxChecked .tickFill {
+  transition:
+    opacity 0.09s linear,
+    transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.doneBoxChecked .tickMark {
+  transition: stroke-dashoffset 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s;
 }
 
 /* The box is small; its tap target is not. */
@@ -528,17 +581,18 @@ button.doneBox::after {
   inset: -6px;
 }
 
-/* Under the pointer the empty box takes the title's colour: lighter in the
-   dark theme, darker in the light one. */
+/* Under the pointer the empty box takes the title's colour, lighter in the
+   dark theme, darker in the light one, over a faint wash of it. */
 @media (hover: hover) {
   button.doneBox:not(.doneBoxChecked):hover {
-    border-color: var(--foreground);
+    box-shadow: inset 0 0 0 1.5px var(--foreground);
+    background-color: color-mix(in oklab, var(--foreground) 7%, transparent);
   }
 }
 
 .doneBoxChecked {
-  border-color: var(--primary);
-  background-color: var(--primary);
+  --tick-fill: 1;
+  --tick-drawn: 1;
 }
 
 /* The phone's tick: the start of a task's card, wide and tall enough for a
@@ -556,6 +610,7 @@ button.doneBox::after {
   border-radius: inherit;
   background: none;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tapTick:focus-visible {
@@ -563,7 +618,10 @@ button.doneBox::after {
   outline-offset: -3px;
 }
 
+/* The phone's box is springy: it dips under the finger, the fill grows from
+   the middle a little past full, the tick draws, and a ring lets go. */
 .tapBox {
+  position: relative;
   display: grid;
   place-items: center;
   width: 20px;
@@ -572,13 +630,90 @@ button.doneBox::after {
   box-shadow: inset 0 0 0 2px
     color-mix(in oklab, var(--foreground) 55%, transparent);
   color: var(--primary-foreground);
+  --tick-fill: 0;
+  --tick-drawn: 0;
+  transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.tapTick:active .tapBox {
+  transform: scale(0.86);
+  transition: transform 0.12s ease-out;
 }
 
 .tapBoxChecked {
-  background-color: var(--primary);
-  box-shadow: none;
+  --tick-fill: 1;
+  --tick-drawn: 1;
 }
 
+.tapBox .tickFill {
+  opacity: calc(var(--tick-fill) * 3);
+  transform: scale(calc(0.3 + 0.7 * var(--tick-fill)));
+  transition:
+    opacity 0.16s ease-in,
+    transform 0.16s ease-in;
+}
+
+.tapBoxChecked .tickFill {
+  transition:
+    opacity 0.1s linear,
+    transform 0.34s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+
+.tapBox .tickMark {
+  width: 70%;
+  height: 70%;
+  stroke-width: 3.4;
+  transition: stroke-dashoffset 0.12s ease-in;
+}
+
+.tapBoxChecked .tickMark {
+  transition: stroke-dashoffset 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s;
+}
+
+/* The ring starts as the box's own outline and is only seen while it lets go,
+   after the tap that ticked the box. */
+.tickRing {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--primary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tickTapped .tapBoxChecked {
+  animation: tickPop 0.38s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.tickTapped .tapBoxChecked .tickRing {
+  animation: tickRing 0.5s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@keyframes tickPop {
+  from {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes tickRing {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+/* Material moves its own way: a round ripple under the finger, the outline
+   closes in until the box is full, then the tick draws. Nothing bounces. */
 :global([data-look="material"]) .tapTick {
   width: 48px;
 }
@@ -587,6 +722,91 @@ button.doneBox::after {
   width: 18px;
   height: 18px;
   border-radius: 2px;
+}
+
+:global([data-look="material"]) .tapTick:active .tapBox {
+  transform: none;
+}
+
+:global([data-look="material"]) .tickTapped .tapBoxChecked,
+:global([data-look="material"]) .tickTapped .tapBoxChecked .tickRing {
+  animation: none;
+}
+
+:global([data-look="material"]) .tapBox .tickFill {
+  background: none;
+  box-shadow: inset 0 0 0 calc(2px + 7px * var(--tick-fill)) var(--primary);
+  opacity: calc(var(--tick-fill) * 4);
+  transform: none;
+  transition:
+    box-shadow 0.15s cubic-bezier(0.3, 0, 0.8, 0.15),
+    opacity 0.15s cubic-bezier(0.7, 0, 1, 0.5);
+}
+
+:global([data-look="material"]) .tapBoxChecked .tickFill {
+  transition:
+    box-shadow 0.18s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.06s linear;
+}
+
+:global([data-look="material"]) .tapBox .tickMark {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+  transition: stroke-dashoffset 0.08s linear;
+}
+
+:global([data-look="material"]) .tapBoxChecked .tickMark {
+  transition: stroke-dashoffset 0.2s cubic-bezier(0.05, 0.7, 0.1, 1) 0.12s;
+}
+
+:global([data-look="material"]) .tickRing {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-radius: 50%;
+  background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+  box-shadow: none;
+  transform: scale(0.4);
+  transition:
+    transform 0.35s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.35s linear;
+}
+
+:global([data-look="material"]) .tapBoxChecked .tickRing {
+  background-color: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+:global([data-look="material"]) .tapTick:active .tickRing {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    transform 0.12s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.08s linear;
+}
+
+/* With less motion asked for, every step is a short fade and nothing changes
+   size. */
+@media (prefers-reduced-motion: reduce) {
+  .doneBox,
+  .tapBox,
+  .tickFill,
+  .tickMark,
+  .tickRing {
+    animation: none !important;
+    transition-duration: 0.12s !important;
+    transition-delay: 0s !important;
+  }
+
+  button.doneBox:active,
+  .tapTick:active .tapBox,
+  .doneBox .tickFill,
+  .tapBox .tickFill {
+    transform: none;
+  }
 }
 
 /* On the day's grid the tick stands over the card's start, level with the
@@ -769,9 +989,29 @@ button.doneBox::after {
   cursor: default;
 }
 
-/* The done tick in the panel's header, once the task is ticked off. */
-.previewDoneBtnChecked {
-  color: var(--primary);
+/* A task's tick box in the panel's header, in line with the icon buttons. */
+.previewHeaderTick {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.previewHeaderTick > button {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 4px;
+}
+
+/* The header's thin icon stroke is not for the box's tick. */
+.previewHeaderTick .tickMark {
+  stroke-width: 3;
+}
+
+.previewHeaderTick > button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
 }
 
 /* A row whose value is a select (repeat, reminder): the select loses its box
@@ -1168,6 +1408,8 @@ button.previewRowText:disabled {
 /* The page itself, in a card on the page colour at the bottom of the
    popover. It takes whatever height the rows leave. */
 .previewEditorArea {
+  position: relative;
+  isolation: isolate;
   flex: 1 1 0;
   min-height: 96px;
   margin: 0 6px 6px;
@@ -1240,16 +1482,20 @@ button.previewRowText:disabled {
   color: var(--muted-foreground);
 }
 
-.sheetTop .tapBox {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
+/* A task's title while it can be read in the text card below. Faded, not
+   removed: it still names the sheet for a screen reader. */
+.sheetTitle {
+  transition: opacity 160ms;
 }
 
-:global([data-look="material"]) .sheetTop .tapBox {
-  width: 20px;
-  height: 20px;
-  border-radius: 2px;
+.sheetTitleAway {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheetTitle {
+    transition: none;
+  }
 }
 
 /* The cards under the top row. It scrolls when the sheet is shorter than its
@@ -1303,12 +1549,49 @@ button.previewRowText:disabled {
 /* A task's own text, edited in place: page colour and a hairline, as a field
    inside a panel. */
 .sheetEditor {
+  position: relative;
+  isolation: isolate;
   flex-shrink: 0;
   height: 200px;
   overflow: hidden;
   border-radius: var(--radius-card);
   background-color: var(--background);
   box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+/* A task's tick box, before its title: level with the title's first line, the
+   box itself 16px in. The text starts after it (`SHEET_TICK_GUTTER`). */
+.sheetEditorTick {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  inset-inline-start: 5px;
+}
+
+.sheetEditorTick .tapTick {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.sheetEditorTick .tapBox {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+
+:global([data-look="material"]) .sheetEditorTick {
+  inset-inline-start: 1px;
+}
+
+:global([data-look="material"]) .sheetEditorTick .tapTick {
+  width: 48px;
+}
+
+:global([data-look="material"]) .sheetEditorTick .tapBox {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
 }
 
 /* Scrollable body of the draft sheet. No overscroll: at the top boundary a
@@ -3639,8 +3922,27 @@ button.previewRowText:disabled {
   }
 
   /* With text buttons at the end, 12px is left after the last one. */
-  :global([data-look="material"]) .sheetTop:is([data-actions], [data-tick]) {
+  :global([data-look="material"]) .sheetTop[data-actions] {
     padding-inline-end: 12px;
+  }
+
+  /* A task's bar has nothing to show while its title is in view: no close
+     button here, and the text card has the title. So it takes no room, and
+     comes in over the rows, under the 48px grabber, once the title is gone. */
+  :global([data-look="material"])
+    :global([data-slot="bottom-sheet-panel"])
+    .sheetTop[data-title] {
+    position: absolute;
+    z-index: 2;
+    top: 48px;
+    inset-inline: 0;
+    background-color: var(--panel);
+    transition: opacity 160ms;
+    pointer-events: none;
+  }
+
+  :global([data-look="material"]) .sheetTop[data-title="away"] {
+    opacity: 0;
   }
 
   :global([data-look="material"]) .sheetTitle {

@@ -1,8 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import {
   Archive,
-  Check,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -515,6 +514,10 @@ export function TaskIcon({
  *
  * `touch` is the phone's: the button is the start of the card, at least 44px
  * of it, with a larger box in the middle.
+ *
+ * The fill and the tick are always in the box, so ticking has something to
+ * move: the fill comes in and the tick draws itself. How it moves is set per
+ * look in the stylesheet.
  */
 export function DoneBox({
   done,
@@ -527,14 +530,24 @@ export function DoneBox({
   onToggle?: () => void;
   touch?: boolean;
 }) {
-  const icon = done ? <Check size={9} strokeWidth={3} aria-hidden /> : null;
+  // The ring and the bounce answer the tap that ticked the box. A box that
+  // comes on screen already ticked stays still.
+  const [tapped, setTapped] = useState(false);
+  const mark = (
+    <>
+      <span className={style.tickFill} />
+      <svg className={style.tickMark} viewBox="0 0 24 24" aria-hidden>
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </svg>
+    </>
+  );
   if (!onToggle) {
     return (
       <span
         className={clsx(style.doneBox, done && style.doneBoxChecked)}
         aria-hidden
       >
-        {icon}
+        {mark}
       </span>
     );
   }
@@ -548,7 +561,7 @@ export function DoneBox({
       {...(touch ? { "data-tap-tick": "" } : {})}
       className={
         touch
-          ? style.tapTick
+          ? clsx(style.tapTick, tapped && done && style.tickTapped)
           : clsx(style.doneBox, done && style.doneBoxChecked)
       }
       onPointerDown={(e) => e.stopPropagation()}
@@ -561,15 +574,17 @@ export function DoneBox({
       }}
       onClick={(e) => {
         e.stopPropagation();
+        setTapped(!done);
         onToggle();
       }}
     >
       {touch ? (
         <span className={clsx(style.tapBox, done && style.tapBoxChecked)}>
-          {done ? <Check size={14} strokeWidth={3.4} aria-hidden /> : null}
+          <span className={style.tickRing} />
+          {mark}
         </span>
       ) : (
-        icon
+        mark
       )}
     </button>
   );

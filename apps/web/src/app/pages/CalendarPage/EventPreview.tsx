@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/tooltip";
 import {
   createDoc,
+  titleBlockIndex,
   type Block,
   type Doc,
   type EditorTheme,
@@ -27,6 +28,8 @@ import {
 import {
   cleanSnapshotForSave,
   extractTitleFromBlocks,
+  getBlockTextLength,
+  isTextualBlock,
 } from "@tasfer/editor/internal";
 import { deriveTitles } from "@/lib/pageTitle";
 import {
@@ -56,7 +59,6 @@ import {
   Calendar,
   CalendarDays,
   Box,
-  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
@@ -72,8 +74,6 @@ import {
   ListTodo,
   Repeat,
   Search,
-  Square,
-  SquareCheck,
   Sun,
   Type,
   Unlink2,
@@ -103,9 +103,10 @@ import { useOwnNotes } from "./useOwnNotes";
 import useMobileLayout from "../../hooks/useMobileLayout";
 import usePhoneLook from "../../hooks/usePhoneLook";
 import useResponsive from "../../hooks/useResponsive";
+import useSidebar from "../../hooks/useSidebar";
 import { MountedEditor } from "../../MountedEditor";
 import { TitleEditor } from "../../TitleEditor";
-import { appSchema, type AppMountedEditor } from "../../../editorSchema";
+import { appSchema, type AppTasferEditor } from "../../../editorSchema";
 import { DraftParentSearch, DraftTagPicker } from "./DraftTagPicker";
 import type { PageFrontier } from "@/platform/types";
 import type { DraftEvent } from "./CalendarPage";
@@ -128,7 +129,10 @@ import {
   type ChangeMessages,
   type EntryScheduleChange,
   type RescheduleOptions,
+  type SeriesScope,
 } from "./useOccurrenceActions";
+import { DoneBox } from "./EventCard";
+import { readEditorTokens } from "../../../editorTheme";
 import style from "./CalendarPage.module.css";
 
 const DEFAULT_WIDTH = 340;
@@ -140,7 +144,21 @@ const GAP = 8;
 // 6px gutter, then 8px past the column's edge.
 const ANCHOR_GAP = 14;
 const POPOVER_AUTO_TOP_GAP = 72;
+// Phone task sheet: where the text card's text starts, past the tick box (16px,
+// the box, then a gap).
+const SHEET_TICK_GUTTER = 50;
+// Phone task sheet: how far a scroll takes the title's first line out of view.
+const SHEET_TITLE_GONE = 44;
 const DRAG_OUT_BUFFER = 40;
+
+/** Whether the title is empty, and no other line of the page is. */
+function isOnlyTitleBlank(doc: Pick<Doc, "getRawBlocks">): boolean {
+  const blocks = doc.getRawBlocks();
+  const blank = blocks.filter(
+    (b) => !b.deleted && isTextualBlock(b) && getBlockTextLength(b) === 0,
+  );
+  return blank.length === 1 && blank[0] === blocks[titleBlockIndex(blocks)];
+}
 
 /** Makes a phone drawer as tall as what is in it (see `PhoneSheet`). */
 const DRAWER_FIT_CONTENT =
@@ -472,6 +490,12 @@ export function EventPreview({
   // the "Parent page" row opens in their place. Reset whenever a different
   // preview opens.
   const [mobileView, setMobileView] = useState<"main" | "parent">("main");
+  // Phone sheet of a task: the mounted text card, and what its scrolling moves.
+  const [readyEditor, setReadyEditor] = useState<AppTasferEditor | null>(null);
+  const [titleGone, setTitleGone] = useState(false);
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
+  const editorTickRef = useRef<HTMLDivElement>(null);
+  const editorScrollRef = useRef(0);
 
   // The draft edits a lightweight, local-only CRDT doc through the compact
   // TitleEditor (a single-heading window) instead of mounting the full page
@@ -1632,16 +1656,22 @@ export function EventPreview({
     }
   };
 
+  // A saved task has a tick box: in the desktop panel's header, and on a phone
+  // in the text card, before the title. There the whole text column starts
+  // after it, notes included.
+  const hasTick = !isDraft && !!isTask && !!pageId && !!onToggleDone;
+  const cardHasTick = hasTick && isMobile;
+
   // The page inside its card: 14px above and below, 16px at the sides.
-  const editorPadding = useMemo(
-    () => ({
+  const editorPadding = useMemo(() => {
+    const start = cardHasTick ? SHEET_TICK_GUTTER : 16;
+    return {
       paddingTop: 14,
       paddingBottom: 14,
-      paddingLeft: 16,
-      paddingRight: 16,
-    }),
-    [],
-  );
+      paddingLeft: isRtl ? 16 : start,
+      paddingRight: isRtl ? start : 16,
+    };
+  }, [cardHasTick, isRtl]);
 
   // The page in its card is set a step under the page's own type: a 20px
   // title, then 14 on a 21 line.
@@ -1680,7 +1710,7 @@ export function EventPreview({
   // mounts, on top of the two options above, so the card puts its compact
   // ones back once the editor is up.
   const applyPreviewTheme = useCallback(
-    (previewEditor: AppMountedEditor["editor"] | null) => {
+    (previewEditor: AppTasferEditor | null) => {
       previewEditor?.setTheme({
         styles: { canvas: editorPadding, blocks: editorBlockStyleOverrides },
       } as EditorTheme);
@@ -1688,12 +1718,36 @@ export function EventPreview({
     [editorPadding, editorBlockStyleOverrides],
   );
 
+  const titlePlaceholder = isTask
+    ? t("calendar.taskTitle", "Task title")
+    : t("common.title", "Title");
   const previewPlaceholderOverrides = useMemo(
-    () => ({
-      heading1: { text: t("common.title", "Title") },
-    }),
-    [t],
+    () => ({ heading1: { text: titlePlaceholder } }),
+    [titlePlaceholder],
   );
+
+  // The engine shows a placeholder only in the caret's line, and a half-open
+  // sheet has no caret yet: an untitled task was a tick box in an empty card.
+  // So an empty title shows its placeholder without one, as a text field does.
+  // With more blank lines below, each would show its own, so then it waits for
+  // the caret. Set on the live editor: a page can turn into a task while open.
+  useEffect(() => {
+    if (!readyEditor) return;
+    const { doc } = readyEditor;
+    let shown: boolean | null = null;
+    const sync = () => {
+      const showUnfocused = isOnlyTitleBlank(doc);
+      if (showUnfocused === shown) return;
+      shown = showUnfocused;
+      readyEditor.setTheme({
+        styles: {
+          placeholder: { heading1: { text: titlePlaceholder }, showUnfocused },
+        },
+      });
+    };
+    sync();
+    return doc.on("update", sync);
+  }, [readyEditor, titlePlaceholder]);
 
   const handleDraftSaveClick = useCallback(() => {
     const content = draftContentRef.current;
@@ -1756,15 +1810,75 @@ export function EventPreview({
     sharesSeriesNotes,
     replayPress: handleEditorReady,
     pressProps,
-  } = useOwnNotes(occurrence, pageId);
+  } = useOwnNotes(occurrence, pageId, changeLater);
 
-  const handlePreviewEditorReady = useCallback(
-    (previewEditor: AppMountedEditor["editor"] | null) => {
+  const handleSharedEditorReady = useCallback(
+    (previewEditor: AppTasferEditor | null) => {
       applyPreviewTheme(previewEditor);
+      setReadyEditor(previewEditor);
+    },
+    [applyPreviewTheme],
+  );
+  // A page can turn into a task, or back, while open: the text makes room for
+  // the tick box, or takes it back.
+  useEffect(() => {
+    applyPreviewTheme(readyEditor);
+  }, [readyEditor, applyPreviewTheme]);
+  const handlePreviewEditorReady = useCallback(
+    (previewEditor: AppTasferEditor | null) => {
+      handleSharedEditorReady(previewEditor);
       handleEditorReady(previewEditor);
     },
-    [applyPreviewTheme, handleEditorReady],
+    [handleSharedEditorReady, handleEditorReady],
   );
+
+  // Each occurrence of a repeating task is ticked off on its own.
+  const isDone = occurrence ? occurrence.done : !!previewPage?.done;
+
+  // A ticked-off task's title fades, as it does on its card. The colours come
+  // from CSS, so they are read again when light and dark switch.
+  useEffect(() => {
+    if (!readyEditor) return;
+    const push = () => {
+      const { text, mutedForeground } = readEditorTokens();
+      const color = hasTick && isDone ? mutedForeground : text;
+      if (!color) return;
+      readyEditor.setTheme({
+        styles: { blocks: { heading1: { color } } },
+      } as EditorTheme);
+    };
+    push();
+    const themeObserver = new MutationObserver(push);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => themeObserver.disconnect();
+  }, [readyEditor, hasTick, isDone]);
+
+  // The sheet's top bar names the task only once its own title has scrolled
+  // away, with the sheet or inside the text card.
+  const syncTitleGone = useCallback(() => {
+    const sheetScroll = sheetBodyRef.current?.scrollTop ?? 0;
+    // Material's bar comes in over the rows, so it waits for the sheet itself
+    // to scroll: over a text card still at the top it would cover the text.
+    const textScroll = material ? 0 : editorScrollRef.current;
+    setTitleGone(sheetScroll + textScroll > SHEET_TITLE_GONE);
+  }, [material]);
+  const handleEditorScroll = useCallback(
+    (scrollY: number) => {
+      editorScrollRef.current = scrollY;
+      // The box is drawn over the canvas, so it is moved along with the text.
+      if (editorTickRef.current) {
+        editorTickRef.current.style.transform = `translateY(${-scrollY}px)`;
+      }
+      syncTitleGone();
+    },
+    [syncTitleGone],
+  );
+  useEffect(() => {
+    syncTitleGone();
+  }, [shownKey, isActive, syncTitleGone]);
 
   const editor = isDraft ? (
     // The compact title editor (a single-heading window over the draft doc)
@@ -1807,7 +1921,8 @@ export function EventPreview({
           padding={editorPadding}
           blockStyleOverrides={editorBlockStyleOverrides}
           placeholderOverrides={previewPlaceholderOverrides}
-          onEditorReady={applyPreviewTheme}
+          onScroll={handleEditorScroll}
+          onEditorReady={handleSharedEditorReady}
         />
       </div>
     </div>
@@ -1840,19 +1955,29 @@ export function EventPreview({
   const doneLabel = isDone
     ? t("calendar.markNotDone", "Mark not done")
     : t("calendar.markDone", "Mark done");
-  const doneButton =
-    !isDraft && isTask && pageId && onToggleDone ? (
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={isDone}
-        className={`${style.previewCloseBtn} ${isDone ? style.previewDoneBtnChecked : ""}`}
-        onClick={() => onToggleDone(occurrence?.id ?? pageId)}
-        aria-label={doneLabel}
-        title={doneLabel}
+  const doneBox =
+    hasTick && pageId ? (
+      <DoneBox
+        done={isDone}
+        label={doneLabel}
+        onToggle={() => onToggleDone?.(occurrence?.id ?? pageId)}
+        touch={isMobile}
+      />
+    ) : null;
+  // On a phone a task is ticked off in front of its title, inside the text
+  // card; each occurrence on its own. Not in the sheet's top bar: a check in
+  // that corner reads as "save and close", which is what other sheets have
+  // there.
+  const editorTick =
+    cardHasTick && doneBox && pageSnapshot ? (
+      <div
+        ref={editorTickRef}
+        className={style.sheetEditorTick}
+        // Ticking leaves the focus, and so the keyboard, as it was.
+        onMouseDownCapture={(e) => e.preventDefault()}
       >
-        {isDone ? <SquareCheck size={16} /> : <Square size={16} />}
-      </button>
+        {doneBox}
+      </div>
     ) : null;
 
   const duplicateButton =
@@ -1971,28 +2096,6 @@ export function EventPreview({
   const sheetSide = (
     <span className="w-11 shrink-0 material:hidden" aria-hidden />
   );
-  // A task is ticked off right there instead, in view however far the sheet is
-  // scrolled; each occurrence on its own. The sheet stays open, so a slip is
-  // undone by the same button.
-  const sheetTick =
-    !isDraft && isTask && pageId && onToggleDone ? (
-      <Button
-        type="button"
-        role="checkbox"
-        aria-checked={isDone}
-        aria-label={doneLabel}
-        variant={isDone ? "default" : material ? "ghost" : "secondary"}
-        size="icon"
-        onClick={() => onToggleDone(occurrence?.id ?? pageId)}
-      >
-        {isDone ? (
-          <Check strokeWidth={2.6} aria-hidden />
-        ) : (
-          <span className={style.tapBox} aria-hidden />
-        )}
-      </Button>
-    ) : null;
-
   // A row's leading icon. Material rows start with one; Apple rows do not.
   const rowIcon = "hidden material:block";
 
@@ -2428,7 +2531,10 @@ export function EventPreview({
       <div
         className={style.sheetTop}
         data-nav={pickingParent ? "" : undefined}
-        data-tick={sheetTick && !pickingParent ? "" : undefined}
+        // A task's bar has no title to show until its own scrolls away.
+        data-title={
+          isTask && !pickingParent ? (titleGone ? "shown" : "away") : undefined
+        }
       >
         {pickingParent ? (
           <Button
@@ -2455,7 +2561,7 @@ export function EventPreview({
           </Button>
         )}
         {title}
-        {(!pickingParent && sheetTick) || sheetSide}
+        {sheetSide}
       </div>
     );
     const titleText = pickingParent
@@ -2467,8 +2573,17 @@ export function EventPreview({
         <div className={style.draftSection}>{renderParentPicker(16)}</div>
       </div>
     ) : (
-      <div className={style.sheetBody}>
-        {isTask && <div className={style.sheetEditor}>{editor}</div>}
+      <div
+        ref={sheetBodyRef}
+        className={style.sheetBody}
+        onScroll={syncTitleGone}
+      >
+        {isTask && (
+          <div className={style.sheetEditor}>
+            {editor}
+            {editorTick}
+          </div>
+        )}
         {sheetSeriesCard}
         <div className="list-card shrink-0">
           {dateRow}
@@ -2585,6 +2700,8 @@ export function EventPreview({
               className={cn(
                 style.sheetTitle,
                 isDone && !pickingParent && style.sheetTitleDone,
+                // The text card shows a task's title already.
+                isTask && !pickingParent && !titleGone && style.sheetTitleAway,
               )}
             >
               {titleText}
@@ -2783,7 +2900,9 @@ export function EventPreview({
                 aria-hidden
               />
               <div className={style.previewHeaderActions}>
-                {doneButton}
+                {doneBox && (
+                  <span className={style.previewHeaderTick}>{doneBox}</span>
+                )}
                 {duplicateButton}
                 {pageId && (
                   <button
@@ -2857,7 +2976,9 @@ export function EventPreview({
                 aria-hidden
               />
               <div className={style.previewHeaderActions}>
-                {doneButton}
+                {doneBox && (
+                  <span className={style.previewHeaderTick}>{doneBox}</span>
+                )}
                 {duplicateButton}
                 {pageId && (
                   <button
