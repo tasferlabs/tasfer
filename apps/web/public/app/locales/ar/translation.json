@@ -127,6 +127,7 @@
   "calendar.agenda.now": "الآن",
   "calendar.agenda.gap": "ثم بعد {{duration}}",
   "calendar.agenda.startsIn": "يبدأ بعد {{duration}}",
+  "calendar.agenda.endsIn": "الآن · ينتهي بعد {{duration}}",
   "calendar.agenda.showMore": "عرض المزيد",
   "calendar.agenda.empty": "لا مواعيد قادمة",
   "calendar.agenda.emptyHint": "تظهر هنا الصفحات التي لها تاريخ، الأقرب فالأقرب.",

@@ -81,8 +81,8 @@ function entryAccent(page: ICalendarPage): string {
  * month reaches further ahead by itself, and the list says so when it ends.
  *
  * On a wide window the list keeps to one side and the picked entry's page
- * opens beside it, to read and to write in; the next one to start is picked
- * until another is clicked.
+ * opens beside it, to read and to write in; the one running now, else the
+ * next one to start, is picked until another is clicked.
  * With nothing coming up, a wide window shows one block in its middle instead.
  */
 export function AgendaView({
@@ -155,7 +155,7 @@ export function AgendaView({
   }, [split, onSplitChange]);
 
   // The entry whose page is open beside the list: the clicked one while it is
-  // still listed, else the next to start.
+  // still listed, else the one running now, else the next to start.
   const [pick, setPick] = useState<Pick | null>(null);
   // An entry whose own preview is open is the picked one, so its rows and its
   // page are the same entry's (a page just made opens its preview by itself).
@@ -175,6 +175,7 @@ export function AgendaView({
                 e.page.occurrenceStart === pick.occurrenceStart,
             )
           : undefined))) ??
+    entries.find((e) => e.running) ??
     entries.find((e) => e.next) ??
     entries[0]
   )?.page;
@@ -271,6 +272,7 @@ export function AgendaView({
                       page={row.page}
                       next={row.next}
                       startsInMinutes={row.startsInMinutes}
+                      running={row.running}
                       selected={row.page.id === shownId}
                       onPick={split ? pickEntry : undefined}
                       previewOpen={selectedId !== null}
@@ -304,6 +306,10 @@ export function AgendaView({
           entry={picked}
           accent={entryAccent(picked)}
           now={now}
+          minutesLeft={
+            entries.find((e) => e.page.id === picked.id)?.running
+              ?.minutesLeft ?? null
+          }
           onOwnNotes={() => pickEntry(picked)}
           onLeaveSeries={onLeaveSeries}
           onRejoinSeries={onRejoinSeries}
@@ -317,6 +323,7 @@ function AgendaEntry({
   page,
   next,
   startsInMinutes,
+  running,
   selected,
   onPick,
   previewOpen = false,
@@ -328,6 +335,8 @@ function AgendaEntry({
   page: ICalendarPage;
   next: boolean;
   startsInMinutes: number | null;
+  /** Set while it runs: its card says so and shows how far along it is. */
+  running: { progress: number; minutesLeft: number } | null;
   selected: boolean;
   /**
    * Set while a page shows beside the list: a click picks this entry for it,
@@ -372,8 +381,11 @@ function AgendaEntry({
 
   return (
     <li
-      className={style.row}
-      style={{ ["--event-color" as string]: accent }}
+      className={clsx(style.row, running && style.rowRunning)}
+      style={{
+        ["--event-color" as string]: accent,
+        ...(running ? { ["--gone" as string]: running.progress } : {}),
+      }}
     >
       <span className={style.time}>
         {page.allDay
@@ -387,6 +399,7 @@ function AgendaEntry({
             className={clsx(
               style.card,
               next && style.cardNext,
+              running && style.cardRunning,
               selected && style.cardSelected,
               page.task && page.done && style.cardDone,
             )}
@@ -407,6 +420,15 @@ function AgendaEntry({
               aria-pressed={selected}
               onClick={onPick ? pick : open}
             >
+              {running && (
+                <span className={clsx(style.countdown, style.runningLabel)}>
+                  <i className={style.runningDot} aria-hidden />
+                  {t("calendar.agenda.endsIn", {
+                    defaultValue: "Now · {{duration}} left",
+                    duration: formatDurationLabel(running.minutesLeft, t),
+                  })}
+                </span>
+              )}
               {next &&
                 startsInMinutes !== null &&
                 startsInMinutes < COUNTDOWN_MAX_MINUTES && (
@@ -435,6 +457,18 @@ function AgendaEntry({
                     />
                   )}
                   {meta}
+                </span>
+              )}
+              {/* What the page says, on the cards that stand out: the one
+                  running and the next to start. */}
+              {(running || next) && page.excerpt && (
+                <span className={style.excerpt}>{page.excerpt}</span>
+              )}
+              {/* How far along it is; the label above says it in words. */}
+              {running && (
+                <span className={style.progress} aria-hidden>
+                  <i />
+                  <b />
                 </span>
               )}
             </button>

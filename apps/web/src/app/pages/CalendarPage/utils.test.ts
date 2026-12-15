@@ -296,15 +296,44 @@ describe("buildAgenda", () => {
     ]);
   });
 
-  it("puts what is running and all-day entries above the now line", () => {
+  it("puts all-day entries above the now line", () => {
     expect(
       shape([
         entry("next", at(7, 10), 30),
-        entry("running", at(7, 9), 60),
         entry("allday", at(7, 0), 1440, { allDay: true }),
-        entry("overnight", at(6, 23), 12 * 60),
       ]),
-    ).toEqual([[7, ["allday", "overnight", "running", "now", "next"]]]);
+    ).toEqual([[7, ["allday", "now", "next"]]]);
+  });
+
+  it("leaves the now line out while something runs, and says how far along", () => {
+    const pages = [
+      entry("next", at(7, 13), 30),
+      entry("running", at(7, 9), 90),
+      entry("allday", at(7, 0), 1440, { allDay: true }),
+      entry("overnight", at(6, 23), 12 * 60),
+    ];
+    // The gap is measured from the end of what is running.
+    expect(shape(pages)).toEqual([
+      [7, ["allday", "overnight", "running", "gap:120", "next"]],
+    ]);
+    const events = buildAgenda(pages, now).flatMap((d) =>
+      d.rows.flatMap((r) => (r.kind === "event" ? [r] : [])),
+    );
+    expect(events.map((e) => [e.page.id, e.running])).toEqual([
+      ["allday", null],
+      ["overnight", { progress: 640 / 720, minutesLeft: 80 }],
+      ["running", { progress: 40 / 90, minutesLeft: 50 }],
+      ["next", null],
+    ]);
+  });
+
+  it("keeps the now line after a running task that is already ticked off", () => {
+    expect(
+      shape([
+        entry("ticked", at(7, 9), 60, { task: true, done: true }),
+        entry("next", at(7, 11), 30),
+      ]),
+    ).toEqual([[7, ["ticked", "now", "next"]]]);
   });
 
   it("spells out a long gap between two upcoming entries only", () => {

@@ -649,6 +649,11 @@ export type AgendaRow =
       next: boolean;
       /** Minutes until it starts; null once it has. */
       startsInMinutes: number | null;
+      /**
+       * While it runs, how far along it is and how long is left. Null for an
+       * entry still to start, an all-day one, and a task already ticked off.
+       */
+      running: { progress: number; minutesLeft: number } | null;
     };
 
 export interface AgendaDay {
@@ -658,8 +663,10 @@ export interface AgendaDay {
 
 /**
  * Entries that have not ended yet, grouped by the day they show under. Today
- * always comes first, with the "now" line between what is running and what is
+ * always comes first, with the "now" line between what has begun and what is
  * still to start; one that began on an earlier day shows under today.
+ * While an entry is running its card marks the moment instead, so today has
+ * no "now" line then.
  * `now` is a wall date in the display zone.
  */
 export function buildAgenda(pages: ICalendarPage[], now: Date): AgendaDay[] {
@@ -714,11 +721,17 @@ export function buildAgenda(pages: ICalendarPage[], now: Date): AgendaDay[] {
     );
     const isToday = day.getTime() === today.getTime();
     const rows: AgendaRow[] = [];
-    let nowPlaced = !isToday;
-    // The end of the latest upcoming entry so far, to measure the gap from.
+    const runs = (item: Item) =>
+      !item.allDay &&
+      item.startMs <= nowMs &&
+      !(item.page.task && item.page.done);
+    let nowPlaced = !isToday || items.some(runs);
+    // The end of the latest running or upcoming entry so far, to measure the
+    // gap from.
     let lastEnd: number | null = null;
     for (const item of items) {
       const upcoming = !item.allDay && item.startMs > nowMs;
+      const running = runs(item);
       if (upcoming && !nowPlaced) {
         rows.push({ kind: "now" });
         nowPlaced = true;
@@ -737,8 +750,14 @@ export function buildAgenda(pages: ICalendarPage[], now: Date): AgendaDay[] {
         startsInMinutes: upcoming
           ? Math.max(1, Math.ceil((item.startMs - nowMs) / 60_000))
           : null,
+        running: running
+          ? {
+              progress: (nowMs - item.startMs) / (item.endMs - item.startMs),
+              minutesLeft: Math.max(1, Math.ceil((item.endMs - nowMs) / 60_000)),
+            }
+          : null,
       });
-      if (upcoming) lastEnd = Math.max(lastEnd ?? 0, item.endMs);
+      if (upcoming || running) lastEnd = Math.max(lastEnd ?? 0, item.endMs);
     }
     if (!nowPlaced) rows.push({ kind: "now" });
     return { day, rows };

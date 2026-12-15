@@ -131,6 +131,7 @@
   "calendar.agenda.now": "Now",
   "calendar.agenda.gap": "{{duration}} later",
   "calendar.agenda.startsIn": "In {{duration}}",
+  "calendar.agenda.endsIn": "Now · {{duration}} left",
   "calendar.agenda.showMore": "Show more",
   "calendar.agenda.empty": "Nothing coming up",
   "calendar.agenda.emptyHint": "Pages with a date show up here, soonest first.",

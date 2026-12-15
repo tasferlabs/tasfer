@@ -7,6 +7,7 @@ import type { Block } from "@tasfer/editor";
 import type { PageFrontier } from "@/platform/types";
 import { Button } from "@/components/ui/button";
 import { formatDatePreferred } from "@/lib/dateTimePreferences";
+import { formatDurationLabel } from "@/lib/utils";
 import { deriveTitles } from "@/lib/pageTitle";
 import {
   updatePage,
@@ -38,6 +39,7 @@ export function AgendaPreview({
   entry,
   accent,
   now,
+  minutesLeft,
   onOwnNotes,
   onLeaveSeries,
   onRejoinSeries,
@@ -47,6 +49,8 @@ export function AgendaPreview({
   accent: string;
   /** The current moment as a wall date, to leave this year out of the date. */
   now: Date;
+  /** Set while the entry runs: the header leads with the time left. */
+  minutesLeft: number | null;
   /**
    * Called before an occurrence gets a notes page of its own: the entry is
    * about to come back under another id, and the list should keep hold of it.
@@ -84,7 +88,23 @@ export function AgendaPreview({
           style={{ backgroundColor: accent }}
           aria-hidden
         />
-        <span className={style.paneMeta}>{meta}</span>
+        <span className={style.paneMeta}>
+          {minutesLeft !== null && (
+            <>
+              <b
+                className={style.paneRunning}
+                style={{ ["--event-color" as string]: accent }}
+              >
+                {t("calendar.agenda.endsIn", {
+                  defaultValue: "Now · {{duration}} left",
+                  duration: formatDurationLabel(minutesLeft, t),
+                })}
+              </b>
+              {" · "}
+            </>
+          )}
+          {meta}
+        </span>
         {/* A task has no page of its own to open: its notes live here. */}
         {!entry.task && (
           <Button asChild variant="ghost" size="sm">

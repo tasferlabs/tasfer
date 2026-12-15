@@ -173,6 +173,19 @@
   color: color-mix(in oklab, var(--foreground) 78%, transparent);
 }
 
+/* The start of the page's text, two lines at most. */
+.excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 4px;
+  font-size: var(--chrome-size-sm);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+}
+
 .repeatIcon {
   display: inline-block;
   margin-inline-end: 4px;
@@ -181,6 +194,88 @@
 
 .countdown {
   font-size: var(--chrome-size-sm);
+  font-weight: 600;
+  color: color-mix(in oklab, var(--event-color) 50%, var(--foreground));
+}
+
+/* ── Running now: the card says so, how long is left and how far along it
+   is; the rail beside it fills as far as the time has gone. `--gone` is
+   that share, 0 to 1. ── */
+.rowRunning::before {
+  box-shadow:
+    0 0 0 3px var(--background),
+    0 0 0 5px color-mix(in oklab, var(--event-color) 38%, transparent);
+}
+
+.rowRunning::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 51px;
+  top: 16px;
+  width: 2px;
+  height: calc((100% - 16px) * var(--gone));
+  border-radius: 1px;
+  background-color: var(--event-color);
+}
+
+.cardRunning {
+  background-color: color-mix(
+    in oklab,
+    var(--event-color) 36%,
+    var(--background)
+  );
+}
+
+@media (hover: hover) {
+  .cardRunning:hover {
+    background-color: color-mix(
+      in oklab,
+      var(--event-color) 42%,
+      var(--background)
+    );
+  }
+}
+
+.runningLabel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.runningDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--event-color);
+}
+
+/* The bar: the part gone, then the part left on a faint track. */
+.progress {
+  display: flex;
+  height: 3px;
+  margin-top: 7px;
+  border-radius: 2px;
+  overflow: hidden;
+  background-color: color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+.progress > i {
+  flex: none;
+  width: calc(var(--gone) * 100%);
+  border-radius: 2px;
+  background-color: color-mix(
+    in oklab,
+    var(--event-color) 75%,
+    var(--foreground)
+  );
+}
+
+.progress > b {
+  flex: 1;
+}
+
+.paneRunning {
   font-weight: 600;
   color: color-mix(in oklab, var(--event-color) 50%, var(--foreground));
 }
@@ -524,6 +619,13 @@
     color: color-mix(in oklab, var(--foreground) 72%, transparent);
   }
 
+  .excerpt {
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 20px;
+    color: color-mix(in oklab, var(--foreground) 72%, transparent);
+  }
+
   .cardDone .meta {
     color: var(--muted-foreground);
   }
@@ -545,6 +647,32 @@
   .nowLine {
     margin-inline-start: -9px;
     background-color: var(--primary);
+  }
+
+  .rowRunning::before {
+    box-shadow:
+      0 0 0 3px var(--background),
+      0 0 0 6px color-mix(in oklab, var(--event-color) 38%, transparent);
+  }
+
+  .rowRunning::after {
+    inset-inline-start: 47px;
+    top: 20px;
+    height: calc((100% - 20px) * var(--gone));
+  }
+
+  .runningLabel {
+    gap: 6px;
+  }
+
+  .runningDot {
+    width: 7px;
+    height: 7px;
+  }
+
+  .progress {
+    height: 4px;
+    margin-top: 10px;
   }
 
   .gap {
@@ -625,7 +753,8 @@
   }
 
   :global([data-look="material"]) .meta,
-  :global([data-look="material"]) .countdown {
+  :global([data-look="material"]) .countdown,
+  :global([data-look="material"]) .excerpt {
     font-size: 14px;
     line-height: 20px;
   }
@@ -645,6 +774,41 @@
 
   :global([data-look="material"]) .nowLine {
     margin-inline-start: -11px;
+  }
+
+  /* Material's linear progress: the part gone, a gap, the track, and a stop
+     dot at its end. */
+  :global([data-look="material"]) .progress {
+    gap: 4px;
+    margin-top: 12px;
+    border-radius: 0;
+    overflow: visible;
+    background: none;
+  }
+
+  :global([data-look="material"]) .progress > b {
+    position: relative;
+    border-radius: 2px;
+    background-color: color-mix(
+      in oklab,
+      var(--foreground) 14%,
+      transparent
+    );
+  }
+
+  :global([data-look="material"]) .progress > b::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 0;
+    top: 0;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: color-mix(
+      in oklab,
+      var(--event-color) 75%,
+      var(--foreground)
+    );
   }
 
   :global([data-look="material"]) .gap {
