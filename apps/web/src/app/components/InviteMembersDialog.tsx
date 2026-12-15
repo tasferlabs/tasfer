@@ -481,7 +481,7 @@ export function InviteMembersDialog({
           >
             <div className={cn(boxRow, "pe-1.5 mobile:pe-1.5")}>
               <code
-                className="chrome-text-sm min-w-0 flex-1 truncate text-start font-mono"
+                className="chrome-text-sm min-w-0 flex-1 truncate text-start font-mono select-text"
                 dir="ltr"
               >
                 {encodeInvite(invite)}
