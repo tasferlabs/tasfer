@@ -1567,9 +1567,10 @@ button.previewRowText:disabled {
 
 /* Deeper rows are inset so the drill path reads top-to-bottom. Marked by the
    row's depth rather than its position: the "Recent" shortcut row sits above
-   the top level without being part of the path. */
+   the top level without being part of the path. Each level steps in 16px
+   more than its parent's; the 3px is the focus ring's room (see .draftTagRow). */
 .draftTagRowNested {
-  padding-inline-start: 19px;
+  padding-inline-start: calc(3px + var(--tag-depth, 1) * 16px);
 }
 
 /* Caption over the shortcut row — the only row that isn't a level of the tree,
@@ -1852,11 +1853,17 @@ button.previewRowText:disabled {
   box-shadow: inset 0 0 0 1px var(--muted-foreground);
 }
 
+/* The chosen parent: a deeper fill and a ring in its own colour, the way the
+   event whose preview is open is ringed on the grid. */
 .previewRows .draftTagSelected,
 .previewRows .draftTagSelected:hover {
-  background-color: var(--foreground);
-  box-shadow: none;
-  color: var(--background);
+  background-color: color-mix(
+    in oklab,
+    var(--tag-color, var(--page-color-default)) 40%,
+    var(--background)
+  );
+  box-shadow: inset 0 0 0 2px var(--tag-color, var(--page-color-default));
+  color: var(--foreground);
 }
 
 .previewResizeBarTop {

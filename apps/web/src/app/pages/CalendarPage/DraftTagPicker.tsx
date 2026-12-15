@@ -603,6 +603,12 @@ function DraftTagRows({
           rowModel.levelIndex !== 0 &&
           style.draftTagRowNested,
       )}
+      // Each level steps in once more than the one above it.
+      style={
+        rowModel.levelIndex
+          ? { ["--tag-depth" as string]: rowModel.levelIndex }
+          : undefined
+      }
     >
       {rowModel.tags.map((tag, colIndex) => {
         const page = tag.page;
