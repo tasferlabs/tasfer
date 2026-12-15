@@ -70,6 +70,21 @@ interface ToastItem {
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
+/**
+ * Where a round button in the phone's bottom end corner sits. Both are CSS
+ * lengths measured from the screen's edge.
+ */
+interface CornerButton {
+  /** From the bottom edge to the button's bottom, the safe area included. */
+  bottom: string;
+  /** From the end edge to where a toast beside the button may end. */
+  reach: string;
+}
+
+type ClaimCorner = (button: CornerButton) => () => void;
+
+const ToastCornerContext = createContext<ClaimCorner | undefined>(undefined);
+
 /** Grace period between starting the exit animation and unmounting the toast. */
 const EXIT_MS = 180;
 
@@ -79,6 +94,13 @@ function defaultDuration(variant: ToastVariant): number | null {
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  // Screens that have a round button in the bottom end corner right now. The
+  // newest one is the screen on top.
+  const [corners, setCorners] = useState<CornerButton[]>([]);
+  const claimCorner = useCallback<ClaimCorner>((button) => {
+    setCorners((prev) => [...prev, button]);
+    return () => setCorners((prev) => prev.filter((c) => c !== button));
+  }, []);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const idSeq = useRef(0);
 
@@ -201,29 +223,49 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastContext.Provider value={value}>
-      {children}
-      <ToastViewport toasts={toasts} onDismiss={dismiss} />
+      <ToastCornerContext.Provider value={claimCorner}>
+        {children}
+      </ToastCornerContext.Provider>
+      <ToastViewport
+        toasts={toasts}
+        corner={corners.at(-1)}
+        onDismiss={dismiss}
+      />
     </ToastContext.Provider>
   );
 }
 
 function ToastViewport({
   toasts,
+  corner,
   onDismiss,
 }: {
   toasts: ToastItem[];
+  corner: CornerButton | undefined;
   onDismiss: (id: string) => void;
 }) {
   const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   if (toasts.length === 0) return null;
+  // A corner button sits at the screen's bottom, so the keyboard covers it:
+  // while the keyboard is up there is no row to share.
+  const beside = keyboardInset === 0 ? corner : undefined;
+  // What holds the bottom edge while the keyboard is closed. Beside a corner
+  // button the toast takes the button's own line; otherwise it clears the home
+  // bar plus a phone page's bottom bar. Each is 0 when it is not on screen.
+  const resting = beside
+    ? beside.bottom
+    : "var(--toast-gap) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--editor-bottom-bar-height, 0px)";
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 z-[70] flex flex-col items-center gap-2 px-4 [--toast-gap:0.75rem] desktop:[--toast-gap:1.25rem]"
+      className={clsx(
+        "pointer-events-none fixed inset-x-0 z-[70] flex flex-col gap-2 px-4 [--toast-gap:0.75rem] desktop:[--toast-gap:1.25rem]",
+        beside ? "items-stretch" : "items-center",
+      )}
       style={{
         // Sit above whatever holds the bottom edge, the same way BottomToolDock
-        // does: the keyboard or the home bar plus a phone page's bottom bar,
-        // then the keyboard toolbar. Each is 0 when it is not on screen.
-        bottom: `calc(var(--toast-gap) + max(${keyboardInset}px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--editor-bottom-bar-height, 0px)) + var(--keyboard-toolbar-height, 0px))`,
+        // does: the keyboard or the resting line, then the keyboard toolbar.
+        bottom: `calc(max(${keyboardInset}px + var(--toast-gap), ${resting}) + var(--keyboard-toolbar-height, 0px))`,
+        paddingInlineEnd: beside?.reach,
         transition: keyboardTiming && `bottom ${keyboardTiming}`,
       }}
       role="region"
@@ -233,6 +275,7 @@ function ToastViewport({
         <ToastRow
           key={toast.id}
           toast={toast}
+          beside={!!beside}
           onDismiss={() => onDismiss(toast.id)}
         />
       ))}
@@ -242,9 +285,12 @@ function ToastViewport({
 
 function ToastRow({
   toast,
+  beside,
   onDismiss,
 }: {
   toast: ToastItem;
+  /** Shares the row of a round button in the bottom end corner. */
+  beside: boolean;
   onDismiss: () => void;
 }) {
   const { t } = useTranslation();
@@ -255,7 +301,13 @@ function ToastRow({
       className={clsx(
         // A floating panel with no scrim: panel fill, hairline, soft drop.
         // Always grey; an error is told by its icon and its words.
-        "surface-popup chrome-text pointer-events-auto flex min-h-(--control-h-lg) max-w-[min(92vw,26rem)] items-center gap-2.5 rounded-popup py-1.5 ps-3.5 pe-2.5 text-foreground duration-150 mobile:ps-5 mobile:pe-1.5",
+        "surface-popup chrome-text pointer-events-auto flex items-center gap-2.5 rounded-popup ps-3.5 pe-2.5 text-foreground duration-150 mobile:ps-5",
+        // Beside a corner button it is that button's partner: the row's width
+        // and the button's 48px, the way the search capsule sits by the
+        // new-page button. On its own it is as wide as its words.
+        beside
+          ? "min-h-12 py-0.5 mobile:pe-0.5"
+          : "min-h-(--control-h-lg) max-w-[min(92vw,26rem)] py-1.5 mobile:pe-1.5",
         // Material: a snackbar. It runs the width of the screen 16px in from
         // the sides (the viewport's own padding), 48px tall with 4px corners,
         // the message 14/20 at the start and its buttons at the end.
@@ -311,6 +363,23 @@ function ToastRow({
       )}
     </div>
   );
+}
+
+/**
+ * Tells toasts that this screen has a round button in the phone's bottom end
+ * corner, so they sit in its row beside it instead of stacking above it. Pass
+ * null while the button is not on screen.
+ */
+export function useToastBesideCornerButton(
+  bottom: string | null,
+  reach: string,
+) {
+  const claim = useContext(ToastCornerContext);
+  invariant(claim, "useToastBesideCornerButton needs a ToastProvider");
+  useEffect(() => {
+    if (bottom === null) return;
+    return claim({ bottom, reach });
+  }, [claim, bottom, reach]);
 }
 
 export function useToast(): ToastContextValue {

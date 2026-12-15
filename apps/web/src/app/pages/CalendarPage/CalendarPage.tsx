@@ -39,7 +39,7 @@ import {
   updatePage as updatePageApi,
   type ICalendarPage,
 } from "../../api/pages.api";
-import { useToast } from "../../components/Toast";
+import { useToast, useToastBesideCornerButton } from "../../components/Toast";
 import { useCalendarUndo, type CalendarUndoEntry } from "./useCalendarUndo";
 import {
   DEFAULT_HOUR_HEIGHT,
@@ -236,9 +236,9 @@ export default function CalendarPage() {
   const [previewAnchor, setPreviewAnchor] = useState<DOMRect | null>(null);
   const [draftEvent, setDraftEvent] = useState<DraftEvent | null>(null);
   // Phone: the new-page button holds the bottom end corner, so other bottom
-  // chrome (toasts, the tags in BottomToolDock) stacks above it, the way it
-  // does above the editor's bottom bar. Apple: 48px sitting 28px up. Material:
-  // 56px sitting 16px up. The safe area is added by readers.
+  // chrome (the tags in BottomToolDock, Material's snackbar) stacks above it,
+  // the way it does above the editor's bottom bar. Apple: 48px sitting 28px
+  // up. Material: 56px sitting 16px up. The safe area is added by readers.
   const newPageButtonShown = isMobile && !previewPageId && !draftEvent;
   const materialLook = usePhoneLook() === "material";
   useEffect(() => {
@@ -252,6 +252,14 @@ export default function CalendarPage() {
       root.style.removeProperty("--editor-bottom-bar-height");
     };
   }, [newPageButtonShown, materialLook]);
+  // Apple look: a toast does not stack, it takes the row beside the button,
+  // ending 10px before it. A Material snackbar stays above the FAB.
+  useToastBesideCornerButton(
+    newPageButtonShown && !materialLook
+      ? "28px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))"
+      : null,
+    "74px",
+  );
 
   // Whether the open draft has a typed title. Lifted from EventPreview so we can
   // guard navigation away from an in-progress draft (Google-Calendar style).
