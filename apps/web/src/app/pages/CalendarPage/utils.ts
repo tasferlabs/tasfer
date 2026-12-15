@@ -405,6 +405,37 @@ export function clampDragStartMin(
 }
 
 /**
+ * How far a finger has to travel towards an edge it was pressed in before the
+ * day starts to scroll, so a hand that only shakes a little scrolls nothing.
+ */
+export const EDGE_PRESS_SLOP = 8;
+
+/**
+ * How fast the day scrolls, in pixels a frame, while something is dragged with
+ * the pointer at `y`: up (negative) near `top`, down near `bottom`, faster the
+ * deeper into the edge. A press that starts inside an edge has not asked to
+ * scroll yet, so there the speed grows from where the finger went down
+ * (`pressY`) instead, and holding still moves nothing.
+ */
+export function edgeScrollSpeed(
+  y: number,
+  pressY: number,
+  top: number,
+  bottom: number,
+  edgeSize: number,
+  maxSpeed: number,
+): number {
+  const topEdge = top + edgeSize;
+  const bottomEdge = bottom - edgeSize;
+  const topFrom = pressY < topEdge ? pressY - EDGE_PRESS_SLOP : topEdge;
+  const bottomFrom =
+    pressY > bottomEdge ? pressY + EDGE_PRESS_SLOP : bottomEdge;
+  if (y < topFrom) return -maxSpeed * Math.min(1, (topFrom - y) / edgeSize);
+  if (y > bottomFrom) return maxSpeed * Math.min(1, (y - bottomFrom) / edgeSize);
+  return 0;
+}
+
+/**
  * The longest a grid resize can make an event: to the end of the day its
  * bottom edge is dragged on, and never past a day, which is also the longest
  * duration the event drawer offers.
@@ -622,11 +653,8 @@ export function formatMonthLong(date: Date): string {
 }
 
 /** A month of any year ("December 2026"). */
-export function formatMonthYear(
-  date: Date,
-  month: "long" | "short" = "long",
-): string {
-  return formatDatePreferred(date, { month, year: "numeric" });
+export function formatMonthYear(date: Date): string {
+  return formatDatePreferred(date, { month: "long", year: "numeric" });
 }
 
 // ── Agenda ──

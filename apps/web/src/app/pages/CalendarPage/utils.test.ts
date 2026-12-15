@@ -11,6 +11,7 @@ import {
   MAX_HOUR_HEIGHT,
   MIN_HOUR_HEIGHT,
   clampDragStartMin,
+  edgeScrollSpeed,
   clampHourHeight,
   clipToDay,
   dayKey,
@@ -470,5 +471,34 @@ describe("getWeekNumber", () => {
     expect(getWeekNumber(new Date(2026, 0, 2))).toBe(1);
     expect(getWeekNumber(new Date(2026, 0, 3))).toBe(2);
     expect(getWeekNumber(new Date(2026, 11, 26))).toBe(1);
+  });
+});
+
+describe("edgeScrollSpeed", () => {
+  // A day shown from 200 to 800, with an 80px edge and 20px a frame at most.
+  const speed = (y: number, pressY: number) =>
+    edgeScrollSpeed(y, pressY, 200, 800, 80, 20);
+
+  it("scrolls faster the deeper the pointer is in an edge", () => {
+    expect(speed(500, 500)).toBe(0);
+    expect(speed(240, 500)).toBe(-10);
+    expect(speed(150, 500)).toBe(-20);
+    expect(speed(760, 500)).toBe(10);
+    expect(speed(900, 500)).toBe(20);
+  });
+
+  it("holds still while a press that began in an edge has not moved", () => {
+    expect(speed(230, 230)).toBe(0);
+    expect(speed(224, 230)).toBe(0);
+    expect(speed(236, 230)).toBe(0);
+    expect(speed(770, 770)).toBe(0);
+    expect(speed(776, 770)).toBe(0);
+  });
+
+  it("starts gently once that press heads for its edge", () => {
+    expect(speed(218, 230)).toBe(-1);
+    expect(speed(782, 770)).toBe(1);
+    // The other edge is untouched by where the press began.
+    expect(speed(760, 230)).toBe(10);
   });
 });

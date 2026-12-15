@@ -24,6 +24,10 @@ import style from "./CalendarPage.module.css";
 /**
  * The row above the hour grid where all-day events sit, one column per day in
  * view. A click on an empty part of a day starts a new all-day event there.
+ *
+ * A phone has no room to spare for an empty row: there it shows only when a
+ * day in view has an all-day event, and a new one starts from the new-page
+ * button and the sheet's all-day switch.
  */
 export function AllDayRow({
   days,
@@ -63,9 +67,17 @@ export function AllDayRow({
   // Whether the press that ends in a click may create. A press that closes the
   // open preview only dismisses it, as it does on the hour grid.
   const createArmedRef = useRef(false);
+  const { isMobile } = useMobileLayout();
+
+  if (isMobile && spans.length === 0) return null;
 
   return (
-    <div className={style.allDayRow}>
+    <div
+      className={clsx(
+        style.allDayRow,
+        days.length === 1 && style.allDayRowOneDay,
+      )}
+    >
       <div className={style.allDayLabel}>{t("calendar.allDay", "All day")}</div>
       <div
         className={style.allDayGrid}

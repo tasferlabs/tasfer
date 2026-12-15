@@ -175,62 +175,6 @@
   color: var(--muted-foreground);
 }
 
-.miniCalTrigger[aria-expanded="true"] svg {
-  rotate: 180deg;
-}
-
-/* Phone: the arrows of the unfolded month, two in one capsule. */
-.monthSteps {
-  display: none;
-}
-
-/* One arrow lights up under the pointer, not the capsule around both. */
-.monthSteps:active:not([data-touch]) {
-  background-color: var(--bar);
-}
-
-:global([data-look="material"]) .monthSteps:active:not([data-touch]) {
-  background-color: transparent;
-}
-
-.monthSteps button {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 100%;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--foreground);
-  cursor: pointer;
-}
-
-.monthSteps button:first-child {
-  border-start-start-radius: 22px;
-  border-end-start-radius: 22px;
-}
-
-.monthSteps button:last-child {
-  border-start-end-radius: 22px;
-  border-end-end-radius: 22px;
-}
-
-.monthSteps svg {
-  width: 22px;
-  height: 22px;
-}
-
-.monthSteps button:active:not([data-touch]),
-.monthSteps button[data-pressed] {
-  --press-plain: 0;
-  background-color: var(--pressed);
-}
-
-.monthSteps button:focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: -3px;
-}
-
 .monthName {
   min-width: 0;
   overflow: hidden;
@@ -306,15 +250,6 @@
     gap: 8px;
     /* With the bar's own 8px this leaves 12px at the end, as at the start. */
     margin-inline: 0 4px;
-  }
-
-  .viewGroup[data-month-open] {
-    display: none;
-  }
-
-  .monthSteps {
-    display: flex;
-    margin-inline-end: 4px;
   }
 }
 
@@ -2944,14 +2879,45 @@ button.previewRowText:disabled {
     align-self: flex-start;
   }
 
-  /* An empty all-day row is a full tap target: the day names right above it
-     open the day, so a near miss would change the view. */
+  /* The row is here only when a day in view has an all-day page (see
+     `AllDayRow`). In the week its empty days are full tap targets: the day
+     names right above them open the day, so a near miss would change the
+     view. */
   .allDayGrid {
     min-height: 44px;
   }
 
   .allDayLabel {
     padding-top: 14px;
+  }
+
+  /* One day has no empty days to tap: the row is as tall as its chips. */
+  .allDayRowOneDay .allDayGrid {
+    min-height: 0;
+  }
+
+  /* It lines up with the day grid under it: the label where the hour labels
+     start, the chips as wide as the blocks. */
+  .allDayRowOneDay {
+    padding-inline: 20px;
+  }
+
+  :global([data-look="material"]) .allDayRowOneDay {
+    padding-inline: 16px;
+  }
+
+  .allDayRowOneDay .allDayLabel {
+    width: auto;
+    /* The blocks' own inset; a longer label pushes the chips along. */
+    min-width: 52px;
+    padding-top: 10px;
+    padding-inline-end: 8px;
+    font-size: 12px;
+    text-align: start;
+  }
+
+  .allDayRowOneDay .allDayChip {
+    margin-inline: 0;
   }
 
   /* Over the row's 2px of padding too, so every part of it takes the tap. */
@@ -3164,8 +3130,9 @@ button.previewRowText:disabled {
     z-index: 0;
   }
 
-  /* The content fades out under the floating button. */
-  .container::after {
+  /* The agenda's text fades out under the floating button. The week and day
+     grids do not: a fade washes out their solid blocks and hides the hours. */
+  .containerAgenda::after {
     content: "";
     position: absolute;
     z-index: 5;
@@ -3174,6 +3141,94 @@ button.previewRowText:disabled {
     height: 120px;
     background: linear-gradient(transparent, var(--background) 70%);
     pointer-events: none;
+  }
+
+  /* The week: seven days in one curved card. */
+  .weekStrip {
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    /* The bar above already leaves 4px; 16px to the card, 30px to the first
+       hour line with the grid's own 10px. */
+    margin: 12px 16px 20px;
+    padding: 12px 10px 10px;
+    border-radius: var(--radius-card);
+    background-color: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .weekStripDay {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--foreground);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .weekStripName {
+    display: grid;
+    place-items: center;
+    height: 22px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+  }
+
+  .weekStripNumber {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 40px;
+    border-radius: 20px;
+    font-size: 17px;
+    line-height: 22px;
+  }
+
+  .weekStripDay[data-pressed] {
+    --press-plain: 0;
+  }
+
+  .weekStripDay:active:not([data-touch]) .weekStripNumber,
+  .weekStripDay[data-pressed] .weekStripNumber {
+    background-color: var(--pressed);
+  }
+
+  .weekStripDay:focus-visible {
+    outline: none;
+  }
+
+  .weekStripDay:focus-visible .weekStripNumber {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .weekStripToday .weekStripNumber {
+    color: var(--primary);
+    font-weight: 600;
+  }
+
+  .weekStripPicked .weekStripNumber,
+  .weekStripPicked:active .weekStripNumber,
+  .weekStripPicked[data-pressed] .weekStripNumber {
+    background-color: var(--selected);
+    font-weight: 600;
+  }
+
+  .weekStripDot {
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    margin-left: -2.5px;
+    border-radius: 50%;
+    background-color: var(--muted-foreground);
   }
 
   /* Resizing is done with the open event's two handles (`.edgeHandles`). */
@@ -3395,8 +3450,57 @@ button.previewRowText:disabled {
   /* ── The page ── */
 
   /* Nothing fades out under the FAB. */
-  :global([data-look="material"]) .container::after {
+  :global([data-look="material"]) .containerAgenda::after {
     content: none;
+  }
+
+  /* The week: flat on the page colour, a rule under it. With the grid's own
+     10px the first hour line sits 20px under the rule. */
+  :global([data-look="material"]) .weekStrip {
+    margin: 8px 16px 10px;
+    padding: 0 0 12px;
+    border-radius: 0;
+    background: none;
+    box-shadow: inset 0 -1px 0 var(--hairline);
+  }
+
+  :global([data-look="material"]) .weekStripDay {
+    align-items: center;
+    gap: 4px;
+  }
+
+  :global([data-look="material"]) .weekStripName {
+    height: 20px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+  }
+
+  /* The day's number in a 44px circle, smaller only where seven of them do
+     not fit side by side. */
+  :global([data-look="material"]) .weekStripNumber {
+    width: min(44px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  :global([data-look="material"]) .weekStripToday .weekStripNumber {
+    color: var(--accent-text);
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .weekStripPicked .weekStripNumber {
+    font-weight: 500;
+  }
+
+  :global([data-look="material"]) .weekStripDot {
+    bottom: 5px;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
   }
 
   /* Room under the last hour for the FAB. */

@@ -5,7 +5,6 @@ import {
   useLayoutEffect,
   useState,
   useCallback,
-  useId,
 } from "react";
 import { TopActionBarPortal } from "../../layout/TopActionBarSlot";
 import { useBlocker, useLocation } from "react-router-dom";
@@ -26,8 +25,10 @@ import { useSpaces } from "../../contexts/SpaceContext";
 import useLocalStorage from "../../hooks/useLocalStorage";
 import useMobileLayout from "../../hooks/useMobileLayout";
 import usePhoneLook from "../../hooks/usePhoneLook";
+import useSidebar from "../../hooks/useSidebar";
 import type { Block } from "@tasfer/editor";
 import { deriveTitles, findTitleBlock } from "@/lib/pageTitle";
+import { getResolvedTimezone } from "@/lib/dateTimePreferences";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
 import { useOwnPrefsStore } from "@/app/contexts/OwnPrefsContext";
 import { reminderPrefKey, type ReminderSetting } from "@/reminders/reminders";
@@ -57,6 +58,7 @@ import {
   clampHourHeight,
   hourLabelStep,
   formatHour,
+  formatDate,
   formatTime,
   formatGutterTime,
   formatTimeRange,
@@ -81,8 +83,8 @@ import {
   type CalendarEventLayout,
   type ResizeEdge,
   shortDayName,
+  narrowDayName,
   formatMonthShort,
-  formatMonthYear,
   formatMonthLong,
   wallDateToUtcIso,
   zonedWallDate,
@@ -103,7 +105,6 @@ import { EventCard } from "./EventCard";
 import { AgendaView } from "./AgendaView";
 import { AllDayRow } from "./AllDayRow";
 import { HeaderDatePicker } from "./HeaderDatePicker";
-import { PhoneMonth } from "./PhoneMonth";
 import { EventPreview, type ScheduleFields } from "./EventPreview";
 import {
   DropdownMenu,
@@ -112,6 +113,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DateTimePickerOverlay } from "@/components/datetimepickers/DateTimePickerOverlay";
 import {
   ChevronDown,
   ChevronLeft,
@@ -119,6 +121,7 @@ import {
   Plus,
   SquarePen,
 } from "lucide-react";
+import { DateTime } from "luxon";
 import { useEventLink } from "./useEventLink";
 import style from "./CalendarPage.module.css";
 import clsx from "clsx";
@@ -254,23 +257,41 @@ export default function CalendarPage() {
   const [today, setToday] = useState(() => wallNow());
   const isToday = isSameDay(selectedDate, today);
 
-  // Phone: the week unfolded into its month, and where its arrows have stepped
-  // to. Landing on another day brings it back to that day's month.
-  const [monthOpen, setMonthOpen] = useState(false);
-  const monthId = useId();
-  const [monthStep, setMonthStep] = useState({ from: selectedDate, by: 0 });
-  const monthsAway = monthStep.from === selectedDate ? monthStep.by : 0;
-  const shownMonth = new Date(
-    selectedDate.getFullYear(),
-    selectedDate.getMonth() + (monthOpen ? monthsAway : 0),
-    1,
+  const [miniCalOpen, setMiniCalOpen] = useState(false);
+
+  const tz = getResolvedTimezone();
+
+  // Overlay state derived from selectedDate
+  const [overlayYear, setOverlayYear] = useState(() =>
+    String(selectedDate.getFullYear()).padStart(4, "0"),
   );
-  const stepMonth = (by: number) =>
-    setMonthStep({ from: selectedDate, by: monthsAway + by });
-  const toggleMonth = () => {
-    setMonthStep({ from: selectedDate, by: 0 });
-    setMonthOpen(!monthOpen);
-  };
+  const [overlayMonth, setOverlayMonth] = useState(() =>
+    String(selectedDate.getMonth() + 1).padStart(2, "0"),
+  );
+  const [overlayDay, setOverlayDay] = useState(() =>
+    String(selectedDate.getDate()).padStart(2, "0"),
+  );
+
+  // Sync overlay state when selectedDate changes
+  useEffect(() => {
+    setOverlayYear(String(selectedDate.getFullYear()).padStart(4, "0"));
+    setOverlayMonth(String(selectedDate.getMonth() + 1).padStart(2, "0"));
+    setOverlayDay(String(selectedDate.getDate()).padStart(2, "0"));
+  }, [selectedDate]);
+
+  // When overlay day is picked, update selectedDate
+  const overlayValue = useMemo(() => {
+    const y = parseInt(overlayYear);
+    const m = parseInt(overlayMonth);
+    const d = parseInt(overlayDay);
+    if (!y || !m || !d) return null;
+    return DateTime.fromObject(
+      { year: y, month: m, day: d },
+      { zone: tz },
+    ).toISODate();
+  }, [overlayYear, overlayMonth, overlayDay, tz]);
+
+  const prevOverlayValue = useRef(overlayValue);
 
   // ── Event preview ──
   const previewJustClosedRef = useRef(false);
@@ -394,6 +415,42 @@ export default function CalendarPage() {
     });
   });
 
+  // Apply a mini-calendar date pick, guarding an in-progress draft. On cancel,
+  // revert the overlay fields back to the current selection so the picker
+  // doesn't reflect the rejected date and doesn't re-trigger this effect.
+  useEffect(() => {
+    if (overlayValue && overlayValue !== prevOverlayValue.current) {
+      const target = overlayValue;
+      prevOverlayValue.current = target;
+      guardDiscard(
+        () => {
+          // Parse as a wall date: the picked Y/M/D are display-zone components.
+          setSelectedDate(DateTime.fromISO(target).toJSDate());
+          setMiniCalOpen(false);
+        },
+        () => {
+          // Match how `overlayValue` is derived so the recomputed value equals
+          // this and the effect's guard sees no change.
+          const revertISO = DateTime.fromObject(
+            {
+              year: selectedDate.getFullYear(),
+              month: selectedDate.getMonth() + 1,
+              day: selectedDate.getDate(),
+            },
+            { zone: tz },
+          ).toISODate();
+          prevOverlayValue.current = revertISO;
+          setOverlayYear(String(selectedDate.getFullYear()).padStart(4, "0"));
+          setOverlayMonth(String(selectedDate.getMonth() + 1).padStart(2, "0"));
+          setOverlayDay(String(selectedDate.getDate()).padStart(2, "0"));
+          setMiniCalOpen(false);
+        },
+      );
+    } else {
+      prevOverlayValue.current = overlayValue;
+    }
+  }, [overlayValue, tz, guardDiscard, selectedDate]);
+
   // Guard route navigation away from the calendar (link clicks, back/forward,
   // navigate()) while a draft with work in it is open, using the same discard
   // dialog as the in-page guards so the copy is consistent.
@@ -465,11 +522,21 @@ export default function CalendarPage() {
       viewMode === "week" ? getWeekRange(prevDate) : getDayRange(prevDate);
     const nextRange =
       viewMode === "week" ? getWeekRange(nextDate) : getDayRange(nextDate);
+    // The phone's day view shows the whole week in its strip, with a dot under
+    // each day that has something on it, so it reads the week as well.
+    const stripRange =
+      viewMode === "day" && isMobile ? getWeekRange(selectedDate) : null;
     return {
-      start: wallMsToInstantMs(prevRange.start),
-      end: wallMsToInstantMs(nextRange.end),
+      start: wallMsToInstantMs(
+        stripRange
+          ? Math.min(prevRange.start, stripRange.start)
+          : prevRange.start,
+      ),
+      end: wallMsToInstantMs(
+        stripRange ? Math.max(nextRange.end, stripRange.end) : nextRange.end,
+      ),
     };
-  }, [prevDate, nextDate, viewMode, today, agendaRead.days]);
+  }, [prevDate, nextDate, viewMode, isMobile, selectedDate, today, agendaRead.days]);
 
   // The agenda always starts from now, so a page made there ("c", the phone's
   // new-page button) lands on today, not on a day left open in another view.
@@ -1693,12 +1760,15 @@ export default function CalendarPage() {
         | {
             clientX?: number;
             clientY?: number;
+            touches?: ArrayLike<{ clientX: number; clientY: number }>;
             ctrlKey?: boolean;
             metaKey?: boolean;
           }
         | undefined;
-      if (typeof ae?.clientX === "number" && typeof ae.clientY === "number") {
-        interactionPointerRef.current = { x: ae.clientX, y: ae.clientY };
+      // A touch carries its position on the finger, not on the event.
+      const at = ae?.touches?.[0] ?? ae;
+      if (typeof at?.clientX === "number" && typeof at.clientY === "number") {
+        interactionPointerRef.current = { x: at.clientX, y: at.clientY };
       }
       setDragDuplicate(!!ae && (!!ae.ctrlKey || !!ae.metaKey));
     }
@@ -2376,6 +2446,10 @@ export default function CalendarPage() {
     if (!interactionActive) return;
 
     let frame = 0;
+    // Where the pointer was when this interaction began. An event near the top
+    // or bottom of the screen is picked up inside the scroll edge, and must not
+    // run off before the finger has gone anywhere.
+    let pressY: number | null = null;
 
     function trackPointer(e: PointerEvent) {
       interactionPointerRef.current = { x: e.clientX, y: e.clientY };
@@ -2448,18 +2522,18 @@ export default function CalendarPage() {
         const overSheet = gridUnderSheetRef.current;
         const edgeSize = Math.min(overSheet ? 40 : 80, (bottom - top) / 3);
         const maxSpeed = overSheet ? 4 : 20;
-        let speed = 0;
-
-        if (pointer.x >= rect.left && pointer.x <= rect.right) {
-          if (pointer.y < top + edgeSize) {
-            speed =
-              -maxSpeed * Math.min(1, (top + edgeSize - pointer.y) / edgeSize);
-          } else if (pointer.y > bottom - edgeSize) {
-            speed =
-              maxSpeed *
-              Math.min(1, (pointer.y - (bottom - edgeSize)) / edgeSize);
-          }
+        // Out in the open the edges work as usual again, even the one the
+        // press started in.
+        if (
+          pressY === null ||
+          (pointer.y >= top + edgeSize && pointer.y <= bottom - edgeSize)
+        ) {
+          pressY = pointer.y;
         }
+        let speed =
+          pointer.x >= rect.left && pointer.x <= rect.right
+            ? edgeScrollSpeed(pointer.y, pressY, top, bottom, edgeSize, maxSpeed)
+            : 0;
         // The stretch above a sheet is short, so a handle is often taken hold
         // of right at its edge: scroll only the way the finger has gone.
         if (overSheet && resizeRef.current) {
@@ -2552,11 +2626,19 @@ export default function CalendarPage() {
     const strip = track.parentElement!;
 
     function onTouchMove(e: TouchEvent) {
-      // Week view has 7 narrow columns where a horizontal drag reads as an
-      // accidental gesture; don't pan the whole grid between weeks there (use
-      // the header arrows instead). Day view keeps day-to-day swiping.
-      if (viewMode === "week") return;
+      // A wide week view has arrows in its header to step between weeks, and a
+      // sideways drag there is usually an accident. A phone has no arrows, so
+      // it swipes between weeks the way it does between days.
+      if (viewMode === "week" && !isMobile) return;
       if (pinchRef.current || e.touches.length > 1) return;
+      // The finger is moving or resizing an event, or drawing a new one:
+      // sideways then means another day, not another week.
+      if (
+        dragActiveRef.current ||
+        resizeRef.current ||
+        touchCreateRef.current?.active
+      )
+        return;
       const start = swipeTouchRef.current;
       if (!start) return;
       const touch = e.touches[0];
@@ -2580,7 +2662,7 @@ export default function CalendarPage() {
 
     strip.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => strip.removeEventListener("touchmove", onTouchMove);
-  }, [viewMode]);
+  }, [viewMode, isMobile]);
 
   const handleSwipeTouchEnd = useCallback(() => {
     const start = swipeTouchRef.current;
@@ -3269,24 +3351,6 @@ export default function CalendarPage() {
       previewJustClosedRef.current
     );
 
-  // Phone: the week, or the month it unfolds into. Week view has its own day
-  // row, so it shows this only unfolded.
-  const phoneMonth = (
-    <PhoneMonth
-      id={monthId}
-      open={monthOpen}
-      month={shownMonth}
-      date={selectedDate}
-      today={today}
-      onPick={(day) =>
-        guardDiscard(() => {
-          setSelectedDate(day);
-          setMonthOpen(false);
-        })
-      }
-    />
-  );
-
   // The corner over the hour labels: empty, or the week's number when the
   // Date & Time settings ask for it.
   const weekNumber = { number: getWeekNumber(selectedDate) };
@@ -3322,7 +3386,7 @@ export default function CalendarPage() {
   );
 
   return (
-    <div className={style.container}>
+    <div className={clsx(style.container, isAgenda && style.containerAgenda)}>
       <TopActionBarPortal>
         <div className={clsx(style.headerNav, isAgenda && "hidden!")}>
           <button
@@ -3368,9 +3432,7 @@ export default function CalendarPage() {
         )}
         {/* Phone: the month. Apple draws a capsule with the short name ("Dec")
             so the bar keeps free room beside "Today"; Material draws it as the
-            bar's title, the whole name with a drop-down arrow after it. It
-            unfolds the week below into the month, and names that month and
-            its year while it is open. */}
+            bar's title, the whole name with a drop-down arrow after it. */}
         <div className={style.monthSlot}>
           {/* Agenda: no month. Material names the view in the bar; Apple
               leaves the bar free and the view draws its own large title. */}
@@ -3393,62 +3455,47 @@ export default function CalendarPage() {
               "bar-button w-auto px-4",
               isAgenda && "hidden!",
             )}
-            onClick={toggleMonth}
-            aria-expanded={monthOpen}
-            aria-controls={monthId}
+            onClick={() => setMiniCalOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={miniCalOpen}
           >
             <span className={style.monthName}>
-              {monthOpen ? (
-                <>
-                  <span className="max-[380px]:hidden">
-                    {formatMonthYear(shownMonth)}
-                  </span>
-                  <span className="hidden max-[380px]:inline">
-                    {formatMonthYear(shownMonth, "short")}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="material:hidden">
-                    {formatMonthShort(selectedDate)}
-                  </span>
-                  <span className="hidden material:inline">
-                    {formatMonthLong(selectedDate)}
-                  </span>
-                </>
-              )}
+              <span className="material:hidden">
+                {formatMonthShort(selectedDate)}
+              </span>
+              <span className="hidden material:inline">
+                {formatMonthLong(selectedDate)}
+              </span>
             </span>
             <ChevronDown size={14} aria-hidden />
           </button>
         </div>
-        {monthOpen && !isAgenda && (
-          <div className={clsx(style.monthSteps, "bar-button w-auto")}>
-            <button
-              type="button"
-              onClick={() => stepMonth(-1)}
-              aria-label={t("calendar.previousMonth", "Previous month")}
-            >
-              <ChevronLeft className="rtl:rotate-180" aria-hidden />
-            </button>
-            <button
-              type="button"
-              onClick={() => stepMonth(1)}
-              aria-label={t("calendar.nextMonth", "Next month")}
-            >
-              <ChevronRight className="rtl:rotate-180" aria-hidden />
-            </button>
-          </div>
-        )}
+        <DateTimePickerOverlay
+          open={miniCalOpen}
+          onClose={() => setMiniCalOpen(false)}
+          selectedYear={overlayYear}
+          selectedMonth={overlayMonth}
+          selectedDay={overlayDay}
+          setSelectedYear={setOverlayYear}
+          setSelectedMonth={setOverlayMonth}
+          setSelectedDay={setOverlayDay}
+          selectedHour="00"
+          selectedMinute="00"
+          setSelectedHour={() => {}}
+          setSelectedMinute={() => {}}
+          value={overlayValue}
+          id="mini-cal"
+          timezone={tz}
+          type="date"
+          maxDate="9999-12-31"
+          minDate="0001-01-01"
+        />
         {/* Phone: "Today" shows only when today is off screen, and the view is
             one control that opens a menu, so more views fit later. Apple draws
             both as capsules; Material draws "Today" as an icon button with
             today's number in a small square, and the view as a text button.
-            On a wide window the views stay a switch. While the month is
-            unfolded its arrows take their place. */}
-        <div
-          className={style.viewGroup}
-          data-month-open={(monthOpen && !isAgenda) || undefined}
-        >
+            On a wide window the views stay a switch. */}
+        <div className={style.viewGroup}>
           {!todayShown && (
             <button
               type="button"
@@ -3541,7 +3588,43 @@ export default function CalendarPage() {
           /* ── Day View ── */
           <>
             {isMobile ? (
-              phoneMonth
+              /* Phone: the week. Apple draws it in one curved card with the
+                 picked day a grey pill; Material draws it flat on the page
+                 with the picked day a grey circle and a rule under the row.
+                 Today is green type, and a dot marks a day that has something
+                 on it. */
+              <div className={style.weekStrip}>
+                {weekDays.map((day, i) => {
+                  const picked = isSameDay(day, selectedDate);
+                  const hasEvents = getPagesForDay(day).some(
+                    (p) => p.id !== "__draft__",
+                  );
+                  return (
+                    <button
+                      type="button"
+                      key={i}
+                      className={clsx(
+                        style.weekStripDay,
+                        picked && style.weekStripPicked,
+                        isSameDay(day, today) && style.weekStripToday,
+                      )}
+                      aria-current={picked ? "date" : undefined}
+                      aria-label={formatDate(day)}
+                      onClick={() => guardDiscard(() => setSelectedDate(day))}
+                    >
+                      <span className={style.weekStripName} aria-hidden>
+                        {narrowDayName(day)}
+                      </span>
+                      <span className={style.weekStripNumber}>
+                        {day.getDate()}
+                        {hasEvents && (
+                          <i className={style.weekStripDot} aria-hidden />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             ) : (
               <div className={style.dayHeader}>
                 {weekCorner}
@@ -3565,8 +3648,8 @@ export default function CalendarPage() {
               <div
                 className={style.swipeStrip}
                 /* Day view pans between days on a horizontal drag, so the
-                   sidebar's open-drag must keep its hands off this one. The
-                   week-view strip below has no such drag and is left alone. */
+                   sidebar's open-drag must keep its hands off this one. A
+                   drag from the screen's edge still opens the sidebar. */
                 data-drawer-swipe="off"
                 onTouchStart={handleSwipeTouchStart}
                 onTouchEnd={handleSwipeTouchEnd}
@@ -3874,6 +3957,8 @@ export default function CalendarPage() {
               </div>
               <div
                 className={style.swipeStrip}
+                /* Pans between weeks on a phone, as the day strip does. */
+                data-drawer-swipe="off"
                 onTouchStart={handleSwipeTouchStart}
                 onTouchEnd={handleSwipeTouchEnd}
                 onTouchCancel={handleSwipeTouchEnd}
