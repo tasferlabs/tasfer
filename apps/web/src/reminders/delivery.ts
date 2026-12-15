@@ -9,8 +9,9 @@ import { getClientPlatform } from "@/platform";
  * - iOS / Android hand the whole plan to the OS (Capacitor local
  *   notifications), which fires it even while the app is closed.
  * - Desktop and the web keep a timer in the page and show a system
- *   notification when it runs out. The desktop app stays alive in the tray, so
- *   that is close to always; a browser only while a Tasfer tab is open.
+ *   notification when it runs out. The desktop app stays alive in the tray and
+ *   can open at login (see `./openAtLogin`), so that is close to always; a
+ *   browser only while a Tasfer tab is open.
  *
  * Every instance owns its own timers and listeners; nothing here is shared
  * between two schedulers.
