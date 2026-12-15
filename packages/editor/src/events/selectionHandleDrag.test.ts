@@ -13,6 +13,7 @@ import { createInitialState } from "../state-utils";
 import { getEditorStyles } from "../styles";
 import { hitTestAllRegions } from "./blockRegions";
 import { createChromeRegionRegistry } from "./chromeRegions";
+import { handleEvents } from "./events";
 import {
   createInteractionSession,
   type InteractionSession,
@@ -247,6 +248,58 @@ describe("touch selection-handle drag", () => {
     expect(sel.anchor.blockIndex).toBe(5);
     expect(sel.focus.blockIndex).toBe(5);
     expect(sel.isCollapsed).toBe(true);
+  });
+});
+
+describe("selection-handle drag in an editor too short to leave the edge zone", () => {
+  // Every point of a short editor is near an edge, so the auto-scroll tick
+  // re-applies the drag on every frame. It has to land where the finger's own
+  // move did, or the handle jumps between the two.
+  it("holds the handle on its line on the frames between finger moves", () => {
+    const start = withForwardSelection(2, 4);
+    const { session, state: held } = grabHandle(start, "focus");
+    const line = getCursorDocumentCoords(
+      { blockIndex: 4, textIndex: 0 },
+      held,
+      viewport,
+      getEditorStyles(held),
+    )!;
+    // Just past the block's bottom: off the line, not yet a line away.
+    const next = getCursorDocumentCoords(
+      { blockIndex: 5, textIndex: 0 },
+      held,
+      viewport,
+      getEditorStyles(held),
+    )!;
+    const offset = session.handleDragGrabOffset!;
+    const slop = Math.max(line.height / 2, 12);
+    const rowY = line.y + line.height + slop - 1;
+    const finger = { x: line.x + 2 + offset.dx, y: rowY + offset.dy };
+    const short = { ...viewport, height: Math.ceil(finger.y) + 10 };
+
+    const moved = routeCapturedMove(finger, {
+      state: held,
+      viewport: short,
+      documentHeight: short.height,
+      session,
+      updateViewport: undefined,
+    } as never)!.state;
+    expect(rowY).toBeGreaterThan(next.y);
+    expect(session.autoScroll.isActive).toBe(true);
+    expect(moved.document.selection!.focus.blockIndex).toBe(4);
+
+    const ticked = handleEvents(
+      moved,
+      short,
+      { start: 0, end: 7, startY: getEditorStyles(moved).canvas.paddingTop },
+      [],
+      short.height,
+      { left: 0, top: 0 },
+      session,
+    ).state;
+    expect(ticked.document.selection!.focus).toEqual(
+      moved.document.selection!.focus,
+    );
   });
 });
 
