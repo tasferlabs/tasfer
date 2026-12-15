@@ -2299,7 +2299,7 @@ button.previewRowText:disabled {
   pointer-events: none;
 }
 
-@container (max-width: 800px) {
+@container (max-width: 925px) {
   .weekDragTime {
     display: block;
   }
@@ -2350,6 +2350,14 @@ button.previewRowText:disabled {
   min-height: 30px;
   max-height: 104px;
   overflow-y: auto;
+  /* Keeps step with the columns under it when another day opens. */
+  transition: grid-template-columns 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .allDayGrid {
+    transition: none;
+  }
 }
 
 .allDayCell {
@@ -2638,6 +2646,18 @@ button.previewRowText:disabled {
   min-width: 0;
 }
 
+/* The day's divider runs on up through the grid's top margin (the room left
+   for the first hour's label), so the grid starts right under the day names. */
+.weekColumnWrapper::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  height: 10px;
+  inset-inline-start: -1px;
+  border-inline-start: 1px solid var(--hairline);
+  pointer-events: none;
+}
+
 .weekColumn {
   position: absolute;
   inset: 0;
@@ -2649,6 +2669,170 @@ button.previewRowText:disabled {
   height: 0;
   border-top: 1px solid var(--hairline);
   pointer-events: none;
+}
+
+/* The week on a wide window is one sheet: a faint line every hour, right across,
+   and no lines between the days. One day is open wider than the rest, on a faint
+   fill that runs from its name down; its width comes from the other six, so the
+   week never scrolls sideways. How much wider is OPEN_DAY_GROW in utils.ts. */
+.weekSheet,
+.weekHeaderSheet {
+  --open-day: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --hint-day: color-mix(in oklab, var(--foreground) 3%, transparent);
+  --open-speed: 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.weekSheet .weekColumnWrapper {
+  border-inline-start: none;
+  transition: flex-grow var(--open-speed);
+}
+
+.weekSheet .weekColumnWrapper::before {
+  inset-inline: 0;
+  border-inline-start: none;
+}
+
+.weekSheet .weekColumnOpen,
+.weekSheet .weekColumnOpen::before {
+  background-color: var(--open-day);
+}
+
+.weekHeaderSheet {
+  container: week-header / inline-size;
+}
+
+/* A small window: the name stands over its number. */
+@container week-header (max-width: 620px) {
+  .weekHeaderSheet .weekDayHeader {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .weekHeaderSheet .weekDayNumber {
+    height: 22px;
+  }
+}
+
+/* The day under the mouse, on a fainter fill than the open day: a click opens it. */
+.weekSheet .weekColumnWrapper:not(.weekColumnOpen) {
+  cursor: pointer;
+}
+
+.weekSheet .weekColumnHint,
+.weekSheet .weekColumnHint::before {
+  background-color: var(--hint-day);
+}
+
+/* No margins here: the names share the row exactly as the columns share the
+   grid under them. */
+.weekHeaderSheet .weekDayHeader {
+  height: 56px;
+  margin: 0;
+  transition: flex-grow var(--open-speed);
+}
+
+.weekHeaderSheet .weekDayHeaderOpen {
+  border-radius: 12px 12px 0 0;
+  background-color: var(--open-day);
+}
+
+@media (hover: hover) {
+  .weekHeaderSheet .weekDayHeader:not(.weekDayHeaderOpen):hover {
+    background: none;
+  }
+
+  .weekHeaderSheet .weekDayHeader.weekDayHeaderHint,
+  .weekHeaderSheet .weekDayHeader.weekDayHeaderHint:hover {
+    border-radius: 12px 12px 0 0;
+    background-color: var(--hint-day);
+  }
+
+  .weekHeaderSheet .weekDayHeaderHint .weekDayName,
+  .weekHeaderSheet .weekDayHeader:hover .weekDayName {
+    color: var(--foreground);
+  }
+}
+
+.allDayCellOpen {
+  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+  box-shadow:
+    0 -2px 0 color-mix(in oklab, var(--foreground) 4%, transparent),
+    0 2px 0 color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+/* Not under the mouse itself: there the cell's own hover says a click starts an
+   all-day page. */
+.allDayCellHint:not(:hover) {
+  background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
+  box-shadow:
+    0 -2px 0 color-mix(in oklab, var(--foreground) 3%, transparent),
+    0 2px 0 color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+
+/* What a card says depends on its own width. First the end of its time drops
+   off, and the title takes a second line where the card is tall enough. */
+.weekSheet .eventCard {
+  container: event / inline-size;
+}
+
+.weekSheet .eventTime {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  height: 1.3em;
+}
+
+.weekSheet .eventTime > span {
+  white-space: pre;
+}
+
+/* Three or more side by side: the usual padding would be wider than the card
+   itself in a small window, and push it over its neighbour. */
+.weekSheet .eventCard[data-crowded] {
+  padding-inline: 3px;
+}
+
+@container event (max-width: 96px) {
+  .weekSheet .eventCard[data-tall] .eventTitle {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .weekSheet .eventCard[data-tall] .eventTitleRow {
+    align-items: flex-start;
+  }
+
+  .weekSheet .eventPath,
+  .weekSheet .eventTimeInline {
+    display: none;
+  }
+}
+
+/* Then the time goes, and a sliver, about 30px or less, says nothing at all: it
+   is only its colour. A click still opens its preview. The text stays for a
+   screen reader. */
+@container event (max-width: 32px) {
+  .weekSheet .eventTime {
+    display: none;
+  }
+}
+
+@container event (max-width: 20px) {
+  .weekSheet .eventTitleRow,
+  .weekSheet .eventInline,
+  .weekSheet .eventEllipsis {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weekSheet .weekColumnWrapper,
+  .weekHeaderSheet .weekDayHeader {
+    transition: none;
+  }
 }
 
 /* ── Now indicator ── */

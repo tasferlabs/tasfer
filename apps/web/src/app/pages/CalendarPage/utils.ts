@@ -204,6 +204,20 @@ export function getMonthWeeks(month: Date): Date[][] {
   );
 }
 
+/**
+ * How much wider the open day of a week is than each of the other six. It takes
+ * that width from them, so the week always fits the window.
+ */
+export const OPEN_DAY_GROW = 2.2;
+
+/** The week's columns as grid tracks, with the open day (if any) wider. */
+export function weekTracks(count: number, openIndex: number): string {
+  return Array.from(
+    { length: count },
+    (_, i) => `minmax(0, ${i === openIndex ? OPEN_DAY_GROW : 1}fr)`,
+  ).join(" ");
+}
+
 export function getWeekDays(date: Date): Date[] {
   const { start } = getWeekRange(date);
   const first = new Date(start);

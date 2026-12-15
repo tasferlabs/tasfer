@@ -13,7 +13,12 @@ import type { ICalendarPage } from "../../api/pages.api";
 import { TitlePreview } from "../../TitlePreview";
 import useMobileLayout from "../../hooks/useMobileLayout";
 import { DoneBox, TaskIcon } from "./EventCard";
-import { formatDate, layoutAllDayRow, type AllDaySpan } from "./utils";
+import {
+  formatDate,
+  layoutAllDayRow,
+  weekTracks,
+  type AllDaySpan,
+} from "./utils";
 import style from "./CalendarPage.module.css";
 
 /**
@@ -22,6 +27,9 @@ import style from "./CalendarPage.module.css";
  */
 export function AllDayRow({
   days,
+  openIndex = -1,
+  hintIndex = -1,
+  dayHoverProps,
   pages,
   canCreate,
   onCreate,
@@ -31,6 +39,15 @@ export function AllDayRow({
   onToggleDone,
 }: {
   days: Date[];
+  /** The day of the week that is open wide, or -1 for none. */
+  openIndex?: number;
+  /** The day under the mouse that a click on the grid would open, or -1. */
+  hintIndex?: number;
+  /** Lets a day's cell light the rest of its day while the mouse is on it. */
+  dayHoverProps?: (index: number) => {
+    onPointerEnter: (e: React.PointerEvent) => void;
+    onPointerLeave: () => void;
+  };
   pages: ICalendarPage[];
   /** Read when the press starts, before a click outside closes an open preview. */
   canCreate: () => boolean;
@@ -53,7 +70,7 @@ export function AllDayRow({
       <div
         className={style.allDayGrid}
         style={{
-          gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
+          gridTemplateColumns: weekTracks(days.length, openIndex),
           gridTemplateRows: `repeat(${Math.max(1, laneCount)}, auto)`,
         }}
       >
@@ -61,10 +78,15 @@ export function AllDayRow({
           <button
             key={i}
             type="button"
-            className={style.allDayCell}
+            className={clsx(
+              style.allDayCell,
+              i === openIndex && style.allDayCellOpen,
+              i === hintIndex && style.allDayCellHint,
+            )}
             style={{ gridColumn: i + 1, gridRow: "1 / -1" }}
             aria-label={`${t("calendar.newAllDayPage", "New all-day page")}, ${formatDate(day)}`}
             title={t("calendar.newAllDayPage", "New all-day page")}
+            {...dayHoverProps?.(i)}
             onPointerDown={() => {
               createArmedRef.current = canCreate();
             }}

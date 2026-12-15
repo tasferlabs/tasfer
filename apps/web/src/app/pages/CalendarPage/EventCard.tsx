@@ -49,6 +49,8 @@ const DOT_ONLY_HEIGHT = 14;
 const ELLIPSIS_MIN_HEIGHT = 10;
 // Below this a title still fits, but only without the card's bottom padding.
 const TIGHT_HEIGHT = 24;
+/** From this height a narrow week card has room for two lines of title and the time. */
+const TWO_LINE_TITLE_HEIGHT = 58;
 /** Phone day view: from this height a card has room for a tick a finger hits. */
 const TICK_MIN_HEIGHT = 45;
 /** …and up to this many cards side by side it still leaves room for a title. */
@@ -122,6 +124,16 @@ export function EventCard({
   });
 
   const timeStr = formatEventTime(page.scheduledAt, page.duration);
+  // A week column may have no room for all of it: "11:00", " AM" and
+  // " – 12:00 PM" are parts of their own, so each drops off whole.
+  const dashAt = compact && !isMobile ? timeStr.search(/\s*–/) : -1;
+  const timeParts =
+    dashAt > 0
+      ? [
+          ...timeStr.slice(0, dashAt).split(/(?=\s\S+$)/),
+          timeStr.slice(dashAt),
+        ]
+      : [];
   const dotOnly = height < DOT_ONLY_HEIGHT;
   const metaIconSize = phoneDay ? 12 : 10;
   // Marks an occurrence of a repeating event, beside its time. One that has
@@ -232,6 +244,8 @@ export function EventCard({
       {...(isDraft ? { "data-draft-card": "" } : {})}
       {...(isDraft || selected ? { "data-open-card": "" } : {})}
       {...(showTimeSeparate ? { "data-roomy": "" } : {})}
+      {...(height >= TWO_LINE_TITLE_HEIGHT ? { "data-tall": "" } : {})}
+      {...((layout?.laneCount ?? 1) > 2 ? { "data-crowded": "" } : {})}
       {...(dotOnly
         ? {
             "aria-label": `${page.title || t("common.untitled", "Untitled")} — ${timeStr}${repeats ? ` — ${t("calendar.repeat.repeats", "Repeats")}` : ""}`,
@@ -359,7 +373,9 @@ export function EventCard({
             >
               {taskIcon}
               {repeatIcon}
-              {timeStr}
+              {timeParts.length > 0
+                ? timeParts.map((part, i) => <span key={i}>{part}</span>)
+                : timeStr}
               {parentTitle ? ` · ${parentTitle}` : null}
             </div>
           )}

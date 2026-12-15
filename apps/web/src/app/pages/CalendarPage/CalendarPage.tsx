@@ -65,8 +65,10 @@ import {
   getWeekRange,
   getWeekDays,
   getWeekNumber,
+  OPEN_DAY_GROW,
   pxToMinutes,
   MIN_DRAG_MINUTES,
+  edgeScrollSpeed,
   resizeEvent,
   snapStartMin,
   pageStartMinOnDay,
@@ -475,6 +477,11 @@ export default function CalendarPage() {
 
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const selectedDays = useMemo(() => [selectedDate], [selectedDate]);
+  // The week opens its selected day wider than the rest. A phone's columns are
+  // too narrow to give any width away, so there every day stays the same.
+  const openDayIndex = isMobile
+    ? -1
+    : weekDays.findIndex((day) => isSameDay(day, selectedDate));
   const prevWeekDays = useMemo(() => getWeekDays(prevDate), [prevDate]);
   const nextWeekDays = useMemo(() => getWeekDays(nextDate), [nextDate]);
 
@@ -1391,7 +1398,18 @@ export default function CalendarPage() {
   }
 
   // Scroll to current hour on mount
+  // The week day opened by its name. Opening one leaves the hours where they
+  // are. Kept by its key, not as a one-time flag: the same day is set again when
+  // the header's date picker catches up.
+  const openedWeekDayRef = useRef<string | null>(null);
   useEffect(() => {
+    if (
+      viewMode === "week" &&
+      openedWeekDayRef.current === dayKey(selectedDate)
+    ) {
+      return;
+    }
+    openedWeekDayRef.current = null;
     if (timelineRef.current) {
       const currentHour = wallNow().getHours();
       const targetScroll =
@@ -1411,7 +1429,10 @@ export default function CalendarPage() {
   useEffect(() => {
     if (!todayRequest || answeredTodayRequest.current === todayRequest) return;
     answeredTodayRequest.current = todayRequest;
-    guardDiscard(() => setSelectedDate(wallNow()));
+    guardDiscard(() => {
+      openedWeekDayRef.current = null;
+      setSelectedDate(wallNow());
+    });
   }, [todayRequest, guardDiscard]);
 
   // ── Day navigation ──
@@ -1430,7 +1451,19 @@ export default function CalendarPage() {
   }
 
   function goToToday() {
-    guardDiscard(() => setSelectedDate(wallNow()));
+    guardDiscard(() => {
+      openedWeekDayRef.current = null;
+      setSelectedDate(wallNow());
+    });
+  }
+
+  /** Week view: open this day wider than the rest. */
+  function openWeekDay(day: Date) {
+    if (isSameDay(day, selectedDate)) return;
+    guardDiscard(() => {
+      openedWeekDayRef.current = dayKey(day);
+      setSelectedDate(day);
+    });
   }
 
   // ── dnd-kit: drag to move events ──
@@ -1909,6 +1942,32 @@ export default function CalendarPage() {
   // ── Click-and-drag to create ──
   const [createDrag, setCreateDrag] = useState<CreateDragState | null>(null);
   const isCreateDragging = useRef(false);
+
+  // In a wide week a click on the grid opens its day.
+  const clickOpensDay = viewMode === "week" && !isMobile;
+  const gridPressCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => gridPressCleanupRef.current?.(), []);
+
+  // The day under the mouse, lit to show that a click opens it. Not while the
+  // mouse is busy with an event, nor while a click would only close a preview.
+  const [hoveredDayIndex, setHoveredDayIndex] = useState(-1);
+  const hintDayIndex =
+    clickOpensDay &&
+    hoveredDayIndex !== openDayIndex &&
+    !activeDragPage &&
+    !resize &&
+    !createDrag &&
+    (sidebarMode || !(previewPageId || draftEvent))
+      ? hoveredDayIndex
+      : -1;
+  const dayHoverProps = (index: number) => ({
+    // A finger has no hover: its tap would leave the day lit.
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse") setHoveredDayIndex(index);
+    },
+    onPointerLeave: () =>
+      setHoveredDayIndex((prev) => (prev === index ? -1 : prev)),
+  });
 
   function getColumnDateFromMouseEvent(e: React.MouseEvent): Date {
     if (viewMode === "week") {
@@ -3058,7 +3117,7 @@ export default function CalendarPage() {
     return (
       <div
         ref={isCenter ? gridRef : undefined}
-        className={style.weekGrid}
+        className={clsx(style.weekGrid, !isMobile && style.weekSheet)}
         style={{ height: TOTAL_HOURS * hourHeight }}
         onMouseDown={isCenter ? handleGridMouseDown : undefined}
         onTouchStart={isCenter ? handleGridTouchStart : undefined}
@@ -3104,8 +3163,14 @@ export default function CalendarPage() {
           return (
             <div
               key={i}
-              className={style.weekColumnWrapper}
+              className={clsx(
+                style.weekColumnWrapper,
+                i === openDayIndex && style.weekColumnOpen,
+                isCenter && i === hintDayIndex && style.weekColumnHint,
+              )}
+              style={i === openDayIndex ? { flexGrow: OPEN_DAY_GROW } : undefined}
               data-day-index={isCenter ? i : undefined}
+              {...(isCenter && clickOpensDay && dayHoverProps(i))}
             >
               {Array.from({ length: TOTAL_HOURS }, (_, hour) => (
                 <div
@@ -3197,9 +3262,12 @@ export default function CalendarPage() {
     </div>
   );
 
-  const allDayRow = (days: Date[]) => (
+  const allDayRow = (days: Date[], openIndex?: number) => (
     <AllDayRow
       days={days}
+      openIndex={openIndex}
+      hintIndex={hintDayIndex}
+      dayHoverProps={clickOpensDay ? dayHoverProps : undefined}
       pages={allDayPages}
       canCreate={canCreateAllDay}
       onCreate={createAllDayDraft}
@@ -3709,34 +3777,57 @@ export default function CalendarPage() {
         ) : (
           /* ── Week View ── */
           <>
-            {isMobile && monthOpen && phoneMonth}
             <div className={style.timeline} {...timelineProps}>
               <div className={style.weekHeaderSticky}>
-                <div className={style.weekHeader}>
+                <div
+                  className={clsx(
+                    style.weekHeader,
+                    !isMobile && style.weekHeaderSheet,
+                  )}
+                >
                   {weekCorner}
-                  {weekDays.map((day, i) => (
-                    <button
-                      type="button"
-                      key={i}
-                      className={`${style.weekDayHeader} ${isSameDay(day, today) ? style.weekDayHeaderToday : ""}`}
-                      aria-current={isSameDay(day, today) ? "date" : undefined}
-                      onClick={() =>
-                        guardDiscard(() => {
-                          setSelectedDate(day);
-                          setViewMode("day");
-                        })
-                      }
-                    >
-                      <span className={style.weekDayName}>
-                        {shortDayName(day)}
-                      </span>
-                      <span className={style.weekDayNumber}>
-                        {day.getDate()}
-                      </span>
-                    </button>
-                  ))}
+                  {weekDays.map((day, i) => {
+                    const open = i === openDayIndex;
+                    const className = clsx(
+                      style.weekDayHeader,
+                      isSameDay(day, today) && style.weekDayHeaderToday,
+                      open && style.weekDayHeaderOpen,
+                      i === hintDayIndex && style.weekDayHeaderHint,
+                    );
+                    const current = isSameDay(day, today) ? "date" : undefined;
+                    const label = (
+                      <>
+                        <span className={style.weekDayName}>
+                          {shortDayName(day)}
+                        </span>
+                        <span className={style.weekDayNumber}>
+                          {day.getDate()}
+                        </span>
+                      </>
+                    );
+                    // On a phone the day names are only labels: every day
+                    // keeps the same width there, so there is none to open.
+                    return isMobile ? (
+                      <div key={i} className={className} aria-current={current}>
+                        {label}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        key={i}
+                        className={className}
+                        style={open ? { flexGrow: OPEN_DAY_GROW } : undefined}
+                        aria-current={current}
+                        aria-pressed={open}
+                        onClick={() => openWeekDay(day)}
+                        {...dayHoverProps(i)}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
-                {allDayRow(weekDays)}
+                {allDayRow(weekDays, openDayIndex)}
               </div>
               <div
                 className={style.swipeStrip}

@@ -25,6 +25,7 @@ import {
   pxToMinutes,
   resizeEvent,
   snapPx,
+  weekTracks,
 } from "./utils";
 import type { ICalendarPage } from "../../api/pages.api";
 
@@ -406,6 +407,18 @@ describe("buildAgenda", () => {
       expect(trimmed(pages).more).toBe(true);
       expect(trimmed(pages, 2)).toMatchObject({ more: false });
     });
+  });
+});
+
+describe("weekTracks", () => {
+  it("gives the open day a wider track and the rest the same one", () => {
+    expect(weekTracks(3, 1)).toBe(
+      "minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr)",
+    );
+  });
+
+  it("keeps every day the same width when none is open", () => {
+    expect(weekTracks(2, -1)).toBe("minmax(0, 1fr) minmax(0, 1fr)");
   });
 });
 
