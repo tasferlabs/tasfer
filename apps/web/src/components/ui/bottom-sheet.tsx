@@ -155,6 +155,7 @@ export function BottomSheet({
   variant = "sheet",
   dismissible = true,
   trapFocus = false,
+  covered = false,
   className,
   children,
 }: {
@@ -173,6 +174,13 @@ export function BottomSheet({
    * pause, and a `peek` sheet deliberately leaves the page behind it usable.
    */
   trapFocus?: boolean;
+  /**
+   * The phone's page drawer is open over this sheet. A `peek` sheet leaves the
+   * page behind it usable, so the drawer can still be pulled in; it slides over
+   * the sheet, which keeps its state but takes no focus, touches or Escape
+   * until the drawer is gone.
+   */
+  covered?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -307,13 +315,13 @@ export function BottomSheet({
 
   // Escape closes (desktop / hardware keyboard).
   React.useEffect(() => {
-    if (!open) return;
+    if (!open || covered) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") requestClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, requestClose]);
+  }, [open, covered, requestClose]);
 
   // Sheet drag: resize the sheet, snapping to the nearest detent on release.
   // The grabber starts a drag immediately; anywhere else on the sheet becomes a
@@ -535,10 +543,19 @@ export function BottomSheet({
             <motion.div
               role="dialog"
               aria-modal={isFull}
+              inert={covered}
+              // The phone's page drawer can be pulled in from this sheet
+              // (see useDrawerSwipe).
+              data-page-sheet={isFull ? undefined : ""}
               // Geometry only — this box paints nothing. What you see is the
               // floating panel inside it, so the detent heights, drag and
               // keyboard maths all keep measuring the same edge-to-edge box.
-              className="chrome-text text-foreground pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex flex-col"
+              // A peek sheet is part of the page, so it sits one layer under
+              // the phone's page drawer (z-50), which slides over both.
+              className={cn(
+                "chrome-text text-foreground pointer-events-auto fixed inset-x-0 bottom-0 flex flex-col",
+                isFull ? "z-50" : "z-40",
+              )}
               ref={sheetRef}
               style={{
                 height,
@@ -593,6 +610,7 @@ export function BottomSheet({
                   body. Its captured events bubble to the root handlers above.
                   36×5 on Apple; Material's is 32×4 with 22px above and below. */}
                 <div
+                  data-drawer-swipe="off"
                   className="shrink-0 cursor-grab touch-none pt-2 pb-1.5 active:cursor-grabbing material:py-[22px]"
                   onPointerDown={onGrabDown}
                 >

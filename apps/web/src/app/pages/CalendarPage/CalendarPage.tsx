@@ -211,6 +211,7 @@ export default function CalendarPage() {
   const isRtl = i18next.dir() === "rtl";
   const { getConfirmation } = useConfirmation();
   const { isMobile } = useMobileLayout();
+  const { closeDrawer, setDrawerGuard } = useSidebar();
   const { firstSpaceId } = useSpaces();
   const timelineRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -461,6 +462,8 @@ export default function CalendarPage() {
     void confirmDiscard().then((confirmed) => {
       if (!confirmed) {
         routeBlocker.reset();
+        // On a phone the link was tapped in the drawer, which covers the draft.
+        closeDrawer();
         return;
       }
       // A link can lead back to the calendar (a clicked reminder), which keeps
@@ -468,7 +471,21 @@ export default function CalendarPage() {
       closePreviewNow();
       routeBlocker.proceed();
     });
-  }, [routeBlocker, confirmDiscard, closePreviewNow]);
+  }, [routeBlocker, confirmDiscard, closePreviewNow, closeDrawer]);
+
+  // On a phone the sidebar covers the whole page, so opening it leaves the draft
+  // like any navigation does. An untouched one is not asked about; it waits
+  // under the drawer.
+  useEffect(() => {
+    if (!isMobile || !draftIsDirty) return;
+    setDrawerGuard(async () => {
+      if (savingDraftRef.current) return true;
+      const confirmed = await confirmDiscard();
+      if (confirmed) closePreviewNow();
+      return confirmed;
+    });
+    return () => setDrawerGuard(null);
+  }, [isMobile, draftIsDirty, confirmDiscard, closePreviewNow, setDrawerGuard]);
 
   const handleEventClick = useCallback(
     (pageId: string, rect: DOMRect) => {

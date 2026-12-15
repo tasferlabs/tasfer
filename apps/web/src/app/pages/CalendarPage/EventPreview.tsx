@@ -421,6 +421,9 @@ export function EventPreview({
   useDateTimePrefs();
   const isRtl = i18next.dir() === "rtl";
   const { isMobile } = useMobileLayout();
+  // On a phone the open sidebar is a drawer over the whole page, sheet included.
+  const { sidebarOpen } = useSidebar();
+  const drawerOver = isMobile && sidebarOpen;
   // Only to swap one control: the new-page sheet's Cancel is a round X button
   // on Apple and a text button on Material.
   const material = usePhoneLook() === "material";
@@ -1256,7 +1259,7 @@ export function EventPreview({
   // `stopPropagation`, so a bubble-phase listener never sees it while the title
   // or body canvas has focus — which is most of the time this preview is open.
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || drawerOver) return;
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
       if (calendarInteractionActiveRef.current) return;
@@ -1289,7 +1292,7 @@ export function EventPreview({
     }
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [isActive, handleClose, parentSearchOpen]);
+  }, [isActive, drawerOver, handleClose, parentSearchOpen]);
 
   const { mutate: deletePage, isPending: isDeleting } = useDeletePage({
     onSuccess: () => {
@@ -2397,6 +2400,7 @@ export function EventPreview({
           if (!open) handleClose();
         }}
         variant="peek"
+        covered={drawerOver}
         className="p-0"
       >
         {draftTopBar}
@@ -2573,6 +2577,7 @@ export function EventPreview({
             if (!open) handleClose();
           }}
           variant={overGrid ? "peek" : "sheet"}
+          covered={drawerOver}
           className="p-0"
         >
           {top(
