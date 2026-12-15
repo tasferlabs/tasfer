@@ -4,12 +4,47 @@
 // and font code that touches `document` at module init.
 import { extractTitleMarkdownFromBlocks } from "@tasfer/editor/serlization/codecs/inline";
 import type { Block } from "@tasfer/editor/serlization/loadPage";
-import { isHeadingType } from "@tasfer/editor/sync/block-registry";
+import {
+  isHeadingType,
+  isTextualBlock,
+} from "@tasfer/editor/sync/block-registry";
 import {
   extractBodyText,
   extractTitleFromBlocks,
   findTitleBlock,
+  getVisibleTextFromRuns,
 } from "@tasfer/editor/sync/char-runs";
+
+/** Longer than any list shows: two or three lines on the widest card. */
+export const EXCERPT_MAX_LENGTH = 200;
+
+/**
+ * The start of what a page says beyond its title: the text of every other
+ * heading, paragraph and list item, in order, on one line. Cut near
+ * {@link EXCERPT_MAX_LENGTH}, at a word where one is close. Lists show it
+ * under a page's title, so a card can say what the page is about.
+ *
+ * Like the title columns it is a LOCAL, rebuildable cache over the doc (the
+ * engine keeps it in `pages.excerpt`), never replicated.
+ */
+export function deriveExcerpt(blocks: Block[] | undefined): string {
+  if (!blocks || blocks.length === 0) return "";
+  const title = findTitleBlock(blocks);
+  let text = "";
+  for (const block of blocks) {
+    if (block === title || block.deleted || !isTextualBlock(block)) continue;
+    const line = getVisibleTextFromRuns(block.charRuns)
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!line) continue;
+    text = text ? `${text} ${line}` : line;
+    if (text.length > EXCERPT_MAX_LENGTH) break;
+  }
+  if (text.length <= EXCERPT_MAX_LENGTH) return text;
+  const cut = text.slice(0, EXCERPT_MAX_LENGTH);
+  const space = cut.lastIndexOf(" ");
+  return (space > EXCERPT_MAX_LENGTH * 0.8 ? cut.slice(0, space) : cut) + "…";
+}
 import { appDataSchema } from "../appDataSchema";
 
 /**

@@ -1246,6 +1246,7 @@ export default function CalendarPage() {
       (draftEvent.allDay ? allDayPages : timedPages).push({
         id: "__draft__",
         title: "",
+        excerpt: "",
         parentId: null,
         order: 0,
         color: null,

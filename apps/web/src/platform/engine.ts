@@ -64,7 +64,11 @@ import { nanoid } from "nanoid";
 // which crashes the engine when it runs inside the SharedWorker (Phase 2).
 // Worker-safe itself (deep imports only) — derives the title columns from
 // blocks; the doc's op log is the source of truth for titles.
-import { deriveTitles, extractBodyText } from "../lib/pageTitle";
+import {
+  deriveExcerpt,
+  deriveTitles,
+  extractBodyText,
+} from "../lib/pageTitle";
 import { appDataSchema } from "../appDataSchema";
 import { collectAssetRefs } from "@tasfer/editor";
 import { AssetPrefetcher } from "./asset-prefetch";
@@ -312,6 +316,7 @@ type CalendarRow = {
   id: string;
   title: string;
   title_md: string;
+  excerpt: string | null;
   parent_id: string | null;
   order: number;
   color: string | null;
@@ -345,6 +350,7 @@ function calendarItemBase(
   return {
     title: r.title,
     titleMd: r.title_md,
+    excerpt: r.excerpt ?? "",
     parentId: r.parent_id,
     order: r.order,
     color: r.color,
@@ -549,6 +555,7 @@ const SCHEMA_SQL = `
     title         TEXT NOT NULL DEFAULT '',
     title_md      TEXT NOT NULL DEFAULT '',
     body_text     TEXT,
+    excerpt       TEXT,
     parent_id     TEXT,
     "order"       REAL NOT NULL DEFAULT 0,
     space_id      TEXT,
@@ -731,6 +738,12 @@ export class Engine implements Platform {
     // un-derived row (NULL) from a genuinely empty page ('').
     if (!cols.some((c) => c.name === "body_text")) {
       await this.driver.db.exec("ALTER TABLE pages ADD COLUMN body_text TEXT");
+    }
+    // pages.excerpt — the start of the page's text beyond its title, a local
+    // cache like body_text (see deriveExcerpt) that lists show under a title.
+    // NULL until derived, so the backfill can find the rows that predate it.
+    if (!cols.some((c) => c.name === "excerpt")) {
+      await this.driver.db.exec("ALTER TABLE pages ADD COLUMN excerpt TEXT");
     }
     // pages.recurrence / recurrence_start — repeating events (see
     // platform/recurrence.ts). Replicated as page_set fields.
@@ -4293,6 +4306,7 @@ export class Engine implements Platform {
         title: string;
         title_md: string;
         body_text: string | null;
+        excerpt: string | null;
         task: number;
         done: number;
         color: string | null;
@@ -4304,7 +4318,7 @@ export class Engine implements Platform {
         recurrence: string | null;
         recurrence_start: string | null;
       }>(
-        `SELECT title, title_md, body_text, task, done, color, scheduled_at,
+        `SELECT title, title_md, body_text, excerpt, task, done, color, scheduled_at,
                 duration, all_day, parent_id, recurrence_id, recurrence,
                 recurrence_start
            FROM pages WHERE id = ?`,
@@ -4344,16 +4358,17 @@ export class Engine implements Platform {
       // page shows correctly in the list immediately, without waiting for the
       // async title re-derive.
       await this.driver.db.mutate(
-        `INSERT INTO pages (id, title, title_md, body_text, parent_id, "order",
-                            space_id, task, done, color, scheduled_at, duration,
-                            all_day, recurrence_id, recurrence,
+        `INSERT INTO pages (id, title, title_md, body_text, excerpt, parent_id,
+                            "order", space_id, task, done, color, scheduled_at,
+                            duration, all_day, recurrence_id, recurrence,
                             recurrence_start, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           newId,
           s.title,
           s.title_md,
           s.body_text,
+          s.excerpt,
           input.parentId,
           order,
           input.spaceId,
@@ -4578,10 +4593,12 @@ export class Engine implements Platform {
           id: string;
           title: string;
           title_md: string;
+          excerpt: string | null;
           recurrence_id: string;
           recurrence_start: string;
         }>(
-          `SELECT id, title, title_md, recurrence_id, recurrence_start FROM pages
+          `SELECT id, title, title_md, excerpt, recurrence_id, recurrence_start
+           FROM pages
            WHERE recurrence_id IN (${marks}) AND recurrence_start IS NOT NULL
            AND archived_at IS NULL ORDER BY id`,
           ids,
@@ -4639,6 +4656,7 @@ export class Engine implements Platform {
               pageId: n?.id ?? row.id,
               title: n?.title ?? row.title,
               titleMd: n?.title_md ?? row.title_md,
+              excerpt: n ? (n.excerpt ?? "") : (row.excerpt ?? ""),
               scheduledAt,
               duration,
               allDay:
@@ -4709,10 +4727,11 @@ export class Engine implements Platform {
         title: string;
         title_md: string;
         body_text: string | null;
+        excerpt: string | null;
         space_id: string | null;
         task: number;
       }>(
-        "SELECT title, title_md, body_text, space_id, task FROM pages WHERE id = ?",
+        "SELECT title, title_md, body_text, excerpt, space_id, task FROM pages WHERE id = ?",
         [seriesId],
       );
       invariant(series, "forkOccurrence: series not found");
@@ -4735,15 +4754,16 @@ export class Engine implements Platform {
       // the occurrence's time comes from the series and its overrides. A
       // task's notes are a task too, kept out of the tree like the series.
       await this.driver.db.mutate(
-        `INSERT INTO pages (id, title, title_md, body_text, parent_id, "order",
-                            space_id, task, recurrence_id, recurrence_start,
-                            created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO pages (id, title, title_md, body_text, excerpt, parent_id,
+                            "order", space_id, task, recurrence_id,
+                            recurrence_start, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           series.title,
           series.title_md,
           series.body_text,
+          series.excerpt,
           seriesId,
           order,
           series.space_id,
@@ -4796,6 +4816,7 @@ export class Engine implements Platform {
         title: string;
         title_md: string;
         body_text: string | null;
+        excerpt: string | null;
         parent_id: string | null;
         order: number;
         space_id: string | null;
@@ -4806,7 +4827,7 @@ export class Engine implements Platform {
         recurrence: string | null;
         task: number;
       }>(
-        `SELECT title, title_md, body_text, parent_id, "order", space_id, color,
+        `SELECT title, title_md, body_text, excerpt, parent_id, "order", space_id, color,
                 scheduled_at, duration, all_day, recurrence, task
            FROM pages WHERE id = ?`,
         [seriesId],
@@ -5568,37 +5589,57 @@ export class Engine implements Platform {
   private async refreshDerivedTitlesFromBlocks(
     pageId: string,
     blocks: import("@tasfer/editor/serlization/loadPage").Block[],
-  ): Promise<void> {
+    /** Leave the space listeners alone; the caller tells them once at the end. */
+    quiet = false,
+  ): Promise<string | null> {
     const { title, titleMd } = deriveTitles(blocks);
     const bodyText = extractBodyText(blocks);
+    const excerpt = deriveExcerpt(blocks);
     const rows = await this.driver.db.query<{
       title: string;
       title_md: string;
       body_text: string | null;
+      excerpt: string | null;
       space_id: string | null;
-    }>("SELECT title, title_md, body_text, space_id FROM pages WHERE id = ?", [
-      pageId,
-    ]);
-    if (rows.length === 0) return;
-    const titleChanged =
-      rows[0].title !== title || rows[0].title_md !== titleMd;
-    const bodyChanged = rows[0].body_text !== bodyText;
-    if (!titleChanged && !bodyChanged) return;
-
-    await this.driver.db.mutate(
-      "UPDATE pages SET title = ?, title_md = ?, body_text = ?, updated_at = ? WHERE id = ?",
-      [title, titleMd, bodyText, new Date().toISOString(), pageId],
+    }>(
+      "SELECT title, title_md, body_text, excerpt, space_id FROM pages WHERE id = ?",
+      [pageId],
     );
-    // Only the title columns are list-visible, so a body-only change (typing in
-    // the document) refreshes the search index without churning the sidebar.
-    if (titleChanged && rows[0].space_id)
-      this.notifySpaceChange(rows[0].space_id);
+    if (rows.length === 0) return null;
+    const row = rows[0];
+    const titleChanged = row.title !== title || row.title_md !== titleMd;
+    const bodyChanged = row.body_text !== bodyText;
+    const excerptChanged = row.excerpt !== excerpt;
+    if (!titleChanged && !bodyChanged && !excerptChanged) return null;
+
+    // A column still NULL is being filled in for the first time (a page from
+    // before it existed), which is no edit: the page keeps its updated_at, so
+    // the backfill does not make every old page look just edited.
+    const edited =
+      titleChanged ||
+      (bodyChanged && row.body_text !== null) ||
+      (excerptChanged && row.excerpt !== null);
+    await this.driver.db.mutate(
+      edited
+        ? "UPDATE pages SET title = ?, title_md = ?, body_text = ?, excerpt = ?, updated_at = ? WHERE id = ?"
+        : "UPDATE pages SET title = ?, title_md = ?, body_text = ?, excerpt = ? WHERE id = ?",
+      edited
+        ? [title, titleMd, bodyText, excerpt, new Date().toISOString(), pageId]
+        : [title, titleMd, bodyText, excerpt, pageId],
+    );
+    // The title and the excerpt are what lists show. Typing further down a
+    // long page changes only the search text, which refreshes without
+    // churning the lists.
+    if (!(titleChanged || excerptChanged) || !row.space_id) return null;
+    if (!quiet) this.notifySpaceChange(row.space_id);
+    return row.space_id;
   }
 
   /**
-   * One-time (per page) backfill of pages.body_text for the local search index.
-   * body_text is NULL on rows that predate the column, so rebuild each such
-   * page's blocks from its op log and derive the text. Runs in the background
+   * One-time (per page) backfill of pages.body_text for the local search index,
+   * and of pages.excerpt for the lists. Each is NULL on rows that predate its
+   * column, so rebuild each such page's blocks from its op log and derive the
+   * text. Runs in the background
    * off init so it never blocks startup, and is naturally idempotent: only NULL
    * rows are touched, and pages with no content ops get '' so an empty page is
    * not rescanned every boot. Existing title columns are unaffected — the write
@@ -5606,26 +5647,36 @@ export class Engine implements Platform {
    */
   private async backfillBodyText(): Promise<void> {
     const rows = await this.driver.db.query<{ id: string }>(
-      "SELECT id FROM pages WHERE body_text IS NULL",
+      "SELECT id FROM pages WHERE body_text IS NULL OR excerpt IS NULL",
     );
+    // Lists are told once per space at the end, not once per page.
+    const changed = new Set<string>();
     for (const { id } of rows) {
       try {
         const rebuilt = await this.rebuildBlocksFromOps(id);
         if (rebuilt) {
-          await this.refreshDerivedTitlesFromBlocks(id, rebuilt.blocks);
+          const space = await this.refreshDerivedTitlesFromBlocks(
+            id,
+            rebuilt.blocks,
+            true,
+          );
+          if (space) changed.add(space);
         }
-        // rebuildBlocksFromOps returns null for a page with no content ops;
-        // refreshDerivedTitlesFromBlocks leaves body_text NULL when it writes
-        // an empty page, so pin the NULL rows that remain to '' — this is the
-        // one place that distinction is resolved, keeping backfill idempotent.
+        // rebuildBlocksFromOps returns null for a page with no content ops,
+        // so nothing above wrote it; pin the NULL columns that remain to '' —
+        // this is the one place that distinction is resolved, keeping
+        // backfill idempotent.
         await this.driver.db.mutate(
-          "UPDATE pages SET body_text = '' WHERE id = ? AND body_text IS NULL",
+          `UPDATE pages SET body_text = COALESCE(body_text, ''),
+                            excerpt = COALESCE(excerpt, '')
+           WHERE id = ? AND (body_text IS NULL OR excerpt IS NULL)`,
           [id],
         );
       } catch (err) {
         console.warn("[Engine] body_text backfill failed for", id, err);
       }
     }
+    for (const space of changed) this.notifySpaceChange(space);
   }
 
   /**

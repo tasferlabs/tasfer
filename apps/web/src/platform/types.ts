@@ -317,6 +317,12 @@ export interface PageCalendarItem {
   title: string;
   /** Markdown projection of the title line (see {@link PageListItem.titleMd}). */
   titleMd?: string;
+  /**
+   * The start of what the page says beyond its title, on one line (see
+   * `deriveExcerpt`); empty when it says nothing more. For an occurrence, its
+   * own notes page's once it has one, else the series'.
+   */
+  excerpt: string;
   parentId: string | null;
   order: number;
   color: string | null;
