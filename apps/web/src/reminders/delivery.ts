@@ -40,14 +40,18 @@ export interface ReminderDelivery {
 export const REMINDER_OPEN_MESSAGE = "REMINDER_OPEN";
 
 /**
- * A reminder is still worth showing this long after it was due — a laptop
- * waking from sleep, a background tab whose timer was throttled. Later than
- * that it is about something already under way.
+ * A late reminder — a laptop waking from sleep, a throttled background tab —
+ * is shown as long as its event has not started, and for at least this long
+ * after it was due. Later than both, it is about something already under way.
  */
 const LATE_LIMIT_MS = 30 * 60_000;
 
-// setTimeout overflows past 2^31-1 ms (~24.8 days) and fires at once.
-const MAX_TIMER_MS = 2 ** 31 - 1;
+/**
+ * The longest a timer runs before the clock is read again. Timers stop while
+ * the computer sleeps, so one long timer would come back late by however long
+ * it slept; short ones catch up within this long of waking.
+ */
+const CLOCK_CHECK_MS = 30_000;
 
 // =============================================================================
 // Permission
@@ -352,6 +356,9 @@ class PageTimerDelivery implements ReminderDelivery {
     plan: readonly PlannedReminder[],
     text: (reminder: PlannedReminder) => ReminderText,
   ): Promise<void> {
+    // A new plan holds only what is still ahead. Anything that came due while
+    // the computer slept is in the old one, so show it before letting go.
+    this.showDue();
     this.plan = plan;
     this.text = text;
     this.arm();
@@ -363,22 +370,29 @@ class PageTimerDelivery implements ReminderDelivery {
     if (!this.leading || this.disposed) return;
     const next = this.plan.find((r) => r.fireAt > this.cursor);
     if (!next) return;
-    const wait = Math.min(Math.max(0, next.fireAt - Date.now()), MAX_TIMER_MS);
-    this.timer = setTimeout(() => this.fire(), wait);
+    const wait = Math.min(
+      Math.max(0, next.fireAt - Date.now()),
+      CLOCK_CHECK_MS,
+    );
+    this.timer = setTimeout(() => {
+      this.showDue();
+      this.arm();
+    }, wait);
   }
 
-  private fire() {
-    this.timer = null;
+  private showDue() {
+    if (!this.leading || this.disposed) return;
     const now = Date.now();
     const due = this.plan.filter(
       (r) => r.fireAt > this.cursor && r.fireAt <= now,
     );
+    if (due.length === 0) return;
     this.cursor = now;
     for (const reminder of due) {
-      if (now - reminder.fireAt > LATE_LIMIT_MS) continue;
+      const start = reminder.fireAt + reminder.minutesBefore * 60_000;
+      if (now > Math.max(start, reminder.fireAt + LATE_LIMIT_MS)) continue;
       void this.show(reminder);
     }
-    this.arm();
   }
 
   private async show(reminder: PlannedReminder) {
