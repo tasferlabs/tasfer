@@ -248,6 +248,17 @@ class CapacitorFsDriver implements FsDriver {
       return false;
     }
   }
+
+  /** Size of a file in bytes, without reading it. Null if not found. */
+  async size(path: string): Promise<number | null> {
+    try {
+      const { Filesystem, Directory } = await this.getFs();
+      const stat = await Filesystem.stat({ path, directory: Directory.Data });
+      return stat.size;
+    } catch {
+      return null;
+    }
+  }
 }
 
 // =============================================================================

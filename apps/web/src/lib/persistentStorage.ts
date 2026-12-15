@@ -50,6 +50,33 @@ export async function getPersistentStorageStatus(): Promise<PersistentStorageSta
   }
 }
 
+/** What the browser reports for this origin, in bytes. */
+export interface BrowserStorageEstimate {
+  /** Everything the origin stores, the app's own cached files included. */
+  usage: number;
+  /** The most the browser lets the origin store. It can change over time. */
+  quota: number;
+}
+
+/**
+ * How much the browser says this origin uses and may use. Null in the desktop
+ * and phone apps, which have no browser limit, and in browsers that do not
+ * say. The browser rounds these numbers, so treat them as estimates.
+ */
+export async function getBrowserStorageEstimate(): Promise<BrowserStorageEstimate | null> {
+  if (detectAdapter() !== "web") return null;
+  if (!navigator.storage?.estimate) return null;
+  try {
+    const { usage, quota } = await navigator.storage.estimate();
+    if (typeof usage !== "number" || typeof quota !== "number" || quota <= 0) {
+      return null;
+    }
+    return { usage, quota };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Ask the browser to protect this origin's storage from eviction. Idempotent;
  * some browsers (Firefox) may show a permission prompt. Returns the resulting

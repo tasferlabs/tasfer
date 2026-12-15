@@ -1,0 +1,375 @@
+/* Settings > Storage, as the redesign canvas draws it: one card with the
+   total, a bar split into parts and a row per part; then the largest pages
+   and images. The rows of the "largest" lists are the shared settings rows. */
+
+.usage {
+  padding: 16px 14px 4px;
+}
+
+.total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.total b {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.total span {
+  color: var(--muted-foreground);
+}
+
+/* The bar is the whole of what the app stores, split by share. */
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin: 12px 0 6px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.bar i {
+  flex: 0 0 0;
+  min-width: 4px;
+}
+
+/* Two greens for what you made, then greys for the rest. They differ in
+   lightness, so the parts tell apart without relying on hue. */
+.tone0 {
+  background-color: var(--primary);
+}
+
+.tone1 {
+  background-color: color-mix(in oklab, var(--primary) 50%, var(--background));
+}
+
+.tone2 {
+  background-color: color-mix(in oklab, var(--foreground) 46%, var(--background));
+}
+
+.tone3 {
+  background-color: color-mix(in oklab, var(--foreground) 32%, var(--background));
+}
+
+.tone4 {
+  background-color: color-mix(in oklab, var(--foreground) 20%, var(--background));
+}
+
+.parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.part {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 5px 0;
+}
+
+.part + .part {
+  border-top: 1px solid var(--hairline);
+}
+
+.key {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.partText {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.partName {
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.partHint {
+  font-size: var(--chrome-size-sm);
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+.size {
+  flex: none;
+  min-width: 58px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Measuring", "nothing here yet", and the failure with its retry. */
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--muted-foreground);
+}
+
+.usage .status {
+  padding-inline: 0;
+  padding-bottom: 14px;
+}
+
+/* How full the browser's allowance is. */
+.meter {
+  display: block;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background-color: var(--hover);
+  overflow: hidden;
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  min-width: 6px;
+  border-radius: 3px;
+  background-color: var(--primary);
+}
+
+.meter.hot i {
+  background-color: var(--destructive);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted-foreground);
+}
+
+.state svg {
+  width: 14px;
+  height: 14px;
+  color: var(--primary);
+}
+
+.warning {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: color-mix(in oklab, var(--destructive) 9%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--destructive) 40%, transparent);
+}
+
+.warning > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--destructive);
+}
+
+/* The largest pages and images, side by side. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.item {
+  min-height: 48px;
+  color: inherit;
+}
+
+/* A row with nothing to open: an archived page, an unused image. */
+.still,
+.still:hover {
+  background: none;
+  cursor: default;
+}
+
+.clip {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline: 4px 2px;
+  border-radius: 50%;
+}
+
+.thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background-color: var(--hover);
+  color: var(--muted-foreground);
+  overflow: hidden;
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumb svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fine {
+  margin: 0;
+  font-size: var(--chrome-size-sm);
+  color: var(--muted-foreground);
+}
+
+/* Narrow window: the two lists stack. */
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Phone: a bigger total over its caption, 44px rows with the name alone, and
+   the lists behind one toggle (see Storage.tsx). */
+@media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
+  .usage {
+    padding: 16px 16px 2px;
+  }
+
+  .total {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .total b {
+    font-size: 34px;
+    line-height: 41px;
+    font-weight: 700;
+  }
+
+  .total span {
+    font-size: var(--chrome-size-sm);
+  }
+
+  .bar {
+    margin: 14px 0 6px;
+  }
+
+  .part {
+    min-height: 44px;
+    padding: 0;
+  }
+
+  .partName {
+    font-weight: 400;
+  }
+
+  .part .partHint {
+    display: none;
+  }
+
+  .size {
+    color: var(--muted-foreground);
+  }
+
+  .status {
+    padding-inline: 16px;
+  }
+
+  .item {
+    min-height: 60px;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    margin-inline: 2px 0;
+  }
+
+  .thumb {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+  }
+
+  .fine {
+    padding: 0 16px;
+    font-size: var(--chrome-size-xs);
+  }
+
+  .toggle {
+    align-self: flex-start;
+  }
+
+  /* Material: everything in a sheet sits 24px in, as its rows do. Then a
+     plain 32px total, round keys, no rules between the parts. */
+  :global([data-look="material"]) .usage {
+    padding-inline: 24px;
+  }
+
+  :global([data-look="material"]) .toggle {
+    margin-inline: 24px;
+  }
+
+  :global([data-look="material"]) .toggle:global(.w-full) {
+    align-self: stretch;
+    width: auto;
+  }
+
+  :global([data-look="material"]) :is(.status, .fine) {
+    padding-inline: 24px;
+  }
+
+  :global([data-look="material"]) .total b {
+    font-size: 32px;
+    line-height: 40px;
+    font-weight: 400;
+  }
+
+  :global([data-look="material"]) .bar {
+    height: 8px;
+    margin: 16px 0 8px;
+    border-radius: 4px;
+  }
+
+  :global([data-look="material"]) .part {
+    gap: 12px;
+    min-height: 48px;
+  }
+
+  :global([data-look="material"]) .part + .part {
+    border-top: 0;
+  }
+
+  :global([data-look="material"]) .key {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+}

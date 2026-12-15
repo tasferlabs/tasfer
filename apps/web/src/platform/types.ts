@@ -14,6 +14,7 @@ import type {
 import type { CursorPresence } from "@tasfer/provider-core/cursors";
 import type { DbRow, DbRunResult } from "./driver";
 import type { SpaceHistoryEntry } from "./space-history";
+import type { StorageUsage } from "./storage-usage";
 
 export type { SpaceHistoryEntry };
 
@@ -1016,6 +1017,19 @@ export interface Platform {
     has(hash: string): Promise<boolean>;
     /** Delete an asset */
     delete(hash: string): Promise<void>;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Storage usage
+  // ---------------------------------------------------------------------------
+
+  storage: {
+    /**
+     * Measure what this device stores: the total, the split by kind and by
+     * space, and the largest pages and images. Read-only. It reads the whole
+     * edit log, so call it when someone asks, not in the background.
+     */
+    usage(): Promise<StorageUsage>;
   };
 
   // ---------------------------------------------------------------------------

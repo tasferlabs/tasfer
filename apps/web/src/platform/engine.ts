@@ -67,6 +67,7 @@ import { deriveTitles, extractBodyText } from "../lib/pageTitle";
 import { appDataSchema } from "../appDataSchema";
 import { collectAssetRefs } from "@tasfer/editor";
 import { AssetPrefetcher } from "./asset-prefetch";
+import { computeStorageUsage, type StorageUsage } from "./storage-usage";
 
 /** Minimal interface the engine uses to push ops — avoids circular imports */
 interface EngineReplicator {
@@ -4697,6 +4698,57 @@ export class Engine implements Platform {
       }
       return ops;
     },
+  };
+
+  // ---------------------------------------------------------------------------
+  // Storage usage — read-only, see storage-usage.ts
+  // ---------------------------------------------------------------------------
+
+  storage = {
+    usage: (): Promise<StorageUsage> =>
+      computeStorageUsage({
+        store: {
+          listSpaceIds: async () =>
+            (
+              await this.driver.db.query<{ id: string }>("SELECT id FROM spaces")
+            ).map((row) => row.id),
+          getSpace: async (id) =>
+            (
+              await this.driver.db.query<{
+                name: string;
+                personal: number;
+                archived_at: string | null;
+              }>("SELECT name, personal, archived_at FROM spaces WHERE id = ?", [
+                id,
+              ])
+            )[0] ?? null,
+          listPageIds: async () =>
+            (
+              await this.driver.db.query<{ id: string }>("SELECT id FROM pages")
+            ).map((row) => row.id),
+          getPage: async (id) =>
+            (
+              await this.driver.db.query<{
+                title: string;
+                color: string | null;
+                space_id: string | null;
+                archived_at: string | null;
+              }>(
+                "SELECT title, color, space_id, archived_at FROM pages WHERE id = ?",
+                [id],
+              )
+            )[0] ?? null,
+          listOpData: async (scopeId) =>
+            (
+              await this.driver.db.query<{ data: Uint8Array }>(
+                "SELECT data FROM ops WHERE scope_id = ? ORDER BY clock, peer_id",
+                [scopeId],
+              )
+            ).map((row) => row.data),
+        },
+        fs: this.driver.fs,
+        basePath: this.driver.basePath,
+      }),
   };
 
   // ---------------------------------------------------------------------------
