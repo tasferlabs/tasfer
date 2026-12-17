@@ -371,10 +371,22 @@ export function EventCard({
               style={phoneWeek ? { fontSize: "0.6rem" } : undefined}
             >
               {taskIcon}
-              {repeatIcon}
-              {timeParts.length > 0
-                ? timeParts.map((part, i) => <span key={i}>{part}</span>)
-                : timeStr}
+              {timeParts.length > 0 ? (
+                <>
+                  <span className={style.eventTimeStart}>
+                    {repeatIcon}
+                    <span>{timeParts[0]}</span>
+                  </span>
+                  {timeParts.slice(1).map((part, i) => (
+                    <span key={i}>{part}</span>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {repeatIcon}
+                  {timeStr}
+                </>
+              )}
               {parentTitle ? ` · ${parentTitle}` : null}
             </div>
           )}
