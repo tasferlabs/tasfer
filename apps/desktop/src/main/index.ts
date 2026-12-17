@@ -32,6 +32,10 @@ import { registerUpdaterHandlers } from "./handlers/updater";
 import { registerPdfHandlers } from "./handlers/pdf";
 import { registerContextMenuHandlers } from "./handlers/contextMenu";
 import { registerThemeHandlers } from "./handlers/theme";
+import {
+  registerOpenAtLoginHandlers,
+  startedAtLogin,
+} from "./handlers/openAtLogin";
 import { applyNavigationPolicy } from "./externalLinks";
 
 let tray: Tray | null = null;
@@ -289,7 +293,8 @@ app.on("web-contents-created", (_event, contents) => {
   applyNavigationPolicy(contents, isAppUrl);
 });
 
-function createWindow() {
+/** `hidden` starts in the tray, as closing the window leaves it. */
+function createWindow({ hidden = false } = {}) {
   const isMac = process.platform === "darwin";
   const isWindows = process.platform === "win32";
 
@@ -298,6 +303,7 @@ function createWindow() {
     height: 800,
     minWidth: 400,
     minHeight: 300,
+    show: !hidden,
     icon: path.join(resourcesDir, "icon.png"),
     // macOS: hidden inset keeps traffic lights with custom positioning
     // Windows/Linux: fully frameless — window controls rendered in the web app
@@ -487,6 +493,10 @@ if (!gotTheLock) {
 // ── App lifecycle ──────────────────────────────────────────────────────────
 
 app.whenReady().then(() => {
+  // Windows shows a notification only for an app whose user model id matches
+  // its Start-menu shortcut — the appId electron-builder gives the NSIS one.
+  // Without it, event reminders would be dropped silently.
+  if (process.platform === "win32") app.setAppUserModelId("app.tasfer");
   // Set dock icon on macOS in dev only — production uses the .icns from the .app bundle
   if (process.platform === "darwin" && isDev) {
     const dockIcon = nativeImage.createFromPath(
@@ -521,6 +531,7 @@ app.whenReady().then(() => {
   registerPdfHandlers();
   registerContextMenuHandlers();
   registerThemeHandlers();
+  registerOpenAtLoginHandlers();
 
   // In-app language, pushed by the renderer on an explicit picker change, so
   // the OS-drawn macOS menu and tray follow the in-app picker rather than the
@@ -572,9 +583,18 @@ app.whenReady().then(() => {
     mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize();
   });
   ipcMain.handle("app:close", () => mainWindow?.close());
+  // Bring the window back from the tray — a clicked event reminder opens it.
+  ipcMain.handle("app:show", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (process.platform === "darwin") app.dock?.show();
+    mainWindow.show();
+    mainWindow.focus();
+  });
 
+  const hidden = startedAtLogin();
+  if (hidden && process.platform === "darwin") app.dock?.hide();
   createTray();
-  createWindow();
+  createWindow({ hidden });
 
   app.on("activate", () => {
     // macOS: re-create or show window when dock icon clicked

@@ -8,5 +8,8 @@ project(':capacitor-filesystem').projectDir = new File('../web/node_modules/@cap
 include ':capacitor-keyboard'
 project(':capacitor-keyboard').projectDir = new File('../web/node_modules/@capacitor/keyboard/android')
 
+include ':capacitor-local-notifications'
+project(':capacitor-local-notifications').projectDir = new File('../web/node_modules/@capacitor/local-notifications/android')
+
 include ':capgo-capacitor-updater'
 project(':capgo-capacitor-updater').projectDir = new File('../web/node_modules/@capgo/capacitor-updater/android')

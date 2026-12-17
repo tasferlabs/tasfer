@@ -62,12 +62,6 @@
   color: var(--foreground);
 }
 
-/* Inside the strip's 3px padding, so the scrolling strip does not clip it. */
-.tab:focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: 0;
-}
-
 /* Phone (SettingsPhone): the tabs as grouped cards that open a sheet. */
 
 /* The cards, stacked with the gap the drawer's other lists have. */

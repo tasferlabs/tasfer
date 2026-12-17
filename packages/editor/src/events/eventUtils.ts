@@ -11,6 +11,7 @@ import {
   getSelectionHandleCoords,
   isNodeSelection,
   scrollToMakeCursorVisible,
+  selectionHandleKnobY,
 } from "../selection";
 import { selectionInsideParts } from "../selection-inside";
 import type {
@@ -250,8 +251,7 @@ export function getSelectionHandleAtPoint(
   }
 
   const styles = getEditorStyles(state);
-  const handleRadius = styles.selection.handles.size / 2;
-  const stemHeight = styles.selection.handles.stemHeight;
+  const handleStyles = styles.selection.handles;
   const touchTargetRadius = SELECTION_HANDLE_TOUCH_TARGET / 2;
 
   // The grabbable area covers the circular ball *and* the stem, which now spans
@@ -263,9 +263,7 @@ export function getSelectionHandleAtPoint(
     pos: { x: number; y: number; height: number; isTop: boolean },
   ): { handle: "anchor" | "focus"; distance: number } | null => {
     const { x, y, height, isTop } = pos;
-    const ballY = isTop
-      ? y - stemHeight - handleRadius
-      : y + height + stemHeight + handleRadius;
+    const ballY = selectionHandleKnobY(pos, handleStyles, viewport.height);
 
     const ballDistance = Math.sqrt(
       Math.pow(touchX - x, 2) + Math.pow(touchY - ballY, 2),
@@ -277,8 +275,8 @@ export function getSelectionHandleAtPoint(
     // 2) Stem bar: the vertical bar runs the full text height; make that whole
     //    span grabbable with a horizontal band the width of the touch target.
     if (!hit) {
-      const barTop = isTop ? y - stemHeight : y;
-      const barBottom = isTop ? y + height : y + height + stemHeight;
+      const barTop = isTop ? Math.min(ballY, y) : y;
+      const barBottom = isTop ? y + height : Math.max(ballY, y + height);
       hit =
         touchX >= x - touchTargetRadius &&
         touchX <= x + touchTargetRadius &&

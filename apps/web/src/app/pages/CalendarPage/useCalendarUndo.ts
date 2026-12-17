@@ -134,5 +134,10 @@ export function useCalendarUndo(limit: number = DEFAULT_LIMIT) {
     [],
   );
 
-  return { record, undo, redo, undoEntry, clear };
+  /** Forget given entries, because one recorded instead covers them. */
+  const drop = useCallback((entries: readonly CalendarUndoEntry[]) => {
+    undoStack.current = undoStack.current.filter((e) => !entries.includes(e));
+  }, []);
+
+  return { record, undo, redo, undoEntry, drop, clear };
 }

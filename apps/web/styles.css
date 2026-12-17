@@ -546,6 +546,18 @@
     inset: 0;
     overflow: hidden;
     overscroll-behavior: none;
+    /* App chrome is not text to select, the way a native app's isn't: a drag
+       or long press across a list must not paint it blue. The editor sets its
+       own rules on its canvas and input. */
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* What people type into, and what they may want to copy (`select-text`:
+     error details, codes, addresses), stays selectable. Safari inherits
+     `-webkit-user-select`, so these must say so outright. */
+  :is(input, textarea, [contenteditable]:not([contenteditable="false"])) {
+    -webkit-user-select: text;
+    user-select: text;
   }
   #root {
     height: 100%;
@@ -1319,10 +1331,9 @@
   display: none !important;
 }
 
-/* Disable text selection on native apps (Capacitor) */
+/* No long-press callout (copy / look up) on native apps (Capacitor). Text
+   selection is off for the whole app in the base layer above. */
 body.native {
-  -webkit-user-select: none;
-  user-select: none;
   -webkit-touch-callout: none;
 }
 

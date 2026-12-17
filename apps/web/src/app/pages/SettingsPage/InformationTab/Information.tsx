@@ -303,7 +303,7 @@ export function Information() {
               {__BUILD_COMMIT__}
             </a>
           ) : (
-            <span className="font-mono">{__BUILD_COMMIT__}</span>
+            <span className="font-mono select-text">{__BUILD_COMMIT__}</span>
           )}
         </p>
         {justUnlocked && (
