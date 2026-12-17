@@ -617,15 +617,12 @@
   border-radius: var(--radius-control);
   padding: 0;
   margin: 0;
-  cursor: grab;
+  /* A click folds the space; dragging it is the lesser use. */
+  cursor: pointer;
   color: inherit;
   text-align: start;
   touch-action: none;
   overflow: hidden;
-}
-
-.appSidebarSectionHandle:active {
-  cursor: grabbing;
 }
 
 .appSidebarSectionDragging {

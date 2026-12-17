@@ -19,7 +19,7 @@ import {
   getTextPositionFromViewport,
 } from "../selection";
 import { hasActiveSelectionHighlight } from "../selection";
-import { snapSelectionToConstructs, updateCursor } from "../selection";
+import { updateCursor } from "../selection";
 import type {
   EditorEvent,
   EditorState,
@@ -36,7 +36,7 @@ import {
   updateContentSelection,
 } from "../structured-selection";
 import { applyEdgeScroll } from "./autoScroll";
-import { dragContentHandleToPoint } from "./chromeRegions";
+import { dragSelectionHandleToPoint } from "./chromeRegions";
 import {
   commitCompositionOnCaretMove,
   handleCompositionEnd,
@@ -45,7 +45,11 @@ import {
 } from "./compositionEvents";
 import { isTouchOnlyDevice } from "./eventUtils";
 import { handlePaste } from "./genericEvents";
-import { type InteractionSession, stopAutoScroll } from "./interaction-session";
+import {
+  type InteractionSession,
+  stopAutoScroll,
+  withScrollbarInteraction,
+} from "./interaction-session";
 import { handleContextMenu, handleKeyDown } from "./keysEvents";
 import {
   extendDragSelectionToPoint,
@@ -399,92 +403,23 @@ export function handleEvents(
     // scrollY this frame), whose default `paddingTop - scrollY` anchor is the
     // post-scroll painted top.
     //
-    // Same drag resolution + hysteresis anchor as the handle region's onMove —
-    // this tick runs EVERY frame while the finger is within the edge zone, so a
-    // tap-path resolution here silently overwrites the drag path's result each
-    // frame; over stacked math rows the two disagree and the focus (and loupe)
-    // flicker between them.
-    if (state.document.contentSelection) {
-      state = dragContentHandleToPoint(
+    // Through the handle region's own drag resolution: this tick runs EVERY
+    // frame while the finger is within the edge zone (in a short editor, all of
+    // it), so anything it resolved differently would overwrite the finger's
+    // last move and the handle would flicker between the two.
+    state = withScrollbarInteraction(
+      dragSelectionHandleToPoint(
         state,
-        session.autoScroll.lastPointerX -
-          (session.handleDragGrabOffset?.dx ?? 0),
-        session.autoScroll.lastPointerY -
-          (session.handleDragGrabOffset?.dy ?? 0),
+        {
+          x: session.autoScroll.lastPointerX,
+          y: session.autoScroll.lastPointerY,
+        },
         viewport,
+        session,
         undefined,
         { signalBoundary: false },
-      );
-    }
-    const position = state.document.contentSelection
-      ? null
-      : getTextPositionFromViewport(
-          session.autoScroll.lastPointerX -
-            (session.handleDragGrabOffset?.dx ?? 0),
-          session.autoScroll.lastPointerY -
-            (session.handleDragGrabOffset?.dy ?? 0),
-          state,
-          viewport,
-          undefined,
-          undefined,
-          { drag: true, prev: session.handleDragPrevHit },
-        );
-    if (position) session.handleDragPrevHit = position;
-
-    if (position && state.document.selection) {
-      // The dragged handle is always the focus (set up in the handle region's
-      // onStart); the anchor is the opposite, fixed endpoint. Snap through the
-      // same construct snapper as the region's onMove (same direction latch),
-      // so an edge-held drag agrees with the move path about construct
-      // coverage instead of flickering raw↔snapped.
-      const { anchor: rawAnchor } = state.document.selection;
-      const { anchor, focus: newFocus } = snapSelectionToConstructs(
-        state,
-        rawAnchor,
-        position,
-        session.handleDragPrevRawFocus ?? undefined,
-      );
-      if (
-        newFocus.blockIndex === position.blockIndex &&
-        newFocus.textIndex === position.textIndex
-      ) {
-        session.handleDragPrevRawFocus = position;
-      }
-
-      const isForward =
-        anchor.blockIndex < newFocus.blockIndex ||
-        (anchor.blockIndex === newFocus.blockIndex &&
-          anchor.textIndex <= newFocus.textIndex);
-
-      const isCollapsed =
-        anchor.blockIndex === newFocus.blockIndex &&
-        anchor.textIndex === newFocus.textIndex;
-
-      state = {
-        ...state,
-        document: {
-          ...state.document,
-          selection: {
-            anchor,
-            focus: newFocus,
-            isForward,
-            isCollapsed,
-            lastUpdate: Date.now(),
-          },
-          cursor: {
-            position: newFocus,
-            lastUpdate: Date.now(),
-          },
-        },
-        view: {
-          ...state.view,
-          scrollbar: {
-            ...state.view.scrollbar,
-            lastInteraction: Date.now(),
-          },
-        },
-      };
-    }
+      ),
+    );
   } else if (session.autoScroll.isActive && session.touch?.isCursorDrag) {
     // Apply auto-scroll for cursor drag (touch)
     autoScroll(session.autoScroll.lastPointerY, true);

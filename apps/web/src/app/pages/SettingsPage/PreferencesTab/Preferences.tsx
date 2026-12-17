@@ -4,6 +4,7 @@ import {
   LanguageSelect,
   ThemeSelect,
 } from "./AppearanceSettings";
+import { Feedback } from "./Feedback";
 
 export function Preferences() {
   return (
@@ -11,6 +12,7 @@ export function Preferences() {
       <LanguageSelect />
       <DisplayDensity />
       <ThemeSelect />
+      <Feedback />
     </SettingsStack>
   );
 }

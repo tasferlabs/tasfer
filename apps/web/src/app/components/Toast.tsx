@@ -39,6 +39,11 @@ interface ToastOptions {
   duration?: number | null;
   /** One button shown beside the message, such as Undo. */
   action?: ToastAction;
+  /**
+   * Ways to take what just happened further, shown before `action`. Pressing
+   * one leaves the toast up, for its handler to update or dismiss.
+   */
+  choices?: ToastAction[];
 }
 
 /** A live toast the caller can update or remove after showing it. */
@@ -65,6 +70,7 @@ interface ToastItem {
   message: string;
   variant: ToastVariant;
   action?: ToastAction;
+  choices?: ToastAction[];
   open: boolean;
 }
 
@@ -73,6 +79,9 @@ const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 /** Grace period between starting the exit animation and unmounting the toast. */
 const EXIT_MS = 180;
 
+/** The least a toast stays once the pointer or the focus leaves it. */
+const RELEASE_MS = 1500;
+
 function defaultDuration(variant: ToastVariant): number | null {
   return variant === "loading" ? null : 4000;
 }
@@ -80,6 +89,10 @@ function defaultDuration(variant: ToastVariant): number | null {
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  // When each counting toast is due to close, and, for one held open under the
+  // pointer or the focus, how long it has left (null: it does not close).
+  const due = useRef(new Map<string, number>());
+  const held = useRef(new Map<string, number | null>());
   const idSeq = useRef(0);
 
   const clearTimer = useCallback((id: string) => {
@@ -91,6 +104,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const remove = useCallback((id: string) => {
+    held.current.delete(id);
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
@@ -99,6 +113,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const dismiss = useCallback(
     (id: string) => {
       clearTimer(id);
+      due.current.delete(id);
+      held.current.delete(id);
       setToasts((prev) =>
         prev.map((t) => (t.id === id ? { ...t, open: false } : t)),
       );
@@ -113,7 +129,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const arm = useCallback(
     (id: string, duration: number | null) => {
       clearTimer(id);
-      if (duration != null) {
+      due.current.delete(id);
+      if (held.current.has(id)) {
+        held.current.set(id, duration);
+      } else if (duration != null) {
+        due.current.set(id, Date.now() + duration);
         timers.current.set(
           id,
           setTimeout(() => dismiss(id), duration),
@@ -121,6 +141,29 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [clearTimer, dismiss],
+  );
+
+  // A toast does not close under the pointer or the keyboard focus: its
+  // countdown stops there and goes on once they leave.
+  const hold = useCallback(
+    (id: string) => {
+      if (held.current.has(id)) return;
+      const at = due.current.get(id);
+      held.current.set(id, at === undefined ? null : at - Date.now());
+      // Without a due time the timer, if any, is the exit's: leave it be.
+      if (at !== undefined) clearTimer(id);
+      due.current.delete(id);
+    },
+    [clearTimer],
+  );
+  const release = useCallback(
+    (id: string) => {
+      const left = held.current.get(id);
+      if (left === undefined) return;
+      held.current.delete(id);
+      if (left !== null) arm(id, Math.max(left, RELEASE_MS));
+    },
+    [arm],
   );
 
   const update = useCallback(
@@ -141,6 +184,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 variant,
                 message: opts.message ?? t.message,
                 action: "action" in opts ? opts.action : t.action,
+                choices: "choices" in opts ? opts.choices : t.choices,
                 open: true,
               }
             : t,
@@ -163,6 +207,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           message: opts.message,
           variant,
           action: opts.action,
+          choices: opts.choices,
           open: true,
         },
       ]);
@@ -202,7 +247,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <ToastViewport toasts={toasts} onDismiss={dismiss} />
+      <ToastViewport
+        toasts={toasts}
+        onDismiss={dismiss}
+        onHold={hold}
+        onRelease={release}
+      />
     </ToastContext.Provider>
   );
 }
@@ -210,9 +260,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 function ToastViewport({
   toasts,
   onDismiss,
+  onHold,
+  onRelease,
 }: {
   toasts: ToastItem[];
   onDismiss: (id: string) => void;
+  onHold: (id: string) => void;
+  onRelease: (id: string) => void;
 }) {
   const { inset: keyboardInset, timing: keyboardTiming } = useKeyboardMotion();
   if (toasts.length === 0) return null;
@@ -234,6 +288,8 @@ function ToastViewport({
           key={toast.id}
           toast={toast}
           onDismiss={() => onDismiss(toast.id)}
+          onHold={onHold}
+          onRelease={onRelease}
         />
       ))}
     </div>
@@ -243,23 +299,62 @@ function ToastViewport({
 function ToastRow({
   toast,
   onDismiss,
+  onHold,
+  onRelease,
 }: {
   toast: ToastItem;
   onDismiss: () => void;
+  onHold: (id: string) => void;
+  onRelease: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const isError = toast.variant === "error";
+  const hasChoices = !!toast.choices?.length;
+
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const isHeld = hovered || focused;
+  useEffect(() => {
+    if (isHeld) onHold(toast.id);
+    else onRelease(toast.id);
+  }, [isHeld, toast.id, onHold, onRelease]);
+  // Choosing takes the choices away, and the focused button with them. Keep a
+  // keyboard user in the toast, on what it offers next.
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!focused || !row || row.contains(document.activeElement)) return;
+    const next = row.querySelector("button");
+    if (next) next.focus();
+    else setFocused(false);
+  }, [focused, hasChoices, toast.action]);
+
   return (
     <div
+      ref={rowRef}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={(e) => {
+        if (e.target.matches(":focus-visible")) setFocused(true);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+      }}
       data-state={toast.open ? "open" : "closed"}
       className={clsx(
         // A floating panel with no scrim: panel fill, hairline, soft drop.
         // Always grey; an error is told by its icon and its words.
-        "surface-popup chrome-text pointer-events-auto flex min-h-(--control-h-lg) max-w-[min(92vw,26rem)] items-center gap-2.5 rounded-popup py-1.5 ps-3.5 pe-2.5 text-foreground duration-150 mobile:ps-5 mobile:pe-1.5",
+        "surface-popup chrome-text pointer-events-auto flex min-h-(--control-h-lg) items-center gap-2.5 rounded-popup py-1.5 ps-3.5 pe-2.5 text-foreground duration-150 mobile:ps-5 mobile:pe-1.5",
         // Material: a snackbar. It runs the width of the screen 16px in from
         // the sides (the viewport's own padding), 48px tall with 4px corners,
         // the message 14/20 at the start and its buttons at the end.
         "material:min-h-12 material:w-full material:max-w-[600px] material:gap-3 material:rounded-[4px] material:py-0 material:ps-4 material:pe-1 material:text-[14px] material:leading-5 material:shadow-raised-3",
+        hasChoices
+          ? // On a phone the buttons get a line of their own under the message.
+            "max-w-[92vw] mobile:w-full mobile:flex-wrap mobile:gap-x-0 mobile:gap-y-0 mobile:pb-1.5 material:gap-0"
+          : "max-w-[min(92vw,26rem)]",
         "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2",
         "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-2",
         "motion-reduce:animate-none",
@@ -277,22 +372,42 @@ function ToastRow({
       <span className="min-w-0 flex-1 py-1 material:py-3.5">
         {toast.message}
       </span>
-      {toast.action && (
-        <button
-          type="button"
-          onClick={() => {
-            toast.action?.onClick();
-            onDismiss();
-          }}
-          className={clsx(
-            "h-(--control-h-sm) shrink-0 cursor-pointer rounded-(--radius-button-sm) px-2.5 font-semibold text-foreground transition-colors mobile:h-11 mobile:px-3.5",
-            // Material: a text button.
-            "material:h-12 material:px-3 material:font-medium material:text-accent-text",
-            "hover:bg-hover press-fill outline-hidden focus-visible:ring-3 focus-visible:ring-ring",
+      {hasChoices ? (
+        <div className="flex shrink-0 items-center gap-0.5 mobile:order-last mobile:-ms-3.5 mobile:w-[calc(100%+0.875rem)] mobile:gap-1.5 material:ms-0 material:w-full material:flex-wrap material:justify-end material:gap-0">
+          {toast.choices?.map((choice) => (
+            <ToastButton key={choice.label} filled onClick={choice.onClick}>
+              {choice.label}
+            </ToastButton>
+          ))}
+          {toast.action && (
+            <>
+              <span
+                aria-hidden
+                className="mx-1 h-4 w-px bg-border mobile:hidden"
+              />
+              <ToastButton
+                filled
+                onClick={() => {
+                  toast.action?.onClick();
+                  onDismiss();
+                }}
+              >
+                {toast.action.label}
+              </ToastButton>
+            </>
           )}
-        >
-          {toast.action.label}
-        </button>
+        </div>
+      ) : (
+        toast.action && (
+          <ToastButton
+            onClick={() => {
+              toast.action?.onClick();
+              onDismiss();
+            }}
+          >
+            {toast.action.label}
+          </ToastButton>
+        )
       )}
       {toast.variant !== "loading" && (
         <button
@@ -310,6 +425,34 @@ function ToastRow({
         </button>
       )}
     </div>
+  );
+}
+
+function ToastButton({
+  filled = false,
+  onClick,
+  children,
+}: {
+  /** Apple phone: one of several side by side, each a pill of its own. */
+  filled?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={clsx(
+        "h-(--control-h-sm) shrink-0 cursor-pointer rounded-(--radius-button-sm) px-2.5 font-semibold text-foreground transition-colors mobile:h-11 mobile:px-3.5",
+        filled &&
+          "whitespace-nowrap apple-phone:flex-auto apple-phone:rounded-full apple-phone:bg-hover apple-phone:px-2 apple-phone:text-[15px]",
+        // Material: a text button.
+        "material:h-12 material:px-3 material:font-medium material:text-accent-text",
+        "hover:bg-hover press-fill outline-hidden focus-visible:ring-3 focus-visible:ring-ring",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
