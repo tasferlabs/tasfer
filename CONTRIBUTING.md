@@ -23,13 +23,13 @@ Open an issue with the **feature request** template. Describe the problem you're
 ### Submitting Changes
 
 1. **Fork** the repository
-2. **Create a branch** from `dev` (`git checkout -b my-change dev`)
+2. **Create a branch** from `main` (`git checkout -b my-change main`)
 3. **Make your changes**: keep commits focused and atomic
 4. **Test your changes** locally across platforms if applicable
-5. **Push** to your fork and open a **Pull Request** against `dev`
+5. **Push** to your fork and open a **Pull Request** against `main`
 
-`dev` is the default branch, where all work lands. `main` only moves when `dev`
-is merged into it for a release.
+`main` is the default branch, where all work lands. Merging does not ship
+anything: releases are started by hand from `main`.
 
 ### Pull Request Guidelines
 
