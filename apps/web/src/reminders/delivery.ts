@@ -55,6 +55,27 @@ const LATE_LIMIT_MS = 30 * 60_000;
 const CLOCK_CHECK_MS = 30_000;
 
 // =============================================================================
+// Support
+// =============================================================================
+
+/**
+ * Whether this app can deliver reminders at all. False only in a phone app
+ * installed before reminders existed: the web code in it updates over the air,
+ * but the notifications plugin arrives with a store update. Nothing about
+ * reminders is offered there, since a reminder set on it would never come.
+ *
+ * Fixed for as long as the app runs, so it is safe to read while rendering.
+ */
+export function remindersSupported(): boolean {
+  if (!isNative()) return true;
+  // The native shell lists its plugins here before any page script runs.
+  const headers = (
+    globalThis as { Capacitor?: { PluginHeaders?: { name: string }[] } }
+  ).Capacitor?.PluginHeaders;
+  return headers?.some((h) => h.name === "LocalNotifications") ?? false;
+}
+
+// =============================================================================
 // Permission
 // =============================================================================
 
