@@ -1,10 +1,7 @@
 name: Deploy Signaling Worker
 
+# Run by hand. All work lands on main, so a merge must not change the live relay.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/live/**"
   workflow_dispatch:
 
 concurrency:

@@ -498,6 +498,12 @@
   min-height: 1.5em;
 }
 
+/* The title gives way to the box beside it, so its "…" stays on the card. */
+.eventTitleRow .eventTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .eventCardTight .eventTitleRow {
   min-height: 0;
 }
@@ -3044,6 +3050,18 @@ button.previewRowText:disabled {
   white-space: pre;
 }
 
+/* The repeat mark and the start time share the line. Without room for both, the
+   lines stack upwards, so the time keeps the line and the mark is the one that
+   wraps out of sight below it. */
+.weekSheet .eventTimeStart {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  align-items: center;
+  min-width: 0;
+  height: 1.3em;
+}
+
 /* Three or more side by side: the usual padding would be wider than the card
    itself in a small window, and push it over its neighbour. */
 .weekSheet .eventCard[data-crowded] {
@@ -3273,6 +3291,7 @@ button.previewRowText:disabled {
   /* The title is cut at the column's edge, not shortened to "Mee…", and the
      time may wrap: every letter that fits is worth showing here. */
   .weekColumn .eventTitle {
+    flex: none;
     display: inline-block;
     width: min-content;
     max-width: none;

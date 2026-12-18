@@ -17,6 +17,7 @@ import { usePrefEntries } from "@/lib/usePrefEntries";
 import {
   createReminderDelivery,
   notificationPermission,
+  remindersSupported,
   requestNotificationPermission,
   type NotifyPermission,
   type ReminderDelivery,
@@ -73,6 +74,7 @@ export function RemindersProvider({ children }: { children: React.ReactNode }) {
   // once created; a language change later does not need a second delivery.
   const [delivery, setDelivery] = useState<ReminderDelivery | null>(null);
   useEffect(() => {
+    if (!remindersSupported()) return;
     const created = createReminderDelivery({
       channelName: t("reminders.channelName", "Event reminders"),
     });
