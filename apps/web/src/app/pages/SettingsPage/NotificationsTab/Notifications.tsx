@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useOwnPref } from "@/app/contexts/OwnPrefsContext";
 import { cn } from "@/lib/utils";
 import { getClientPlatform } from "@/platform";
@@ -16,6 +17,11 @@ import {
   openExactTimingSettings,
   type NotifyPermission,
 } from "@/reminders/delivery";
+import {
+  getOpenAtLogin,
+  setOpenAtLogin,
+  type OpenAtLoginState,
+} from "@/reminders/openAtLogin";
 import {
   DEFAULT_REMINDER_KEY,
   FALLBACK_DEFAULT_REMINDER,
@@ -98,7 +104,7 @@ export function Notifications() {
     // No server can wake a closed tab: reminders are timed inside the page.
     deviceDescription = t(
       "reminders.settings.webOnlyWhileOpen",
-      "In a browser, reminders arrive only while Tasfer is open in a tab. The desktop and mobile apps remind you even when closed.",
+      "In a browser, reminders arrive only while Tasfer is open in a tab. The mobile apps remind you even when closed, and the desktop app does as long as it's running, even in the background.",
     );
   } else {
     deviceDescription = t(
@@ -109,13 +115,7 @@ export function Notifications() {
 
   return (
     <div className={styles.container}>
-      <Section
-        title={t("reminders.settings.title", "Notifications")}
-        description={t(
-          "reminders.settings.description",
-          "Reminders for events on your calendar. They're yours alone: setting one never notifies anyone else in the space, and it follows you to all your devices.",
-        )}
-      >
+      <Section title={t("reminders.settings.title", "Notifications")}>
         <div className={rows.row}>
           <div>
             <p className={cn("text-sm", rows.title)}>
@@ -158,6 +158,8 @@ export function Notifications() {
           <div className={styles.control}>{deviceStatus}</div>
         </div>
 
+        <OpenAtLoginRow />
+
         {exact === "denied" && permission === "granted" && (
           <div className={rows.row}>
             <div>
@@ -187,6 +189,63 @@ export function Notifications() {
           </div>
         )}
       </Section>
+    </div>
+  );
+}
+
+/** Desktop app only: nothing else has a login to open at. */
+function OpenAtLoginRow() {
+  const { t } = useTranslation();
+  const id = useId();
+  const [state, setState] = useState<OpenAtLoginState>("unsupported");
+
+  // Read again on focus: the person can change it in the system's own settings,
+  // and that is where the "needs approval" hint sends them.
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () => {
+      void getOpenAtLogin().then((next) => {
+        if (!cancelled) setState(next);
+      });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
+  if (state === "unsupported") return null;
+
+  return (
+    <div className={rows.row}>
+      <div>
+        <label htmlFor={id} className={cn("text-sm", rows.title)}>
+          {t("reminders.settings.openAtLogin", "Open at login")}
+        </label>
+        <p id={`${id}-hint`} className="text-sm opacity-75">
+          {state === "needs-approval"
+            ? t(
+                "reminders.settings.openAtLoginApproval",
+                "macOS is blocking this. Allow Tasfer under Login Items in System Settings.",
+              )
+            : t(
+                "reminders.settings.openAtLoginDescription",
+                "Tasfer starts quietly in the background when you sign in to your computer, so reminders arrive without opening it first.",
+              )}
+        </p>
+      </div>
+      <div className={styles.control}>
+        <Switch
+          id={id}
+          aria-describedby={`${id}-hint`}
+          checked={state !== "off"}
+          onCheckedChange={(checked) =>
+            void setOpenAtLogin(checked).then(setState)
+          }
+        />
+      </div>
     </div>
   );
 }

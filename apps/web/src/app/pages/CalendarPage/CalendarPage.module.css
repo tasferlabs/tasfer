@@ -111,10 +111,17 @@
 .todayButton:focus-visible,
 .todayButtonMobile:focus-visible,
 .viewMenuTrigger:focus-visible,
-.miniCalTrigger:focus-visible,
-.viewToggleButton:focus-visible {
+.miniCalTrigger:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 1px;
+}
+
+/* The parts of a switch touch, so a ring outside one is covered by the part
+   after it. Theirs is drawn inside. */
+.viewToggleButton:focus-visible,
+.previewTypeToggleButton:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
 }
 
 /* Phone: "Today" and the view menu, each its own capsule. The fill
@@ -381,7 +388,11 @@
 }
 
 .eventCardDraft {
-  background-color: color-mix(in oklab, var(--foreground) 8%, var(--background));
+  background-color: color-mix(
+    in oklab,
+    var(--foreground) 8%,
+    var(--background)
+  );
   box-shadow: none;
   border: 1px dashed var(--muted-foreground);
   opacity: 0.8;
@@ -487,27 +498,86 @@
   min-height: 1.5em;
 }
 
+/* The title gives way to the box beside it, so its "…" stays on the card. */
+.eventTitleRow .eventTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .eventCardTight .eventTitleRow {
   min-height: 0;
 }
 
-/* A task's tick box, before its title on a card or all-day chip. */
+/* A task's tick box, before its title on a card or all-day chip. It moves
+   quietly, for a pointer: it gives a little under a click, the fill fades in
+   and the tick draws. `--tick-fill` and `--tick-drawn` run from 0 to 1. */
 .doneBox {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   flex-shrink: 0;
   width: 12px;
   height: 12px;
   margin-inline-end: 5px;
   padding: 0;
   vertical-align: -2px;
-  border: 1.5px solid var(--muted-foreground);
+  border: none;
   border-radius: 3px;
   background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
   color: var(--primary-foreground);
   cursor: pointer;
+  --tick-fill: 0;
+  --tick-drawn: 0;
+  transition:
+    transform 0.14s cubic-bezier(0.3, 0.7, 0.2, 1),
+    box-shadow 0.12s linear,
+    background-color 0.12s linear;
+}
+
+button.doneBox:active {
+  transform: scale(0.9);
+  transition-duration: 0.07s;
+}
+
+/* The green fill and the tick, in every task box. Both are always there and
+   follow the box's two numbers, so ticking has something to move. */
+.tickFill {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--primary);
+  opacity: var(--tick-fill);
+  transform: scale(calc(0.8 + 0.2 * var(--tick-fill)));
+  transition:
+    opacity 0.1s linear,
+    transform 0.1s ease-in;
+}
+
+.tickMark {
+  grid-area: 1 / 1;
+  position: relative;
+  width: 75%;
+  height: 75%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 20px;
+  stroke-dashoffset: calc(20px - 20px * var(--tick-drawn));
+  transition: stroke-dashoffset 0.08s linear;
+}
+
+.doneBoxChecked .tickFill {
+  transition:
+    opacity 0.09s linear,
+    transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.doneBoxChecked .tickMark {
+  transition: stroke-dashoffset 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s;
 }
 
 /* The box is small; its tap target is not. */
@@ -517,9 +587,242 @@ button.doneBox::after {
   inset: -6px;
 }
 
+/* Under the pointer the empty box takes the title's colour, lighter in the
+   dark theme, darker in the light one, over a faint wash of it. */
+@media (hover: hover) {
+  button.doneBox:not(.doneBoxChecked):hover {
+    box-shadow: inset 0 0 0 1.5px var(--foreground);
+    background-color: color-mix(in oklab, var(--foreground) 7%, transparent);
+  }
+}
+
 .doneBoxChecked {
-  border-color: var(--primary);
-  background-color: var(--primary);
+  --tick-fill: 1;
+  --tick-drawn: 1;
+}
+
+/* The phone's tick: the start of a task's card, wide and tall enough for a
+   finger, with the box in the middle. Also the box in a task's own sheet. */
+.tapTick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: stretch;
+  width: 46px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tapTick:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+
+/* The phone's box is springy: it dips under the finger, the fill grows from
+   the middle a little past full, the tick draws, and a ring lets go. */
+.tapBox {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px
+    color-mix(in oklab, var(--foreground) 55%, transparent);
+  color: var(--primary-foreground);
+  --tick-fill: 0;
+  --tick-drawn: 0;
+  transition: transform 0.2s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.tapTick:active .tapBox {
+  transform: scale(0.86);
+  transition: transform 0.12s ease-out;
+}
+
+.tapBoxChecked {
+  --tick-fill: 1;
+  --tick-drawn: 1;
+}
+
+.tapBox .tickFill {
+  opacity: calc(var(--tick-fill) * 3);
+  transform: scale(calc(0.3 + 0.7 * var(--tick-fill)));
+  transition:
+    opacity 0.16s ease-in,
+    transform 0.16s ease-in;
+}
+
+.tapBoxChecked .tickFill {
+  transition:
+    opacity 0.1s linear,
+    transform 0.34s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+
+.tapBox .tickMark {
+  width: 70%;
+  height: 70%;
+  stroke-width: 3.4;
+  transition: stroke-dashoffset 0.12s ease-in;
+}
+
+.tapBoxChecked .tickMark {
+  transition: stroke-dashoffset 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s;
+}
+
+/* The ring starts as the box's own outline and is only seen while it lets go,
+   after the tap that ticked the box. */
+.tickRing {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px var(--primary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tickTapped .tapBoxChecked {
+  animation: tickPop 0.38s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.tickTapped .tapBoxChecked .tickRing {
+  animation: tickRing 0.5s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@keyframes tickPop {
+  from {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes tickRing {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+/* Material moves its own way: a round ripple under the finger, the outline
+   closes in until the box is full, then the tick draws. Nothing bounces. */
+:global([data-look="material"]) .tapTick {
+  width: 48px;
+}
+
+:global([data-look="material"]) .tapBox {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+}
+
+:global([data-look="material"]) .tapTick:active .tapBox {
+  transform: none;
+}
+
+:global([data-look="material"]) .tickTapped .tapBoxChecked,
+:global([data-look="material"]) .tickTapped .tapBoxChecked .tickRing {
+  animation: none;
+}
+
+:global([data-look="material"]) .tapBox .tickFill {
+  background: none;
+  box-shadow: inset 0 0 0 calc(2px + 7px * var(--tick-fill)) var(--primary);
+  opacity: calc(var(--tick-fill) * 4);
+  transform: none;
+  transition:
+    box-shadow 0.15s cubic-bezier(0.3, 0, 0.8, 0.15),
+    opacity 0.15s cubic-bezier(0.7, 0, 1, 0.5);
+}
+
+:global([data-look="material"]) .tapBoxChecked .tickFill {
+  transition:
+    box-shadow 0.18s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.06s linear;
+}
+
+:global([data-look="material"]) .tapBox .tickMark {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+  transition: stroke-dashoffset 0.08s linear;
+}
+
+:global([data-look="material"]) .tapBoxChecked .tickMark {
+  transition: stroke-dashoffset 0.2s cubic-bezier(0.05, 0.7, 0.1, 1) 0.12s;
+}
+
+:global([data-look="material"]) .tickRing {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-radius: 50%;
+  background-color: color-mix(in oklab, var(--foreground) 12%, transparent);
+  box-shadow: none;
+  transform: scale(0.4);
+  transition:
+    transform 0.35s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.35s linear;
+}
+
+:global([data-look="material"]) .tapBoxChecked .tickRing {
+  background-color: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+:global([data-look="material"]) .tapTick:active .tickRing {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    transform 0.12s cubic-bezier(0.2, 0, 0, 1),
+    opacity 0.08s linear;
+}
+
+/* With less motion asked for, every step is a short fade and nothing changes
+   size. */
+@media (prefers-reduced-motion: reduce) {
+  .doneBox,
+  .tapBox,
+  .tickFill,
+  .tickMark,
+  .tickRing {
+    animation: none !important;
+    transition-duration: 0.12s !important;
+    transition-delay: 0s !important;
+  }
+
+  button.doneBox:active,
+  .tapTick:active .tapBox,
+  .doneBox .tickFill,
+  .tapBox .tickFill {
+    transform: none;
+  }
+}
+
+/* On the day's grid the tick stands over the card's start, level with the
+   title and the line under it, however long the event is. */
+.eventCardTap > .tapTick {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  height: min(100%, 48px);
+  min-height: 0;
 }
 
 .eventCardDone .eventTitle,
@@ -532,8 +835,10 @@ button.doneBox::after {
   text-decoration: line-through underline;
 }
 
-.eventRepeatIcon {
+/* The small marks on a card: a repeating event, and a task on a phone. */
+.eventMetaIcon {
   display: inline-block;
+  flex-shrink: 0;
   margin-inline-end: 3px;
   vertical-align: -1px;
 }
@@ -679,7 +984,6 @@ button.doneBox::after {
 .previewCloseBtn:focus-visible,
 .previewDeleteIconBtn:focus-visible,
 .previewTaskInfoIcon:focus-visible,
-.previewTypeToggleButton:focus-visible,
 .draftSectionHeaderAction:focus-visible,
 .parentSearchClear:focus-visible {
   outline: 3px solid var(--ring);
@@ -691,20 +995,46 @@ button.doneBox::after {
   cursor: default;
 }
 
-/* The done tick in the panel's header, once the task is ticked off. */
-.previewDoneBtnChecked {
-  color: var(--primary);
+/* A task's tick box in the panel's header, in line with the icon buttons. */
+.previewHeaderTick {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.previewHeaderTick > button {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border-radius: 4px;
+}
+
+/* The header's thin icon stroke is not for the box's tick. */
+.previewHeaderTick .tickMark {
+  stroke-width: 3;
+}
+
+.previewHeaderTick > button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
 }
 
 /* A row whose value is a select (repeat, reminder): the select loses its box
-   and reads as the row's text, with its arrows at the row's end. */
+   and reads as the row's text, with its arrows at the row's end. The whole row
+   opens it and lights up like a row that is a button (`.previewRowButton`). */
+.previewSelectRow {
+  position: relative;
+}
+
 .previewSelectRow [data-slot="select-trigger"] {
+  --press-plain: 0;
+  position: static;
   flex: 1;
   min-width: 0;
   height: auto;
   padding: 0;
   border: none;
-  border-radius: 4px;
   background: none;
   box-shadow: none;
   color: inherit;
@@ -712,9 +1042,44 @@ button.doneBox::after {
   line-height: inherit;
 }
 
+/* The select's hit area, stretched over the row: the trigger stays `static`
+   so this is measured from the row. */
+.previewSelectRow [data-slot="select-trigger"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+}
+
+/* A button under the value (allow notifications) stays above that area. */
+.previewSelectRow [data-slot="select-trigger"] ~ button {
+  position: relative;
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .previewSelectRow:hover {
+    background-color: var(--hover);
+  }
+}
+
+.previewSelectRow:has(
+    [data-slot="select-trigger"]:is(
+        :active:not([data-touch]),
+        [data-pressed],
+        [aria-expanded="true"]
+      )
+  ) {
+  background-color: var(--pressed);
+}
+
 .previewSelectRow [data-slot="select-trigger"]:focus-visible {
+  outline: none;
+}
+
+.previewSelectRow [data-slot="select-trigger"]:focus-visible::after {
   outline: 3px solid var(--ring);
-  outline-offset: 1px;
+  outline-offset: -3px;
 }
 
 /* The same on a phone sheet, where the row leads with its name and the value
@@ -774,7 +1139,8 @@ button.doneBox::after {
   text-decoration: none;
 }
 
-.previewRowButton {
+.previewRowButton,
+label.previewRow {
   cursor: pointer;
 }
 
@@ -791,7 +1157,15 @@ button.doneBox::after {
   background-color: var(--pressed);
 }
 
-.previewRowButton:focus-visible {
+/* A row that is off for now: its tooltip says why. */
+.previewRowBlocked {
+  --press-plain: 0;
+  color: var(--muted-foreground);
+  cursor: default;
+}
+
+.previewRowButton:focus-visible,
+.previewRowBlocked:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: -3px;
 }
@@ -864,29 +1238,91 @@ button.previewRowText:disabled {
   text-overflow: ellipsis;
 }
 
-/* Above an occurrence's notes while they are still the series': says so, and
-   offers a keyboard way to start this occurrence's own notes. */
-.previewSharedNotesHint {
+/* One page of a repeating series: over the rows, whether the page is still in
+   its series or on its own, and the way across. In its series the repeat rule
+   comes first, as a row like the ones under it. Kept to two short lines, or
+   one on its own, so the rows stay near the top. */
+.previewSeriesCard {
+  flex: none;
+  margin-bottom: 6px;
+}
+
+/* What a change covers, with the way across at its end: a well on the page
+   colour, like the notes card under the rows. Its text starts where the rows'
+   does: 8px, the 15px icon, the 10px gap. */
+.previewSeriesLine {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  padding: 6px 12px 0;
-  font-size: 0.75rem;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px;
+  padding-inline-start: 33px;
+  border-radius: 12px;
+  background-color: var(--background);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.previewSeriesNote {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
   color: var(--muted-foreground);
 }
 
-.previewSharedNotesAction {
-  padding: 0;
-  font-size: inherit;
-  color: var(--primary);
-  background: none;
-  border: none;
-  cursor: pointer;
+/* Still in the series: "Changes apply to" and the menu that says which. */
+.scopeLine {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  color: var(--muted-foreground);
 }
 
-.previewSharedNotesAction:hover {
-  text-decoration: underline;
+.scopeButton {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding-block: 0;
+  padding-inline: 6px 5px;
+  border-radius: 8px;
+  font-weight: 500;
+  color: var(--foreground);
+  cursor: pointer;
+  outline: none;
+}
+
+.scopeButton:hover,
+.scopeButton[data-state="open"] {
+  background-color: var(--hover);
+}
+
+.scopeButton:focus-visible {
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.scopeButton svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted-foreground);
+}
+
+/* On its own this is the only line: an icon, and the note as large as the
+   rows' text. */
+.previewSeriesLineOwn {
+  gap: 10px;
+  min-height: 34px;
+  padding-inline-start: 8px;
+}
+
+.previewSeriesLineOwn .previewSeriesNote {
+  font-size: var(--chrome-size);
+  line-height: var(--chrome-leading);
+  color: var(--foreground);
 }
 
 /* Stands in for an empty event body: covers the area so a click anywhere
@@ -978,6 +1414,8 @@ button.previewRowText:disabled {
 /* The page itself, in a card on the page colour at the bottom of the
    popover. It takes whatever height the rows leave. */
 .previewEditorArea {
+  position: relative;
+  isolation: isolate;
   flex: 1 1 0;
   min-height: 96px;
   margin: 0 6px 6px;
@@ -1045,6 +1483,27 @@ button.previewRowText:disabled {
   color: var(--foreground);
 }
 
+.sheetTitleDone {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+
+/* A task's title while it can be read in the text card below. Faded, not
+   removed: it still names the sheet for a screen reader. */
+.sheetTitle {
+  transition: opacity 160ms;
+}
+
+.sheetTitleAway {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheetTitle {
+    transition: none;
+  }
+}
+
 /* The cards under the top row. It scrolls when the sheet is shorter than its
    cards; no overscroll, so a pull down at the top moves the sheet instead. */
 .sheetBody {
@@ -1066,6 +1525,23 @@ button.previewRowText:disabled {
   opacity: 0.5;
 }
 
+/* One page of a repeating series, on the phone sheet: a card of two rows
+   (which it is, and the way across) with its note close under it. */
+.sheetSeries {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheetSeriesNote {
+  margin: 0;
+  padding-inline: 16px;
+  font-size: var(--chrome-size-sm);
+  line-height: var(--chrome-leading-sm);
+  color: var(--muted-foreground);
+}
+
 /* Page / Task is the shared `Tabs` (see `typeSwitch` in EventPreview). */
 
 /* Drawn by the Material look only (see the Material block at the end of this
@@ -1079,12 +1555,49 @@ button.previewRowText:disabled {
 /* A task's own text, edited in place: page colour and a hairline, as a field
    inside a panel. */
 .sheetEditor {
+  position: relative;
+  isolation: isolate;
   flex-shrink: 0;
   height: 200px;
   overflow: hidden;
   border-radius: var(--radius-card);
   background-color: var(--background);
   box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+/* A task's tick box, before its title: level with the title's first line, the
+   box itself 16px in. The text starts after it (`SHEET_TICK_GUTTER`). */
+.sheetEditorTick {
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  inset-inline-start: 5px;
+}
+
+.sheetEditorTick .tapTick {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.sheetEditorTick .tapBox {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+
+:global([data-look="material"]) .sheetEditorTick {
+  inset-inline-start: 1px;
+}
+
+:global([data-look="material"]) .sheetEditorTick .tapTick {
+  width: 48px;
+}
+
+:global([data-look="material"]) .sheetEditorTick .tapBox {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
 }
 
 /* Scrollable body of the draft sheet. No overscroll: at the top boundary a
@@ -1318,31 +1831,23 @@ button.previewRowText:disabled {
 
 /* Deeper rows are inset so the drill path reads top-to-bottom. Marked by the
    row's depth rather than its position: the "Recent" shortcut row sits above
-   the top level without being part of the path. Set on the frame, not the
-   scroller, so the back arrow is inset with the row. */
+   the top level without being part of the path. Each level steps in 16px
+   more than its parent's; the 3px is the focus ring's room (see .draftTagRow). */
 .draftTagRowNested {
-  padding-inline-start: 19px;
+  padding-inline-start: calc(3px + var(--tag-depth, 1) * 16px);
 }
 
-/* Holds a row and, once it overflows, the arrows on either side of it. */
-.draftTagRowFrame {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.draftTagScroll {
-  /* Centered on the tags, not on the strip left below them for focus rings. */
-  margin-bottom: 2px;
+/* Caption over the shortcut row — the only row that isn't a level of the tree,
+   so it says what it is, and folds it away for anyone who files from the tree
+   instead. Sized to the label so the rest of the line stays dead space rather
+   than a hit target that collapses the row by accident. */
+.draftTagRowLabel {
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
-  justify-content: center;
-  inline-size: 28px;
-  block-size: 28px;
+  align-self: flex-start;
+  gap: 4px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: none;
   background: none;
   color: var(--muted-foreground);
   font-size: var(--chrome-size-xs);
@@ -1354,26 +1859,18 @@ button.previewRowText:disabled {
 
 .draftTagRowLabel:hover {
   color: var(--foreground);
-  cursor: pointer;
 }
 
-.draftTagScroll:hover:not(:disabled) {
-  background-color: var(--accent);
-}
-
-/* The forward arrow, kept in place at the end so the row never resizes there. */
-.draftTagScroll:disabled {
-  opacity: 0.3;
+/* A caption over a tree that does not fold: nothing to press. */
+.draftTagRowLabelFixed,
+.draftTagRowLabelFixed:hover {
+  color: var(--muted-foreground);
   cursor: default;
 }
 
-:global([dir="rtl"]) .draftTagScrollIcon {
-  transform: scaleX(-1);
-}
-
-/* The tree's rows, grouped so they part from the shortcut row as one. Carries
-   the column layout the picker gives its own children, since the group takes
-   their place in it. */
+/* The tree's rows, grouped so the caption above can name them to assistive tech
+   and fold them as one. Carries the column layout the picker gives its own
+   children, since the group takes their place in it. */
 .draftTagLevelGroup {
   display: flex;
   flex-direction: column;
@@ -1381,10 +1878,9 @@ button.previewRowText:disabled {
 }
 
 /* Parts the tree from the shortcuts above it: they are two ways of answering
-   the same question, and at the row gap alone they read as one list. Each also
-   carries its own caption, so the tree reads as a second section rather than
-   more of the first. */
-.draftTagLevelGroupParted {
+   the same question, and at the row gap alone they read as one list. Space
+   alone does it — the two captions already mark where one ends. */
+.draftTagRowLabelParted {
   margin-top: 10px;
 }
 
@@ -1394,15 +1890,25 @@ button.previewRowText:disabled {
   border-radius: 4px;
 }
 
-/* Larger on touch, to match the text around it there. */
-@media (pointer: coarse) {
-  .draftTagSectionLabel {
+/* On touch the caption is a thumb target, not a caption with a hit box: it
+   takes the full width so the whole line folds the section, stands as tall as
+   the bar's own controls, and sends the chevron to the far end where a mobile
+   accordion keeps it. Short landscape screens keep the compact one — there the
+   rows themselves are the scarce thing. */
+@media (pointer: coarse) and (min-height: 601px) {
+  button.draftTagRowLabel {
+    align-self: stretch;
+    min-block-size: 2.75rem;
     gap: 8px;
   }
 
-  .draftTagSectionLabel svg {
+  button.draftTagRowLabel svg {
     inline-size: 1rem;
     block-size: 1rem;
+  }
+
+  button.draftTagRowLabel svg:last-child {
+    margin-inline-start: auto;
   }
 }
 
@@ -1535,12 +2041,47 @@ button.previewRowText:disabled {
   display: none;
 }
 
-/* Tags wrap instead of running off the edge; a long list scrolls in place. */
+/* Tags wrap instead of running off the edge; a long list scrolls in place. Its
+   scrollbar stands in the 8px beside the tags (3px for the focus ring, 5px for
+   the bar), so the tags wrap the same with or without it. */
 .previewRows .draftTagRow {
   flex-wrap: wrap;
   max-height: 90px;
+  margin-inline-end: -8px;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  --tag-scroll-thumb: transparent;
+}
+
+/* Drawn here rather than by the system, which on a Mac shows a bar only while
+   the list moves. It appears under the pointer or with the keyboard inside.
+   The colour is set on the list itself: Chrome does not repaint the bar when
+   only the bar's own rule starts to match. */
+.previewRows .draftTagRow::-webkit-scrollbar {
+  display: block;
+  width: 5px;
+}
+
+.previewRows .draftTagRow::-webkit-scrollbar-track {
+  background: none;
+}
+
+.previewRows .draftTagRow::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background-color: var(--tag-scroll-thumb);
+}
+
+.previewRows .draftTagRow:is(:hover, :focus-within) {
+  --tag-scroll-thumb: color-mix(in oklab, var(--foreground) 40%, transparent);
+}
+
+/* Firefox has no such parts to style; it gets its own thin bar. */
+@supports not selector(::-webkit-scrollbar) {
+  .previewRows .draftTagRow {
+    scrollbar-width: thin;
+  }
 }
 
 .previewRows .draftTag {
@@ -1576,11 +2117,17 @@ button.previewRowText:disabled {
   box-shadow: inset 0 0 0 1px var(--muted-foreground);
 }
 
+/* The chosen parent: a deeper fill and a ring in its own colour, the way the
+   event whose preview is open is ringed on the grid. */
 .previewRows .draftTagSelected,
 .previewRows .draftTagSelected:hover {
-  background-color: var(--foreground);
-  box-shadow: none;
-  color: var(--background);
+  background-color: color-mix(
+    in oklab,
+    var(--tag-color, var(--page-color-default)) 40%,
+    var(--background)
+  );
+  box-shadow: inset 0 0 0 2px var(--tag-color, var(--page-color-default));
+  color: var(--foreground);
 }
 
 .previewResizeBarTop {
@@ -1840,6 +2387,63 @@ button.previewRowText:disabled {
   opacity: 0.6 !important;
 }
 
+/* Phone: the open event's two handles, a ring on its start and one on its end.
+   They stand on opposite sides, so a short event keeps them apart. */
+.edgeHandles {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* A finger-sized box around each ring. It reaches away from the event and only
+   `--handle-reach` into it, which leaves the card itself to drag and to tap. */
+.edgeHandle {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.edgeHandle[data-edge="start"] {
+  top: calc(var(--handle-reach) - 44px);
+  inset-inline-end: 2px;
+}
+
+.edgeHandle[data-edge="end"] {
+  bottom: calc(var(--handle-reach) - 44px);
+  inset-inline-start: 2px;
+}
+
+.edgeHandle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2.5px solid var(--event-color);
+  border-radius: 50%;
+  background-color: var(--background);
+  box-sizing: border-box;
+}
+
+.edgeHandle[data-edge="start"]::after {
+  bottom: var(--handle-reach);
+  transform: translate(-50%, 50%);
+}
+
+.edgeHandle[data-edge="end"]::after {
+  top: var(--handle-reach);
+  transform: translate(-50%, -50%);
+}
+
+/* A week's columns are about as wide as one handle: centre both. */
+.weekColumn .edgeHandle {
+  inset-inline: 0;
+  width: auto;
+}
+
 /* ── Drop ghost (snapped preview on grid during move) ── */
 
 /* Where a dragged event will land: a grey dashed outline. Grey on purpose, so
@@ -1959,7 +2563,7 @@ button.previewRowText:disabled {
   pointer-events: none;
 }
 
-@container (max-width: 800px) {
+@container (max-width: 925px) {
   .weekDragTime {
     display: block;
   }
@@ -2010,6 +2614,14 @@ button.previewRowText:disabled {
   min-height: 30px;
   max-height: 104px;
   overflow-y: auto;
+  /* Keeps step with the columns under it when another day opens. */
+  transition: grid-template-columns 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .allDayGrid {
+    transition: none;
+  }
 }
 
 .allDayCell {
@@ -2088,7 +2700,11 @@ button.previewRowText:disabled {
 /* A page being drawn: dashed and grey, as on the grid. */
 .allDayChipDraft,
 .allDayChipDraft:hover {
-  background-color: color-mix(in oklab, var(--foreground) 8%, var(--background));
+  background-color: color-mix(
+    in oklab,
+    var(--foreground) 8%,
+    var(--background)
+  );
   border: 1px dashed var(--muted-foreground);
   opacity: 0.8;
 }
@@ -2178,9 +2794,19 @@ button.previewRowText:disabled {
   background-color: var(--background);
 }
 
+/* The corner over the hour labels. It holds the week's number when the
+   settings ask for it, set like the hour labels under it. */
 .weekTimeLabelSpacer {
   width: var(--time-col);
   flex-shrink: 0;
+  padding-inline-end: 8px;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  text-align: end;
+  white-space: nowrap;
+  user-select: none;
 }
 
 .dayHeaderDay,
@@ -2240,10 +2866,9 @@ button.previewRowText:disabled {
   color: var(--foreground);
 }
 
-/* Today: a green disc. */
+/* Today: green type, nothing behind it. */
 .weekDayHeaderToday .weekDayNumber {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
+  color: var(--primary);
 }
 
 /* ── Week view ── */
@@ -2285,6 +2910,18 @@ button.previewRowText:disabled {
   min-width: 0;
 }
 
+/* The day's divider runs on up through the grid's top margin (the room left
+   for the first hour's label), so the grid starts right under the day names. */
+.weekColumnWrapper::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  height: 10px;
+  inset-inline-start: -1px;
+  border-inline-start: 1px solid var(--hairline);
+  pointer-events: none;
+}
+
 .weekColumn {
   position: absolute;
   inset: 0;
@@ -2298,9 +2935,185 @@ button.previewRowText:disabled {
   pointer-events: none;
 }
 
+/* The week on a wide window is one sheet: a faint line every hour, right across,
+   and no lines between the days. One day is open wider than the rest, on a faint
+   fill that runs from its name down; its width comes from the other six, so the
+   week never scrolls sideways. How much wider is OPEN_DAY_GROW in utils.ts. */
+.weekSheet,
+.weekHeaderSheet {
+  --open-day: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --hint-day: color-mix(in oklab, var(--foreground) 3%, transparent);
+  --open-speed: 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.weekSheet .weekColumnWrapper {
+  border-inline-start: none;
+  transition: flex-grow var(--open-speed);
+}
+
+.weekSheet .weekColumnWrapper::before {
+  inset-inline: 0;
+  border-inline-start: none;
+}
+
+.weekSheet .weekColumnOpen,
+.weekSheet .weekColumnOpen::before {
+  background-color: var(--open-day);
+}
+
+.weekHeaderSheet {
+  container: week-header / inline-size;
+}
+
+/* A small window: the name stands over its number. */
+@container week-header (max-width: 620px) {
+  .weekHeaderSheet .weekDayHeader {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .weekHeaderSheet .weekDayNumber {
+    height: 22px;
+  }
+}
+
+/* The day under the mouse, on a fainter fill than the open day: a click opens it. */
+.weekSheet .weekColumnWrapper:not(.weekColumnOpen) {
+  cursor: pointer;
+}
+
+.weekSheet .weekColumnHint,
+.weekSheet .weekColumnHint::before {
+  background-color: var(--hint-day);
+}
+
+/* No margins here: the names share the row exactly as the columns share the
+   grid under them. */
+.weekHeaderSheet .weekDayHeader {
+  height: 56px;
+  margin: 0;
+  transition: flex-grow var(--open-speed);
+}
+
+.weekHeaderSheet .weekDayHeaderOpen {
+  border-radius: 12px 12px 0 0;
+  background-color: var(--open-day);
+}
+
+@media (hover: hover) {
+  .weekHeaderSheet .weekDayHeader:not(.weekDayHeaderOpen):hover {
+    background: none;
+  }
+
+  .weekHeaderSheet .weekDayHeader.weekDayHeaderHint,
+  .weekHeaderSheet .weekDayHeader.weekDayHeaderHint:hover {
+    border-radius: 12px 12px 0 0;
+    background-color: var(--hint-day);
+  }
+
+  .weekHeaderSheet .weekDayHeaderHint .weekDayName,
+  .weekHeaderSheet .weekDayHeader:hover .weekDayName {
+    color: var(--foreground);
+  }
+}
+
+.allDayCellOpen {
+  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
+  box-shadow:
+    0 -2px 0 color-mix(in oklab, var(--foreground) 4%, transparent),
+    0 2px 0 color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+/* Not under the mouse itself: there the cell's own hover says a click starts an
+   all-day page. */
+.allDayCellHint:not(:hover) {
+  background-color: color-mix(in oklab, var(--foreground) 3%, transparent);
+  box-shadow:
+    0 -2px 0 color-mix(in oklab, var(--foreground) 3%, transparent),
+    0 2px 0 color-mix(in oklab, var(--foreground) 3%, transparent);
+}
+
+/* What a card says depends on its own width. First the end of its time drops
+   off, and the title takes a second line where the card is tall enough. */
+.weekSheet .eventCard {
+  container: event / inline-size;
+}
+
+.weekSheet .eventTime {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  height: 1.3em;
+}
+
+.weekSheet .eventTime > span {
+  white-space: pre;
+}
+
+/* The repeat mark and the start time share the line. Without room for both, the
+   lines stack upwards, so the time keeps the line and the mark is the one that
+   wraps out of sight below it. */
+.weekSheet .eventTimeStart {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  align-items: center;
+  min-width: 0;
+  height: 1.3em;
+}
+
+/* Three or more side by side: the usual padding would be wider than the card
+   itself in a small window, and push it over its neighbour. */
+.weekSheet .eventCard[data-crowded] {
+  padding-inline: 3px;
+}
+
+@container event (max-width: 96px) {
+  .weekSheet .eventCard[data-tall] .eventTitle {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .weekSheet .eventCard[data-tall] .eventTitleRow {
+    align-items: flex-start;
+  }
+
+  .weekSheet .eventPath,
+  .weekSheet .eventTimeInline {
+    display: none;
+  }
+}
+
+/* Then the time goes, and a sliver, about 30px or less, says nothing at all: it
+   is only its colour. A click still opens its preview. The text stays for a
+   screen reader. */
+@container event (max-width: 32px) {
+  .weekSheet .eventTime {
+    display: none;
+  }
+}
+
+@container event (max-width: 20px) {
+  .weekSheet .eventTitleRow,
+  .weekSheet .eventInline,
+  .weekSheet .eventEllipsis {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weekSheet .weekColumnWrapper,
+  .weekHeaderSheet .weekDayHeader {
+    transition: none;
+  }
+}
+
 /* ── Now indicator ── */
 
-/* Red on a wide window, so it stands apart from today's green disc. The
+/* Red on a wide window, so it stands apart from today's green number. The
    phone layout keeps it green. */
 .nowIndicator {
   position: absolute;
@@ -2347,7 +3160,8 @@ button.previewRowText:disabled {
     --time-col: 40px;
   }
 
-  .allDayLabel {
+  .allDayLabel,
+  .weekTimeLabelSpacer {
     padding-inline-end: 4px;
   }
 
@@ -2357,10 +3171,6 @@ button.previewRowText:disabled {
 
   .nowIndicatorDot {
     inset-inline-start: 36px;
-  }
-
-  .resizeHandle {
-    display: none;
   }
 
   .weekHeader {
@@ -2400,19 +3210,72 @@ button.previewRowText:disabled {
   .timeLabel,
   .weekTimeLabel,
   .weekDragTime,
-  .resizeTimeLabel {
+  .resizeTimeLabel,
+  .weekTimeLabelSpacer {
     font-size: 12px;
+  }
+
+  /* The week's number sits on the row of day names, not between the rows. */
+  .weekHeader .weekTimeLabelSpacer {
+    align-self: flex-start;
+  }
+
+  /* The row is here only when a day in view has an all-day page (see
+     `AllDayRow`). In the week its empty days are full tap targets: the day
+     names right above them open the day, so a near miss would change the
+     view. */
+  .allDayGrid {
+    min-height: 44px;
+  }
+
+  .allDayLabel {
+    padding-top: 14px;
+  }
+
+  /* One day has no empty days to tap: the row is as tall as its chips. */
+  .allDayRowOneDay .allDayGrid {
+    min-height: 0;
+  }
+
+  /* It lines up with the day grid under it: the label where the hour labels
+     start, the chips as wide as the blocks. */
+  .allDayRowOneDay {
+    padding-inline: 20px;
+  }
+
+  :global([data-look="material"]) .allDayRowOneDay {
+    padding-inline: 16px;
+  }
+
+  .allDayRowOneDay .allDayLabel {
+    width: auto;
+    /* The blocks' own inset; a longer label pushes the chips along. */
+    min-width: 52px;
+    padding-top: 10px;
+    padding-inline-end: 8px;
+    font-size: 12px;
+    text-align: start;
+  }
+
+  .allDayRowOneDay .allDayChip {
+    margin-inline: 0;
+  }
+
+  /* Over the row's 2px of padding too, so every part of it takes the tap. */
+  .allDayCell {
+    margin-block: -2px;
   }
 
   /* A finger needs more of a chip than a pointer does. */
   .allDayChip {
+    /* Keeps its own height when the row is taller than one lane. */
+    align-self: center;
     min-height: 28px;
     /* A week's columns are narrow: less padding, more of the title. */
     padding: 0 5px;
     border-radius: 8px;
     line-height: 28px;
   }
-
 
   /* A phone's week columns are narrow: blocks fill them edge to edge, in
      smaller, tighter type (the sizes are set on the block itself). */
@@ -2428,6 +3291,7 @@ button.previewRowText:disabled {
   /* The title is cut at the column's edge, not shortened to "Mee…", and the
      time may wrap: every letter that fits is worth showing here. */
   .weekColumn .eventTitle {
+    flex: none;
     display: inline-block;
     width: min-content;
     max-width: none;
@@ -2486,10 +3350,6 @@ button.previewRowText:disabled {
   .weekDayHeaderToday .weekDayNumber {
     color: var(--primary);
     font-weight: 600;
-  }
-
-  .weekDayHeaderToday .weekDayNumber {
-    background: none;
   }
 
   .nowIndicator,
@@ -2612,8 +3472,9 @@ button.previewRowText:disabled {
     z-index: 0;
   }
 
-  /* The content fades out under the floating button. */
-  .container::after {
+  /* The agenda's text fades out under the floating button. The week and day
+     grids do not: a fade washes out their solid blocks and hides the hours. */
+  .containerAgenda::after {
     content: "";
     position: absolute;
     z-index: 5;
@@ -2697,8 +3558,7 @@ button.previewRowText:disabled {
   .weekStripPicked .weekStripNumber,
   .weekStripPicked:active .weekStripNumber,
   .weekStripPicked[data-pressed] .weekStripNumber {
-    background-color: var(--primary);
-    color: var(--primary-foreground);
+    background-color: var(--selected);
     font-weight: 600;
   }
 
@@ -2713,13 +3573,16 @@ button.previewRowText:disabled {
     background-color: var(--muted-foreground);
   }
 
-  .weekStripPicked .weekStripDot {
-    background-color: var(--primary-foreground);
+  /* Resizing is done with the open event's two handles (`.edgeHandles`). */
+  .resizeHandle {
+    display: none;
   }
 
-  /* Room under the last hour for the floating button. */
+  /* Room under the last hour for the floating button. An open sheet asks for
+     more; the room goes away gradually so the day doesn't jump on close. */
   .timeline {
     padding-bottom: 110px;
+    transition: padding-bottom 0.3s;
   }
 
   /* The day grid: 20px in from the screen edges, hour labels at its start,
@@ -2766,6 +3629,28 @@ button.previewRowText:disabled {
   /* A block tall enough for the title and the line under it. */
   .timelineGrid .eventCard[data-roomy] {
     padding: 6px 12px;
+  }
+
+  /* A task with a tick at its start: the text begins where the tick ends. */
+  .timelineGrid .eventCard.eventCardTap {
+    padding-inline-start: 46px;
+  }
+
+  .timelineGrid .eventCardTap:not([data-roomy]) {
+    justify-content: center;
+  }
+
+  /* Ticked off: the block steps back, its time too. */
+  .eventCardDone {
+    background-color: color-mix(
+      in oklab,
+      var(--event-color) 13%,
+      var(--background)
+    );
+  }
+
+  .eventCardDone .eventTime {
+    color: var(--muted-foreground);
   }
 
   .timelineGrid .eventCardTight {
@@ -2907,7 +3792,7 @@ button.previewRowText:disabled {
   /* ── The page ── */
 
   /* Nothing fades out under the FAB. */
-  :global([data-look="material"]) .container::after {
+  :global([data-look="material"]) .containerAgenda::after {
     content: none;
   }
 
@@ -2950,7 +3835,6 @@ button.previewRowText:disabled {
   }
 
   :global([data-look="material"]) .weekStripPicked .weekStripNumber {
-    color: var(--primary-foreground);
     font-weight: 500;
   }
 
@@ -2997,6 +3881,13 @@ button.previewRowText:disabled {
     color: color-mix(in oklab, var(--foreground) 72%, transparent);
   }
 
+  :global([data-look="material"]) .timelineGrid .eventCard.eventCardTap {
+    padding-inline-start: 48px;
+  }
+
+  :global([data-look="material"]) .timelineGrid .eventCardDone .eventTime {
+    color: var(--muted-foreground);
+  }
 
   /* Week view: the row of days is already flat with a rule under it. It
      loses the room the bar buttons' shadows needed, and takes Material's
@@ -3052,6 +3943,25 @@ button.previewRowText:disabled {
   /* With text buttons at the end, 12px is left after the last one. */
   :global([data-look="material"]) .sheetTop[data-actions] {
     padding-inline-end: 12px;
+  }
+
+  /* A task's bar has nothing to show while its title is in view: no close
+     button here, and the text card has the title. So it takes no room, and
+     comes in over the rows, under the 48px grabber, once the title is gone. */
+  :global([data-look="material"])
+    :global([data-slot="bottom-sheet-panel"])
+    .sheetTop[data-title] {
+    position: absolute;
+    z-index: 2;
+    top: 48px;
+    inset-inline: 0;
+    background-color: var(--panel);
+    transition: opacity 160ms;
+    pointer-events: none;
+  }
+
+  :global([data-look="material"]) .sheetTop[data-title="away"] {
+    opacity: 0;
   }
 
   :global([data-look="material"]) .sheetTitle {
@@ -3120,12 +4030,16 @@ button.previewRowText:disabled {
   /* Rows: 56px, 24px in from the sheet's edges, a grey 24px icon first and
      the value in smaller grey type at the end. The shared `list-row` already
      draws them plain inside a sheet. */
-  :global([data-look="material"]) :is(.sheetBody, .draftScroll) :global(.list-card) {
+  :global([data-look="material"])
+    :is(.sheetBody, .draftScroll)
+    :global(.list-card) {
     position: relative;
     border-radius: 0;
   }
 
-  :global([data-look="material"]) :is(.sheetBody, .draftScroll) :global(.list-row) {
+  :global([data-look="material"])
+    :is(.sheetBody, .draftScroll)
+    :global(.list-row) {
     padding-inline: 24px;
   }
 
@@ -3136,12 +4050,13 @@ button.previewRowText:disabled {
   }
 
   /* The date row's icon stands over the row's start (see `dateRow`); the row
-     makes room for it: 24px, the icon, then the rows' 16px gap. */
+     makes room for it: 24px, the icon, then the rows' 16px gap. No `top`: it
+     starts where the row does, under the padding a card after a rule has. */
   :global([data-look="material"]) .sheetDateIcon {
     display: block;
     position: absolute;
     z-index: 1;
-    top: 16px;
+    margin-top: 16px;
     inset-inline-start: 24px;
     width: 24px;
     height: 24px;
@@ -3161,6 +4076,30 @@ button.previewRowText:disabled {
     :global(.list-card)
     + :global(.list-card),
   :global([data-look="material"]) :is(.sheetBody, .draftScroll) .draftSection {
+    margin-top: 8px;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--hairline);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* A page of a series: its two rows, then the note under them, starting
+     where the rows' text does (24px, the icon, the 16px gap). The group after
+     it is set off by the same rule as one group of rows from the next. */
+  :global([data-look="material"]) .sheetSeries {
+    gap: 0;
+  }
+
+  :global([data-look="material"]) .sheetSeriesNote {
+    padding-block: 4px 8px;
+    padding-inline: 64px 24px;
+  }
+
+  :global([data-look="material"])
+    .sheetBody
+    .sheetSeries
+    + :global(.list-card) {
     margin-top: 8px;
     padding: 8px 0 0;
     border-top: 1px solid var(--hairline);

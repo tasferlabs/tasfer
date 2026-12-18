@@ -317,6 +317,12 @@ export interface PageCalendarItem {
   title: string;
   /** Markdown projection of the title line (see {@link PageListItem.titleMd}). */
   titleMd?: string;
+  /**
+   * The start of what the page says beyond its title, on one line (see
+   * `deriveExcerpt`); empty when it says nothing more. For an occurrence, its
+   * own notes page's once it has one, else the series'.
+   */
+  excerpt: string;
   parentId: string | null;
   order: number;
   color: string | null;
@@ -332,6 +338,11 @@ export interface PageCalendarItem {
   occurrenceStart: string | null;
   /** The series' first start, on occurrences. */
   seriesStart: string | null;
+  /**
+   * On occurrences: whether this one has a time, length or all-day setting of
+   * its own, apart from what its series gives it.
+   */
+  ownSchedule: boolean;
   task: boolean;
   /** A task that was ticked off. */
   done: boolean;
@@ -1040,9 +1051,25 @@ export interface Platform {
     /**
      * "This and following": end the series before `occurrenceStart` and start
      * a new series there with the same rule, notes, and later changes. Returns
-     * the new series' id.
+     * the new series' id. `reuseId` names a later series that `joinSeries`
+     * took back, to bring that one back instead of making another.
      */
-    splitSeries(seriesId: string, occurrenceStart: string): Promise<string>;
+    splitSeries(
+      seriesId: string,
+      occurrenceStart: string,
+      reuseId?: string,
+    ): Promise<string>;
+    /**
+     * Take a `splitSeries` back: `seriesId` follows `recurrence` (the rule it
+     * had before) again, the later series' changes and notes return to it, and
+     * the later series itself is archived. The later series has to start where
+     * it was split, so undo any move of it first.
+     */
+    joinSeries(
+      seriesId: string,
+      laterId: string,
+      recurrence: string | null,
+    ): Promise<void>;
     /**
      * Version-history entries derived from the op log, newest first. Metadata
      * only; see `versionBlocks` for the content at one entry.

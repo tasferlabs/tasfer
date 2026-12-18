@@ -275,6 +275,7 @@ export const PLATFORM_SCHEMA: Record<string, Record<string, MethodDesc>> = {
     updateOccurrence: { kind: "request" },
     forkOccurrence: { kind: "request" },
     splitSeries: { kind: "request" },
+    joinSeries: { kind: "request" },
     versions: { kind: "request" },
     versionBlocks: { kind: "request" },
     rebuild: { kind: "request" },

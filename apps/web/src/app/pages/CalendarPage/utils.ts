@@ -45,7 +45,7 @@ export function minCreateMinutes(hourHeight: number): number {
 export const KEYBOARD_CREATE_START_MINUTES = 9 * 60;
 export const KEYBOARD_CREATE_MINUTES = 60;
 
-export type ViewMode = "day" | "week";
+export type ViewMode = "day" | "week" | "agenda";
 
 export interface CalendarInterval {
   id: string;
@@ -172,6 +172,50 @@ export function getWeekRange(date: Date): { start: number; end: number } {
   last.setDate(first.getDate() + 6);
   last.setHours(23, 59, 59, 999);
   return { start: first.getTime(), end: last.getTime() };
+}
+
+/**
+ * The number of the week `date` falls in, counted the way the week start asks
+ * for. A Monday week is the ISO one: week 1 is the week with the year's first
+ * Thursday. A Sunday or Saturday week counts from the week 1 January is in, as
+ * calendars in those regions do. Either way the last days of December can
+ * already be in week 1.
+ */
+export function getWeekNumber(date: Date): number {
+  const { start } = getWeekRange(date);
+  // The day that decides which year the week belongs to: its Thursday for an
+  // ISO week, its last day otherwise.
+  const anchor = new Date(start);
+  anchor.setDate(anchor.getDate() + (getWeekStart() === 1 ? 3 : 6));
+  const yearStart = new Date(anchor.getFullYear(), 0, 1);
+  const dayOfYear = Math.round(
+    (anchor.getTime() - yearStart.getTime()) / 86_400_000,
+  );
+  return Math.floor(dayOfYear / 7) + 1;
+}
+
+/**
+ * The month grid behind the week picker: six weeks from the one `month` starts
+ * in. Always six, so the picker keeps its height from month to month.
+ */
+export function getMonthWeeks(month: Date): Date[][] {
+  return Array.from({ length: 6 }, (_, i) =>
+    getWeekDays(new Date(month.getFullYear(), month.getMonth(), 1 + i * 7)),
+  );
+}
+
+/**
+ * How much wider the open day of a week is than each of the other six. It takes
+ * that width from them, so the week always fits the window.
+ */
+export const OPEN_DAY_GROW = 2.2;
+
+/** The week's columns as grid tracks, with the open day (if any) wider. */
+export function weekTracks(count: number, openIndex: number): string {
+  return Array.from(
+    { length: count },
+    (_, i) => `minmax(0, ${i === openIndex ? OPEN_DAY_GROW : 1}fr)`,
+  ).join(" ");
 }
 
 export function getWeekDays(date: Date): Date[] {
@@ -361,12 +405,80 @@ export function clampDragStartMin(
 }
 
 /**
+ * How far a finger has to travel towards an edge it was pressed in before the
+ * day starts to scroll, so a hand that only shakes a little scrolls nothing.
+ */
+export const EDGE_PRESS_SLOP = 8;
+
+/**
+ * How fast the day scrolls, in pixels a frame, while something is dragged with
+ * the pointer at `y`: up (negative) near `top`, down near `bottom`, faster the
+ * deeper into the edge. A press that starts inside an edge has not asked to
+ * scroll yet, so there the speed grows from where the finger went down
+ * (`pressY`) instead, and holding still moves nothing.
+ */
+export function edgeScrollSpeed(
+  y: number,
+  pressY: number,
+  top: number,
+  bottom: number,
+  edgeSize: number,
+  maxSpeed: number,
+): number {
+  const topEdge = top + edgeSize;
+  const bottomEdge = bottom - edgeSize;
+  const topFrom = pressY < topEdge ? pressY - EDGE_PRESS_SLOP : topEdge;
+  const bottomFrom =
+    pressY > bottomEdge ? pressY + EDGE_PRESS_SLOP : bottomEdge;
+  if (y < topFrom) return -maxSpeed * Math.min(1, (topFrom - y) / edgeSize);
+  if (y > bottomFrom) return maxSpeed * Math.min(1, (y - bottomFrom) / edgeSize);
+  return 0;
+}
+
+/**
  * The longest a grid resize can make an event: to the end of the day its
  * bottom edge is dragged on, and never past a day, which is also the longest
  * duration the event drawer offers.
  */
 export function maxResizeMinutes(startMinutesOnDay: number): number {
   return Math.min(MINUTES_PER_DAY - startMinutesOnDay, MINUTES_PER_DAY);
+}
+
+/** Which edge of an event a resize drags. */
+export type ResizeEdge = "start" | "end";
+
+/**
+ * An event's start (in minutes from the start of the day it is drawn on) and
+ * length after one of its edges was dragged by `deltaMinutes`.
+ *
+ * The end moves in whole snap steps and the start stays. The start lands on
+ * the snap grid and the end stays: it can't pass the end, leave the day, or
+ * make the event longer than a day.
+ */
+export function resizeEvent(
+  edge: ResizeEdge,
+  startMinutes: number,
+  duration: number,
+  deltaMinutes: number,
+): { startMinutes: number; duration: number } {
+  const steps = Math.round(deltaMinutes / SNAP_MINUTES);
+  if (steps === 0) return { startMinutes, duration };
+  if (edge === "end") {
+    return {
+      startMinutes,
+      duration: Math.min(
+        Math.max(MIN_DRAG_MINUTES, duration + steps * SNAP_MINUTES),
+        maxResizeMinutes(startMinutes),
+      ),
+    };
+  }
+  const end = startMinutes + duration;
+  const start = Math.max(
+    0,
+    end - MINUTES_PER_DAY,
+    Math.min(snapStartMin(startMinutes + deltaMinutes), end - MIN_DRAG_MINUTES),
+  );
+  return { startMinutes: start, duration: end - start };
 }
 
 export function dayKey(date: Date): string {
@@ -538,4 +650,183 @@ export function formatMonthShort(date: Date): string {
 /** The month's whole name ("December"): the title of the Material top bar. */
 export function formatMonthLong(date: Date): string {
   return formatDatePreferred(date, { month: "long" });
+}
+
+/** A month of any year ("December 2026"). */
+export function formatMonthYear(date: Date): string {
+  return formatDatePreferred(date, { month: "long", year: "numeric" });
+}
+
+// ── Agenda ──
+//
+// The agenda lists what is coming from now on, one stack per day, and leaves
+// out the hours and days with nothing in them.
+
+/** How many days ahead the agenda shows at first, and per "Show more". */
+export const AGENDA_STEP_DAYS = 30;
+/**
+ * When those days hold fewer entries than this, the agenda reaches further
+ * ahead until it has this many; "Show more" adds as many again.
+ */
+export const AGENDA_STEP_ENTRIES = 8;
+/**
+ * How far ahead the agenda reads at first, and how much further each time
+ * everything it has read is on show. Reading past what it shows is how it
+ * fills a quiet month and knows whether anything is left.
+ */
+export const AGENDA_READ_DAYS = 365;
+/** The agenda stops reading further ahead here, whatever is left. */
+export const AGENDA_MAX_READ_DAYS = 5 * AGENDA_READ_DAYS;
+/** Two entries at least this far apart get the time between them spelled out. */
+export const AGENDA_GAP_MINUTES = 60;
+
+/** One line of a day's stack in the agenda. */
+export type AgendaRow =
+  | { kind: "now" }
+  | { kind: "gap"; minutes: number }
+  | {
+      kind: "event";
+      page: ICalendarPage;
+      /** The first entry still to start: the one drawn larger. */
+      next: boolean;
+      /** Minutes until it starts; null once it has. */
+      startsInMinutes: number | null;
+      /**
+       * While it runs, how far along it is and how long is left. Null for an
+       * entry still to start, an all-day one, and a task already ticked off.
+       */
+      running: { progress: number; minutesLeft: number } | null;
+    };
+
+export interface AgendaDay {
+  day: Date;
+  rows: AgendaRow[];
+}
+
+/**
+ * Entries that have not ended yet, grouped by the day they show under. Today
+ * always comes first, with the "now" line between what has begun and what is
+ * still to start; one that began on an earlier day shows under today.
+ * While an entry is running its card marks the moment instead, so today has
+ * no "now" line then.
+ * `now` is a wall date in the display zone.
+ */
+export function buildAgenda(pages: ICalendarPage[], now: Date): AgendaDay[] {
+  const nowMs = now.getTime();
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+
+  interface Item {
+    page: ICalendarPage;
+    startMs: number;
+    endMs: number;
+    allDay: boolean;
+  }
+  const byDay = new Map<string, { day: Date; items: Item[] }>();
+  byDay.set(dayKey(today), { day: today, items: [] });
+
+  for (const page of pages) {
+    const start = zonedWallDate(page.scheduledAt);
+    const allDay = !!page.allDay;
+    let startMs = start.getTime();
+    let endMs: number;
+    if (allDay) {
+      const first = new Date(start);
+      first.setHours(0, 0, 0, 0);
+      const last = new Date(first);
+      last.setDate(first.getDate() + allDayDayCount(page.duration));
+      startMs = first.getTime();
+      endMs = last.getTime();
+    } else {
+      endMs = startMs + (page.duration || 60) * 60_000;
+    }
+    if (endMs <= nowMs) continue;
+    const day = new Date(Math.max(startMs, today.getTime()));
+    day.setHours(0, 0, 0, 0);
+    const key = dayKey(day);
+    let group = byDay.get(key);
+    if (!group) byDay.set(key, (group = { day, items: [] }));
+    group.items.push({ page, startMs, endMs, allDay });
+  }
+
+  const groups = [...byDay.values()].sort(
+    (a, b) => a.day.getTime() - b.day.getTime(),
+  );
+  let nextFound = false;
+  return groups.map(({ day, items }) => {
+    items.sort(
+      (a, b) =>
+        Number(b.allDay) - Number(a.allDay) ||
+        a.startMs - b.startMs ||
+        a.endMs - b.endMs ||
+        a.page.order - b.page.order,
+    );
+    const isToday = day.getTime() === today.getTime();
+    const rows: AgendaRow[] = [];
+    const runs = (item: Item) =>
+      !item.allDay &&
+      item.startMs <= nowMs &&
+      !(item.page.task && item.page.done);
+    let nowPlaced = !isToday || items.some(runs);
+    // The end of the latest running or upcoming entry so far, to measure the
+    // gap from.
+    let lastEnd: number | null = null;
+    for (const item of items) {
+      const upcoming = !item.allDay && item.startMs > nowMs;
+      const running = runs(item);
+      if (upcoming && !nowPlaced) {
+        rows.push({ kind: "now" });
+        nowPlaced = true;
+      }
+      if (upcoming && lastEnd !== null) {
+        const minutes = Math.round((item.startMs - lastEnd) / 60_000);
+        if (minutes >= AGENDA_GAP_MINUTES) rows.push({ kind: "gap", minutes });
+      }
+      const isNext =
+        upcoming && !nextFound && !(item.page.task && item.page.done);
+      if (isNext) nextFound = true;
+      rows.push({
+        kind: "event",
+        page: item.page,
+        next: isNext,
+        startsInMinutes: upcoming
+          ? Math.max(1, Math.ceil((item.startMs - nowMs) / 60_000))
+          : null,
+        running: running
+          ? {
+              progress: (nowMs - item.startMs) / (item.endMs - item.startMs),
+              minutesLeft: Math.max(1, Math.ceil((item.endMs - nowMs) / 60_000)),
+            }
+          : null,
+      });
+      if (upcoming || running) lastEnd = Math.max(lastEnd ?? 0, item.endMs);
+    }
+    if (!nowPlaced) rows.push({ kind: "now" });
+    return { day, rows };
+  });
+}
+
+/**
+ * The part of an agenda to show after `steps` rounds of "Show more" (1 at
+ * first): the next `steps` × {@link AGENDA_STEP_DAYS} days, and past them as
+ * many further days as it takes to reach `steps` × {@link AGENDA_STEP_ENTRIES}
+ * entries. `more` says whether any day was left out.
+ */
+export function trimAgenda(
+  days: AgendaDay[],
+  now: Date,
+  steps: number,
+): { days: AgendaDay[]; more: boolean } {
+  const horizon = new Date(now);
+  horizon.setHours(0, 0, 0, 0);
+  horizon.setDate(horizon.getDate() + steps * AGENDA_STEP_DAYS);
+  const wanted = steps * AGENDA_STEP_ENTRIES;
+  let entries = 0;
+  let shown = 0;
+  for (const { day, rows } of days) {
+    if (day.getTime() >= horizon.getTime() && entries >= wanted) break;
+    entries += rows.filter((r) => r.kind === "event").length;
+    shown++;
+  }
+  return { days: days.slice(0, shown), more: shown < days.length };
 }

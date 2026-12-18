@@ -65,6 +65,9 @@
   overflow: hidden;
   /* LTR text inside an RTL page still reads from the start of the row. */
   text-align: start;
+  /* Error details are worth copying into a report, unlike the rest of the app. */
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .details {
@@ -103,6 +106,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--muted-foreground);
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .actions {

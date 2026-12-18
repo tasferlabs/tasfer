@@ -25,6 +25,7 @@ import { useSpaces } from "../../contexts/SpaceContext";
 import useLocalStorage from "../../hooks/useLocalStorage";
 import useMobileLayout from "../../hooks/useMobileLayout";
 import usePhoneLook from "../../hooks/usePhoneLook";
+import useSidebar from "../../hooks/useSidebar";
 import type { Block } from "@tasfer/editor";
 import { deriveTitles, findTitleBlock } from "@/lib/pageTitle";
 import { getResolvedTimezone } from "@/lib/dateTimePreferences";
@@ -44,21 +45,21 @@ import {
   type IPage,
 } from "../../api/pages.api";
 import { useToast } from "../../components/Toast";
+import { useScopeToast } from "./useScopeToast";
 import { useCalendarUndo, type CalendarUndoEntry } from "./useCalendarUndo";
 import { isOccurrence, useOccurrenceActions } from "./useOccurrenceActions";
+import { occurrenceKey } from "@/platform/recurrence";
 import {
   DEFAULT_HOUR_HEIGHT,
   TOTAL_HOURS,
   SNAP_MINUTES,
   KEYBOARD_CREATE_START_MINUTES,
   KEYBOARD_CREATE_MINUTES,
-  MIN_DRAG_MINUTES,
   minCreateMinutes,
   clampHourHeight,
   hourLabelStep,
   formatHour,
   formatDate,
-  formatWeekRange,
   formatTime,
   formatGutterTime,
   formatTimeRange,
@@ -66,32 +67,45 @@ import {
   getDayRange,
   getWeekRange,
   getWeekDays,
+  getWeekNumber,
+  OPEN_DAY_GROW,
   pxToMinutes,
-  snapPx,
+  MIN_DRAG_MINUTES,
+  edgeScrollSpeed,
+  resizeEvent,
   snapStartMin,
   pageStartMinOnDay,
   clipToDay,
   clampDragStartMin,
-  maxResizeMinutes,
   eventDayKeys,
   dayKey,
   layoutCalendarIntervals,
   getEventLaneInsets,
   type CalendarEventLayout,
+  type ResizeEdge,
   shortDayName,
   narrowDayName,
   formatMonthShort,
   formatMonthLong,
   wallDateToUtcIso,
+  zonedWallDate,
   wallMsToInstantMs,
   allDayStartIso,
   MINUTES_PER_DAY,
   wallNow,
+  AGENDA_MAX_READ_DAYS,
+  AGENDA_READ_DAYS,
+  buildAgenda,
+  trimAgenda,
   type ViewMode,
 } from "./utils";
 import { triggerHaptic } from "@/platform/bridge";
+import { playFeedback } from "@/lib/feedback";
+import { PEEK_SHEET_FRACTION } from "@/components/ui/bottom-sheet";
 import { EventCard } from "./EventCard";
+import { AgendaView } from "./AgendaView";
 import { AllDayRow } from "./AllDayRow";
+import { HeaderDatePicker } from "./HeaderDatePicker";
 import { EventPreview, type ScheduleFields } from "./EventPreview";
 import {
   DropdownMenu,
@@ -116,11 +130,19 @@ import clsx from "clsx";
 // ── Draft event (temporary, not yet saved) ──
 
 export interface DraftEvent {
+  /** New for every draft, so one that replaces another starts from empty. */
+  id: number;
   scheduledAt: string;
   duration: number;
   /** Sits in the all-day row; `scheduledAt` is the start of its day. */
   allDay?: boolean;
+  /** Its time was changed after it was created, in the form or on the grid. */
+  changed?: boolean;
 }
+
+/** How far a press on the grid travels before it is a drag, as far as an
+    event has to be pulled before it moves. */
+const GRID_DRAG_PX = 5;
 
 /** How close two gutter times can sit before they run into each other. */
 const DRAG_TIME_CLEARANCE_PX = 16;
@@ -155,23 +177,41 @@ interface ZoomAnchor {
 
 interface ResizeState {
   pageId: string;
+  edge: ResizeEdge;
+  /** The day of the piece whose edge is dragged. */
+  day: Date;
   originalDuration: number;
-  // Minutes from the start of the day the bottom edge is dragged on; negative
-  // for the piece of an event that started the day before.
+  // Minutes from the start of `day`; negative for the piece of an event that
+  // started the day before.
   originalStartMin: number;
   startY: number;
   startScrollTop: number;
 }
+
+type ResizeTimes = ReturnType<typeof resizeEvent>;
+
+/** The instant `minutes` after the start of a wall day. */
+function minutesOnDayToIso(day: Date, minutes: number): string {
+  const date = new Date(day);
+  date.setHours(0, minutes, 0, 0);
+  return wallDateToUtcIso(date);
+}
+
+/** Room kept around the open event above its sheet: half a handle and air. */
+const REVEAL_MARGIN_PX = 24;
+/** …and above one too long to fit, to pull its start up without scrolling. */
+const REVEAL_LONG_TOP_PX = 56;
 
 // ── Main component ──
 
 export default function CalendarPage() {
   const { t } = useTranslation();
   // Re-render when this person changes a date or time setting on any device.
-  useDateTimePrefs();
+  const { showWeekNumbers } = useDateTimePrefs();
   const isRtl = i18next.dir() === "rtl";
   const { getConfirmation } = useConfirmation();
   const { isMobile } = useMobileLayout();
+  const { closeDrawer, setDrawerGuard } = useSidebar();
   const { firstSpaceId } = useSpaces();
   const timelineRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -184,6 +224,14 @@ export default function CalendarPage() {
     "calendar-preview-sidebar",
     false,
   );
+  // How far the agenda has been opened: 1 at first, one more per "Show more".
+  const [agendaSteps, setAgendaSteps] = useState(1);
+  // How many days ahead the agenda has read, and how many entries the read
+  // before this one found (see where `agenda` is built).
+  const [agendaRead, setAgendaRead] = useState<{
+    days: number;
+    lastCount: number | null;
+  }>({ days: AGENDA_READ_DAYS, lastCount: null });
 
   // ── Zoomable hour scale ──
   //
@@ -210,6 +258,7 @@ export default function CalendarPage() {
 
   const [today, setToday] = useState(() => wallNow());
   const isToday = isSameDay(selectedDate, today);
+
   const [miniCalOpen, setMiniCalOpen] = useState(false);
 
   const tz = getResolvedTimezone();
@@ -251,6 +300,9 @@ export default function CalendarPage() {
   const [previewPageId, setPreviewPageId] = useState<string | null>(null);
   const [previewAnchor, setPreviewAnchor] = useState<DOMRect | null>(null);
   const [draftEvent, setDraftEvent] = useState<DraftEvent | null>(null);
+  // The agenda has an entry's page open beside its list (a wide window), so
+  // the preview shows only the entry's rows.
+  const [agendaSplit, setAgendaSplit] = useState(false);
   // Phone: the new-page button holds the bottom end corner, so other bottom
   // chrome (toasts, the tags in BottomToolDock) stacks above it, the way it
   // does above the editor's bottom bar. Apple: 48px sitting 28px up. Material:
@@ -269,18 +321,29 @@ export default function CalendarPage() {
     };
   }, [newPageButtonShown, materialLook]);
 
-  // Whether the open draft has a typed title. Lifted from EventPreview so we can
-  // guard navigation away from an in-progress draft (Google-Calendar style).
+  const nextDraftIdRef = useRef(1);
+  // Whether anything has been filled in on the open draft: a title, or any
+  // other field. Lifted from EventPreview so we can guard navigation away from
+  // an in-progress draft (Google-Calendar style).
   const [draftHasContent, setDraftHasContent] = useState(false);
+  // The gesture that creates a draft is free to throw away. Anything done to it
+  // afterwards, moving or resizing its card included, is work worth asking about.
+  const draftIsDirty = draftHasContent || !!draftEvent?.changed;
+  const changeDraft = useCallback(
+    (change: Partial<Pick<DraftEvent, "scheduledAt" | "duration" | "allDay">>) =>
+      setDraftEvent((prev) =>
+        prev ? { ...prev, ...change, changed: true } : prev,
+      ),
+    [],
+  );
   // Set synchronously while a draft is being committed so the discard guards
   // (in-page + route) don't fire during the create → onSuccess window.
   const savingDraftRef = useRef(false);
   const queryClient = useQueryClient();
   const ownPrefs = useOwnPrefsStore();
 
-  // Tear down the preview without asking. Only for paths that already carry an
-  // explicit discard intent (the draft footer's Cancel); everything else goes
-  // through `handlePreviewClose`.
+  // Tear down the preview without asking. Only for after the question has been
+  // answered; everything else goes through `handlePreviewClose`.
   const closePreviewNow = useCallback(() => {
     setPreviewPageId(null);
     setPreviewAnchor(null);
@@ -292,8 +355,22 @@ export default function CalendarPage() {
     });
   }, []);
 
-  // Show the discard confirmation before running `proceed` when a titled draft
-  // is open; drop an empty draft silently; pass through when there's no draft
+  const confirmDiscard = useCallback(
+    () =>
+      getConfirmation({
+        title: t("calendar.discardDraftTitle", "Discard this page?"),
+        description: t(
+          "calendar.discardDraftBody",
+          "You've started creating this page. Discard it?",
+        ),
+        cancelText: t("calendar.keepEditing", "Keep editing"),
+        confirmText: t("common.discard", "Discard"),
+      }),
+    [getConfirmation, t],
+  );
+
+  // Show the discard confirmation before running `proceed` when a draft with
+  // work in it is open; drop an untouched one silently; pass through when there's no draft
   // (or one is being saved). `onCancel` runs when the user keeps editing — used
   // by navigations that need to visually revert (swipe snap-back, mini-cal).
   // Used to gate all in-page navigation.
@@ -303,21 +380,13 @@ export default function CalendarPage() {
         proceed();
         return;
       }
-      if (!draftHasContent) {
+      if (!draftIsDirty) {
         setDraftEvent(null);
         setPreviewAnchor(null);
         proceed();
         return;
       }
-      void getConfirmation({
-        title: t("calendar.discardDraftTitle", "Discard this page?"),
-        description: t(
-          "calendar.discardDraftBody",
-          "You've started creating this page. Discard it?",
-        ),
-        cancelText: t("calendar.keepEditing", "Keep editing"),
-        confirmText: t("common.discard", "Discard"),
-      }).then((confirmed) => {
+      void confirmDiscard().then((confirmed) => {
         if (confirmed) {
           setDraftEvent(null);
           setPreviewAnchor(null);
@@ -328,13 +397,13 @@ export default function CalendarPage() {
         }
       });
     },
-    [draftEvent, draftHasContent, getConfirmation, t],
+    [draftEvent, draftIsDirty, confirmDiscard],
   );
 
   // The single close sink for the preview. Every dismissal the preview exposes
-  // (Escape, click-outside, the X buttons, the mobile sheet's swipe-down) funnels
-  // here, so the discard confirmation is structural instead of wired per
-  // affordance — a new dismissal path can't silently drop a draft.
+  // (Escape, click-outside, Cancel and the X buttons, the mobile sheet's
+  // swipe-down) funnels here, so the discard confirmation is structural instead
+  // of wired per affordance — a new dismissal path can't silently drop a draft.
   const handlePreviewClose = useCallback(() => {
     guardDiscard(closePreviewNow);
   }, [guardDiscard, closePreviewNow]);
@@ -385,24 +454,38 @@ export default function CalendarPage() {
   }, [overlayValue, tz, guardDiscard, selectedDate]);
 
   // Guard route navigation away from the calendar (link clicks, back/forward,
-  // navigate()) while a titled draft is open, using the same discard dialog as
-  // the in-page guards so the copy is consistent.
-  const routeBlocker = useBlocker(draftHasContent && !savingDraftRef.current);
+  // navigate()) while a draft with work in it is open, using the same discard
+  // dialog as the in-page guards so the copy is consistent.
+  const routeBlocker = useBlocker(draftIsDirty && !savingDraftRef.current);
   useEffect(() => {
     if (routeBlocker.state !== "blocked") return;
-    void getConfirmation({
-      title: t("calendar.discardDraftTitle", "Discard this page?"),
-      description: t(
-        "calendar.discardDraftBody",
-        "You've started creating this page. Discard it?",
-      ),
-      cancelText: t("calendar.keepEditing", "Keep editing"),
-      confirmText: t("common.discard", "Discard"),
-    }).then((confirmed) => {
-      if (confirmed) routeBlocker.proceed();
-      else routeBlocker.reset();
+    void confirmDiscard().then((confirmed) => {
+      if (!confirmed) {
+        routeBlocker.reset();
+        // On a phone the link was tapped in the drawer, which covers the draft.
+        closeDrawer();
+        return;
+      }
+      // A link can lead back to the calendar (a clicked reminder), which keeps
+      // this page mounted: drop the draft here or it would ask a second time.
+      closePreviewNow();
+      routeBlocker.proceed();
     });
-  }, [routeBlocker, getConfirmation, t]);
+  }, [routeBlocker, confirmDiscard, closePreviewNow, closeDrawer]);
+
+  // On a phone the sidebar covers the whole page, so opening it leaves the draft
+  // like any navigation does. An untouched one is not asked about; it waits
+  // under the drawer.
+  useEffect(() => {
+    if (!isMobile || !draftIsDirty) return;
+    setDrawerGuard(async () => {
+      if (savingDraftRef.current) return true;
+      const confirmed = await confirmDiscard();
+      if (confirmed) closePreviewNow();
+      return confirmed;
+    });
+    return () => setDrawerGuard(null);
+  }, [isMobile, draftIsDirty, confirmDiscard, closePreviewNow, setDrawerGuard]);
 
   const handleEventClick = useCallback(
     (pageId: string, rect: DOMRect) => {
@@ -437,6 +520,22 @@ export default function CalendarPage() {
   // Compute query range covering prev + current + next for swipe panels.
   // Ranges are wall-date epochs; the query wants real instants.
   const { start, end } = useMemo(() => {
+    if (viewMode === "agenda") {
+      // From yesterday, so what began before midnight and still runs is read
+      // too; the agenda itself leaves out what has ended.
+      const from = new Date(today);
+      from.setHours(0, 0, 0, 0);
+      from.setDate(from.getDate() - 1);
+      const to = new Date(today);
+      to.setHours(0, 0, 0, 0);
+      // Well past the days on show, so a quiet month can fill up from
+      // further ahead, and "Show more" is only offered when something is left.
+      to.setDate(to.getDate() + agendaRead.days);
+      return {
+        start: wallMsToInstantMs(from.getTime()),
+        end: wallMsToInstantMs(to.getTime()),
+      };
+    }
     const prevRange =
       viewMode === "week" ? getWeekRange(prevDate) : getDayRange(prevDate);
     const nextRange =
@@ -455,14 +554,31 @@ export default function CalendarPage() {
         stripRange ? Math.max(nextRange.end, stripRange.end) : nextRange.end,
       ),
     };
-  }, [prevDate, nextDate, viewMode, isMobile, selectedDate]);
+  }, [prevDate, nextDate, viewMode, isMobile, selectedDate, today, agendaRead.days]);
+
+  // The agenda always starts from now, so a page made there ("c", the phone's
+  // new-page button) lands on today, not on a day left open in another view.
+  useEffect(() => {
+    if (viewMode === "agenda") {
+      setSelectedDate((prev) => (isSameDay(prev, wallNow()) ? prev : wallNow()));
+    }
+  }, [viewMode]);
 
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const selectedDays = useMemo(() => [selectedDate], [selectedDate]);
+  // The week opens its selected day wider than the rest. A phone's columns are
+  // too narrow to give any width away, so there every day stays the same.
+  const openDayIndex = isMobile
+    ? -1
+    : weekDays.findIndex((day) => isSameDay(day, selectedDate));
   const prevWeekDays = useMemo(() => getWeekDays(prevDate), [prevDate]);
   const nextWeekDays = useMemo(() => getWeekDays(nextDate), [nextDate]);
 
-  const { data: pages } = useGetCalendarPages(start, end);
+  // The agenda keeps its list while it reads further ahead, so the list does
+  // not empty and lose its place.
+  const { data: pages, isPlaceholderData } = useGetCalendarPages(start, end, {
+    keepPrevious: viewMode === "agenda",
+  });
 
   // Calendar entries are keyed by entry id, which for an occurrence of a
   // repeating event is not a page id (see PageCalendarItem.id). Everything that
@@ -474,6 +590,12 @@ export default function CalendarPage() {
   // The previewed entry, kept while it scrolls out of the loaded range so the
   // open preview doesn't lose track of which occurrence it shows.
   const previewEntryRef = useRef<ICalendarPage | null>(null);
+  // Where a change to its whole series sent the previewed occurrence.
+  const previewMovedRef = useRef<{
+    fromId: string;
+    seriesId: string;
+    occurrenceStart: string;
+  } | null>(null);
   const foundPreviewEntry = useMemo(() => {
     if (!previewPageId || !pages) return undefined;
     const exact = pages.find((p) => p.id === previewPageId);
@@ -483,7 +605,22 @@ export default function CalendarPage() {
       previewEntryRef.current?.id === previewPageId
         ? previewEntryRef.current
         : null;
+    const moved =
+      previewMovedRef.current?.fromId === previewPageId
+        ? previewMovedRef.current
+        : null;
     return (
+      // - the same occurrence, after its series moved or was split;
+      (moved
+        ? pages.find(
+            (p) =>
+              p.seriesId === moved.seriesId &&
+              !!p.occurrenceStart &&
+              occurrenceKey(p.occurrenceStart) === moved.occurrenceStart,
+          )
+        : undefined) ??
+      // - the same, when the series it was split into no longer repeats;
+      (moved ? pages.find((p) => p.id === moved.seriesId) : undefined) ??
       // - the same occurrence, now under its own notes page's id;
       (last?.seriesId
         ? pages.find(
@@ -515,27 +652,246 @@ export default function CalendarPage() {
     }
   }, [foundPreviewEntry, previewPageId]);
 
+  // ── Phone: the open event on the grid behind its half-open sheet ──
+  // Whether the open preview stands over the hour grid. Decided when it opens
+  // and kept, so a switch to all day doesn't swap the sheet under the finger,
+  // and kept once closed, so the sheet leaves as it came.
+  const overGridRef = useRef<{ id: string | null; overGrid: boolean }>({
+    id: null,
+    overGrid: true,
+  });
+  if (draftEvent) {
+    overGridRef.current = { id: "__draft__", overGrid: true };
+  } else if (!previewPageId) {
+    overGridRef.current.id = null;
+  } else if (previewEntry && overGridRef.current.id !== previewPageId) {
+    overGridRef.current = {
+      id: previewPageId,
+      overGrid: viewMode !== "agenda" && !previewEntry.allDay,
+    };
+  }
+  const previewOverGrid = isMobile && overGridRef.current.overGrid;
+  const gridUnderSheet = previewOverGrid && !!(draftEvent || previewPageId);
+  const gridUnderSheetRef = useRef(gridUnderSheet);
+  gridUnderSheetRef.current = gridUnderSheet;
+
+  // The stretch of the timeline you can see: under the week's sticky header,
+  // and above the sheet while one is half open over it.
+  const getVisibleTimeline = useCallback((timeline: HTMLElement) => {
+    const rect = timeline.getBoundingClientRect();
+    if (!gridUnderSheetRef.current) return { top: rect.top, bottom: rect.bottom };
+    const header = timeline.querySelector(`.${style.weekHeaderSticky}`);
+    return {
+      top: rect.top + (header?.getBoundingClientRect().height ?? 0),
+      bottom: Math.min(
+        rect.bottom,
+        window.innerHeight * (1 - PEEK_SHEET_FRACTION),
+      ),
+    };
+  }, []);
+
+  // Set while the shown day changes to follow the open event, as opposed to
+  // the person leaving for another day.
+  const followingPreviewRef = useRef(false);
+  const followPreview = useCallback(
+    (scheduledAt: string) => {
+      if (!isMobile || viewMode === "agenda") return;
+      const day = zonedWallDate(scheduledAt);
+      const shown = viewMode === "week" ? weekDays : selectedDays;
+      if (shown.some((d) => isSameDay(d, day))) return;
+      day.setHours(0, 0, 0, 0);
+      followingPreviewRef.current = true;
+      setSelectedDate(day);
+    },
+    [isMobile, viewMode, weekDays, selectedDays],
+  );
+
+  // Going to another day or view leaves the open event behind: its sheet
+  // closes, as the desktop popover does on a click elsewhere. Read by its key:
+  // the same day is set again when the header's date picker catches up.
+  const selectedDayKey = dayKey(selectedDate);
+  useEffect(() => {
+    const following = followingPreviewRef.current;
+    followingPreviewRef.current = false;
+    if (following || !isMobile || !previewEntry || dragActiveRef.current) return;
+    const days = eventDayKeys(
+      previewEntry.scheduledAt,
+      previewEntry.duration || 60,
+    );
+    const shown = viewMode === "week" ? weekDays : selectedDays;
+    if (
+      viewMode === "agenda" ||
+      !shown.some((day) => days.includes(dayKey(day)))
+    ) {
+      closePreviewNow();
+    }
+    // Only a change of what is shown closes it, not a change of the event.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDayKey, viewMode]);
+
+  // Bring the open event into the part of the grid above the sheet: all of it
+  // when it opens, and back into view when an edit moved it out.
+  const openId = draftEvent ? "__draft__" : (previewEntry?.id ?? null);
+  const openStart = draftEvent?.scheduledAt ?? previewEntry?.scheduledAt;
+  const openDuration = draftEvent?.duration ?? previewEntry?.duration;
+  const revealedRef = useRef<string | null>(null);
+  const followedRef = useRef<{ id: string; start: string } | null>(null);
+  useEffect(() => {
+    if (!gridUnderSheet || !openId || !openStart) {
+      revealedRef.current = null;
+      followedRef.current = null;
+      return;
+    }
+    const before = followedRef.current;
+    followedRef.current = { id: openId, start: openStart };
+    if (before?.id === openId && before.start !== openStart) {
+      followPreview(openStart);
+    }
+    const frame = requestAnimationFrame(() => {
+      const timeline = timelineRef.current;
+      const card = timeline?.querySelector("[data-open-card]");
+      if (!timeline || !card) return;
+      const view = `${openId} ${viewMode} ${selectedDayKey}`;
+      const opening = revealedRef.current !== view;
+      revealedRef.current = view;
+      const visible = getVisibleTimeline(timeline);
+      const { top, bottom, height } = card.getBoundingClientRect();
+      const room = visible.bottom - visible.top;
+      if (opening) {
+        if (
+          top >= visible.top + REVEAL_MARGIN_PX &&
+          bottom <= visible.bottom - REVEAL_MARGIN_PX
+        ) {
+          return;
+        }
+      } else {
+        const shown =
+          Math.min(bottom, visible.bottom) - Math.max(top, visible.top);
+        if (shown >= Math.min(height, 44)) return;
+      }
+      // A little of the hours before it when it fits; a long event starts near
+      // the top instead.
+      const offset = Math.max(
+        height > room ? REVEAL_LONG_TOP_PX : REVEAL_MARGIN_PX,
+        Math.min(72, room - height - REVEAL_MARGIN_PX),
+      );
+      timeline.scrollTo({
+        top: Math.max(0, timeline.scrollTop + top - visible.top - offset),
+        behavior: "smooth",
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [
+    gridUnderSheet,
+    openId,
+    openStart,
+    openDuration,
+    viewMode,
+    selectedDate,
+    selectedDayKey,
+    followPreview,
+    getVisibleTimeline,
+  ]);
+
+  // Phone: a tap beside the open event closes its half-open sheet, as a tap on
+  // the dimmed page closes a tall one. A new page stays: it would be lost. The
+  // press has to start on the grid too: a tap that closed a menu of the sheet
+  // can end there.
+  const gridPressRef = useRef(false);
+  const isBesideEvents = (e: React.SyntheticEvent) => {
+    const target = e.target as Element;
+    return (
+      e.currentTarget.contains(target) &&
+      !target.closest(
+        `.${style.eventCard}, .${style.edgeHandle}, .${style.weekHeaderSticky}`,
+      )
+    );
+  };
+  function handleTimelinePress(e: React.PointerEvent) {
+    gridPressRef.current = isBesideEvents(e);
+  }
+  function handleTimelineTap(e: React.MouseEvent) {
+    const pressed = gridPressRef.current;
+    gridPressRef.current = false;
+    if (!pressed || !gridUnderSheet || draftEvent || !isBesideEvents(e)) return;
+    handlePreviewClose();
+  }
+  const timelineProps = {
+    ref: timelineRef,
+    onPointerDown: handleTimelinePress,
+    onClick: handleTimelineTap,
+    // Room to scroll the last hours up above the sheet.
+    style: gridUnderSheet
+      ? { paddingBottom: `${PEEK_SHEET_FRACTION * 100}dvh`, transition: "none" }
+      : undefined,
+  };
+
   // ── Undo / redo for calendar-level edits ──
   // Only what the calendar itself does to a page: moves, resizes, creations,
   // duplications, archives, reschedules. Body text typed inside an event's
   // preview stays with the editor's own CRDT undo stack.
   const {
-    record: recordUndo,
+    record: pushUndo,
     undo: popUndo,
     redo: popRedo,
     undoEntry,
+    drop: dropUndo,
   } = useCalendarUndo();
   const { toast } = useToast();
+  const { offer: offerScope, dismiss: dismissScopeOffer } = useScopeToast({
+    record: pushUndo,
+    drop: dropUndo,
+    undoEntry,
+  });
+  // A newer change takes away the offer to widen the last one.
+  const recordUndo = useCallback(
+    (entry: CalendarUndoEntry) => {
+      dismissScopeOffer();
+      pushUndo(entry);
+    },
+    [dismissScopeOffer, pushUndo],
+  );
 
   const {
     reschedule: rescheduleOccurrence,
     archive: archiveOccurrence,
-    scopeDialog,
+    leave: leaveSeries,
+    rejoin: rejoinSeries,
+    splitFrom: splitSeriesFrom,
   } = useOccurrenceActions({
     recordUndo,
+    onAlone: offerScope,
+    // Going back drops what the page had of its own, so the way back out is
+    // offered at once. The button undoes this, not whatever was done after.
+    onRejoined: (entry, hadNotes) => {
+      toast({
+        message: hadNotes
+          ? t(
+              "calendar.undo.backInSeriesNotes",
+              "Back in its series. Its own notes moved to the Timeline.",
+            )
+          : t("calendar.undo.backInSeries", "Back in its series"),
+        duration: 6000,
+        action: {
+          label: t("common.undo", "Undo"),
+          onClick: () => void undoEntry(entry),
+        },
+      });
+    },
     onArchived: (entry) => {
       if (previewEntry?.seriesId && previewEntry.seriesId === entry.seriesId) {
         closePreviewNow();
+      }
+    },
+    // Through the ref: an undo calls this long after it was made.
+    onOccurrenceMoved: (from, to) => {
+      const open = previewEntryRef.current;
+      if (
+        isOccurrence(open) &&
+        open.seriesId === from.seriesId &&
+        occurrenceKey(open.occurrenceStart) === from.occurrenceStart
+      ) {
+        previewMovedRef.current = { fromId: open.id, ...to };
       }
     },
   });
@@ -606,8 +962,8 @@ export default function CalendarPage() {
     onSuccess: async (newPage) => {
       // Save draft title and body to the new page
       const { blocks, reminder } = draftSnapshotRef.current;
-      // Before the panel switches to the new event, so its reminder row opens
-      // on what was picked in the draft.
+      // Kept with the new page, so its reminder row shows what was picked in
+      // the draft the next time it is opened.
       if (reminder !== undefined) {
         ownPrefs.set(reminderPrefKey(newPage.id), reminder);
       }
@@ -632,7 +988,8 @@ export default function CalendarPage() {
       setDraftEvent(null);
       setDraftHasContent(false);
       savingDraftRef.current = false;
-      setPreviewPageId(newPage.id);
+      // Saving is the end of it: the draft closes and the new card is left on
+      // the grid. Its preview opens only when the card is tapped.
       setPreviewAnchor(null);
     },
     onError: () => {
@@ -707,8 +1064,11 @@ export default function CalendarPage() {
         undo: () => updatePage({ id: pageId, ...before }),
         redo: () => updatePage({ id: pageId, ...after }),
       });
+      // The new day may be past what the grid has loaded, so it is followed
+      // from here and not only from the entry.
+      if (after.scheduledAt) followPreview(after.scheduledAt);
     },
-    [recordUndo, updatePage, t],
+    [recordUndo, updatePage, followPreview, t],
   );
 
   const handlePreviewTaskToggled = useCallback(
@@ -762,6 +1122,7 @@ export default function CalendarPage() {
       } else {
         write = (value) => updatePage({ id: entry.pageId, done: value });
       }
+      playFeedback(done ? "done" : "undone");
       write(done);
       recordUndo({
         undoMessage: message(!done),
@@ -843,6 +1204,7 @@ export default function CalendarPage() {
       // grid interactive, so guard here rather than trusting the callers.
       guardDiscard(() => {
         setDraftEvent({
+          id: nextDraftIdRef.current++,
           scheduledAt: wallDateToUtcIso(scheduledDate),
           duration: durationMinutes,
         });
@@ -858,6 +1220,7 @@ export default function CalendarPage() {
       if (!firstSpaceId) return;
       guardDiscard(() => {
         setDraftEvent({
+          id: nextDraftIdRef.current++,
           scheduledAt: allDayStartIso(day),
           duration: MINUTES_PER_DAY,
           allDay: true,
@@ -945,20 +1308,10 @@ export default function CalendarPage() {
       ) as HTMLElement | null;
       if (el) {
         setPreviewAnchor(el.getBoundingClientRect());
-        // On mobile the draft sheet covers the lower part of the grid, so scroll
-        // the new event up near the top of the timeline where it stays visible
-        // (and draggable) above the sheet.
-        const timeline = timelineRef.current;
-        if (isMobile && timeline && !draftEvent.allDay) {
-          const cardRect = el.getBoundingClientRect();
-          const tlRect = timeline.getBoundingClientRect();
-          const target = timeline.scrollTop + (cardRect.top - tlRect.top) - 72;
-          timeline.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
-        }
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [draftEvent, previewAnchor, isMobile]);
+  }, [draftEvent, previewAnchor]);
 
   const draftSnapshotRef = useRef<{
     blocks?: Block[];
@@ -1012,6 +1365,7 @@ export default function CalendarPage() {
       (draftEvent.allDay ? allDayPages : timedPages).push({
         id: "__draft__",
         title: "",
+        excerpt: "",
         parentId: null,
         order: 0,
         color: null,
@@ -1024,6 +1378,7 @@ export default function CalendarPage() {
         seriesId: null,
         occurrenceStart: null,
         seriesStart: null,
+        ownSchedule: false,
         task: true,
         done: false,
         path: null,
@@ -1114,8 +1469,17 @@ export default function CalendarPage() {
 
   function getLaidOutPages(dayPages: ICalendarPage[], day: Date) {
     const displayPages = dayPages.map((page) =>
-      resize?.pageId === page.id && resizeDuration !== null
-        ? { ...page, duration: resizeDuration }
+      resize?.pageId === page.id && resizeTimes
+        ? {
+            ...page,
+            duration: resizeTimes.duration,
+            ...(resize.edge === "start" && {
+              scheduledAt: minutesOnDayToIso(
+                resize.day,
+                resizeTimes.startMinutes,
+              ),
+            }),
+          }
         : page,
     );
     const transientIntervals = getTransientIntervalsForDay(day);
@@ -1146,7 +1510,18 @@ export default function CalendarPage() {
   }
 
   // Scroll to current hour on mount
+  // The week day opened by its name. Opening one leaves the hours where they
+  // are. Kept by its key, not as a one-time flag: the same day is set again when
+  // the header's date picker catches up.
+  const openedWeekDayRef = useRef<string | null>(null);
   useEffect(() => {
+    if (
+      viewMode === "week" &&
+      openedWeekDayRef.current === dayKey(selectedDate)
+    ) {
+      return;
+    }
+    openedWeekDayRef.current = null;
     if (timelineRef.current) {
       const currentHour = wallNow().getHours();
       const targetScroll =
@@ -1166,7 +1541,10 @@ export default function CalendarPage() {
   useEffect(() => {
     if (!todayRequest || answeredTodayRequest.current === todayRequest) return;
     answeredTodayRequest.current = todayRequest;
-    guardDiscard(() => setSelectedDate(wallNow()));
+    guardDiscard(() => {
+      openedWeekDayRef.current = null;
+      setSelectedDate(wallNow());
+    });
   }, [todayRequest, guardDiscard]);
 
   // ── Day navigation ──
@@ -1185,7 +1563,19 @@ export default function CalendarPage() {
   }
 
   function goToToday() {
-    guardDiscard(() => setSelectedDate(wallNow()));
+    guardDiscard(() => {
+      openedWeekDayRef.current = null;
+      setSelectedDate(wallNow());
+    });
+  }
+
+  /** Week view: open this day wider than the rest. */
+  function openWeekDay(day: Date) {
+    if (isSameDay(day, selectedDate)) return;
+    guardDiscard(() => {
+      openedWeekDayRef.current = dayKey(day);
+      setSelectedDate(day);
+    });
   }
 
   // ── dnd-kit: drag to move events ──
@@ -1411,12 +1801,15 @@ export default function CalendarPage() {
         | {
             clientX?: number;
             clientY?: number;
+            touches?: ArrayLike<{ clientX: number; clientY: number }>;
             ctrlKey?: boolean;
             metaKey?: boolean;
           }
         | undefined;
-      if (typeof ae?.clientX === "number" && typeof ae.clientY === "number") {
-        interactionPointerRef.current = { x: ae.clientX, y: ae.clientY };
+      // A touch carries its position on the finger, not on the event.
+      const at = ae?.touches?.[0] ?? ae;
+      if (typeof at?.clientX === "number" && typeof at.clientY === "number") {
+        interactionPointerRef.current = { x: at.clientX, y: at.clientY };
       }
       setDragDuplicate(!!ae && (!!ae.ctrlKey || !!ae.metaKey));
     }
@@ -1454,9 +1847,7 @@ export default function CalendarPage() {
         void duplicatePage(activeDragPage.id, { scheduledAt: newISO });
       } else if (newISO !== activeDragPage.scheduledAt) {
         if (activeDragPage.id === "__draft__") {
-          setDraftEvent((prev) =>
-            prev ? { ...prev, scheduledAt: newISO } : prev,
-          );
+          changeDraft({ scheduledAt: newISO });
         } else if (isOccurrence(activeDragPage)) {
           void rescheduleOccurrence(
             activeDragPage,
@@ -1504,14 +1895,35 @@ export default function CalendarPage() {
     setDragDuplicate(false);
   }
 
-  // ── Resize (bottom handle drag) ──
+  // ── Resize (drag the end, or on a phone either edge) ──
   const [resize, setResize] = useState<ResizeState | null>(null);
-  const [resizeDuration, setResizeDuration] = useState<number | null>(null);
+  const [resizeTimes, setResizeTimes] = useState<ResizeTimes | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
-  const resizeDurationRef = useRef<number | null>(null);
+  const resizeTimesRef = useRef<ResizeTimes | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
 
-  function handleResizeStart(pageId: string, e: React.PointerEvent, day: Date) {
+  // Put the dragged edge where the pointer is, counting what has scrolled by.
+  function resizeToPointer(clientY: number) {
+    const r = resizeRef.current;
+    if (!r) return;
+    const scrollDelta =
+      (timelineRef.current?.scrollTop ?? r.startScrollTop) - r.startScrollTop;
+    const next = resizeEvent(
+      r.edge,
+      r.originalStartMin,
+      r.originalDuration,
+      pxToMinutes(clientY - r.startY + scrollDelta, hourHeightRef.current),
+    );
+    resizeTimesRef.current = next;
+    setResizeTimes(next);
+  }
+
+  function handleResizeStart(
+    pageId: string,
+    e: React.PointerEvent,
+    day: Date,
+    edge: ResizeEdge,
+  ) {
     const page = timedPages.find((p) => p.id === pageId);
     if (!page) return;
     e.preventDefault();
@@ -1521,17 +1933,22 @@ export default function CalendarPage() {
 
     const state: ResizeState = {
       pageId,
+      edge,
+      day,
       originalDuration: page.duration || 60,
       originalStartMin: pageStartMinOnDay(page, day),
       startY: e.clientY,
       startScrollTop: timelineRef.current?.scrollTop ?? 0,
     };
-    const dur = page.duration || 60;
+    const times: ResizeTimes = {
+      startMinutes: state.originalStartMin,
+      duration: state.originalDuration,
+    };
 
     resizeRef.current = state;
-    resizeDurationRef.current = dur;
+    resizeTimesRef.current = times;
     setResize(state);
-    setResizeDuration(dur);
+    setResizeTimes(times);
     interactionPointerRef.current = { x: e.clientX, y: e.clientY };
 
     // Clean up any previous listeners
@@ -1544,57 +1961,55 @@ export default function CalendarPage() {
     }
 
     function handlePointerMove(ev: PointerEvent) {
-      const r = resizeRef.current;
-      if (!r) return;
-      const scrollDelta =
-        (timelineRef.current?.scrollTop ?? r.startScrollTop) - r.startScrollTop;
-      const deltaPx = snapPx(
-        ev.clientY - r.startY + scrollDelta,
-        hourHeightRef.current,
-      );
-      const deltaMin = pxToMinutes(deltaPx, hourHeightRef.current);
-      const newDuration = Math.max(
-        MIN_DRAG_MINUTES,
-        r.originalDuration + deltaMin,
-      );
-      const maxDuration = maxResizeMinutes(r.originalStartMin);
-      const clamped = Math.min(newDuration, maxDuration);
-      resizeDurationRef.current = clamped;
-      setResizeDuration(clamped);
+      resizeToPointer(ev.clientY);
     }
 
     function handlePointerUp() {
       const r = resizeRef.current;
-      const d = resizeDurationRef.current;
-      if (r && d !== null && d !== r.originalDuration) {
-        if (r.pageId === "__draft__") {
-          setDraftEvent((prev) => (prev ? { ...prev, duration: d } : prev));
-        } else if (isOccurrence(page)) {
-          void rescheduleOccurrence(
-            page,
-            { duration: d },
-            {
+      const times = resizeTimesRef.current;
+      if (page && r && times && times.duration !== r.originalDuration) {
+        // Dragging the start moves the event as well as stretching it.
+        const movesStart = r.edge === "start";
+        const after = {
+          duration: times.duration,
+          ...(movesStart && {
+            scheduledAt: minutesOnDayToIso(r.day, times.startMinutes),
+          }),
+        };
+        const before = {
+          duration: r.originalDuration,
+          ...(movesStart && { scheduledAt: page.scheduledAt }),
+        };
+        const messages = movesStart
+          ? {
+              undoMessage: t(
+                "calendar.undo.rescheduleUndone",
+                "Previous time restored",
+              ),
+              redoMessage: t(
+                "calendar.undo.rescheduleRedone",
+                "Time changed again",
+              ),
+            }
+          : {
               undoMessage: t("calendar.undo.resizeUndone", "Duration restored"),
               redoMessage: t(
                 "calendar.undo.resizeRedone",
                 "Duration changed again",
               ),
-            },
-          );
+            };
+        if (r.pageId === "__draft__") {
+          changeDraft(after);
+        } else if (isOccurrence(page)) {
+          void rescheduleOccurrence(page, after, messages, { kind: "changed" });
         } else {
           const resizedId = r.pageId;
-          const previousDuration = r.originalDuration;
-          updatePage({ id: resizedId, duration: d });
+          updatePage({ id: resizedId, ...after });
           recordUndo({
-            undoMessage: t("calendar.undo.resizeUndone", "Duration restored"),
-            redoMessage: t(
-              "calendar.undo.resizeRedone",
-              "Duration changed again",
-            ),
+            ...messages,
             pageId: resizedId,
-            undo: () =>
-              updatePage({ id: resizedId, duration: previousDuration }),
-            redo: () => updatePage({ id: resizedId, duration: d }),
+            undo: () => updatePage({ id: resizedId, ...before }),
+            redo: () => updatePage({ id: resizedId, ...after }),
           });
         }
       }
@@ -1603,9 +2018,9 @@ export default function CalendarPage() {
 
     function resetResize() {
       resizeRef.current = null;
-      resizeDurationRef.current = null;
+      resizeTimesRef.current = null;
       setResize(null);
-      setResizeDuration(null);
+      setResizeTimes(null);
       interactionPointerRef.current = null;
       cleanup();
     }
@@ -1643,6 +2058,32 @@ export default function CalendarPage() {
   const [createDrag, setCreateDrag] = useState<CreateDragState | null>(null);
   const isCreateDragging = useRef(false);
 
+  // In a wide week a click on the grid opens its day.
+  const clickOpensDay = viewMode === "week" && !isMobile;
+  const gridPressCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => gridPressCleanupRef.current?.(), []);
+
+  // The day under the mouse, lit to show that a click opens it. Not while the
+  // mouse is busy with an event, nor while a click would only close a preview.
+  const [hoveredDayIndex, setHoveredDayIndex] = useState(-1);
+  const hintDayIndex =
+    clickOpensDay &&
+    hoveredDayIndex !== openDayIndex &&
+    !activeDragPage &&
+    !resize &&
+    !createDrag &&
+    (sidebarMode || !(previewPageId || draftEvent))
+      ? hoveredDayIndex
+      : -1;
+  const dayHoverProps = (index: number) => ({
+    // A finger has no hover: its tap would leave the day lit.
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse") setHoveredDayIndex(index);
+    },
+    onPointerLeave: () =>
+      setHoveredDayIndex((prev) => (prev === index ? -1 : prev)),
+  });
+
   function getColumnDateFromMouseEvent(e: React.MouseEvent): Date {
     if (viewMode === "week") {
       const target = (e.target as HTMLElement).closest(
@@ -1668,6 +2109,7 @@ export default function CalendarPage() {
   }
 
   function handleGridMouseDown(e: React.MouseEvent) {
+    if (e.button !== 0) return;
     if (
       (!sidebarMode && (previewPageId || draftEvent)) ||
       previewJustClosedRef.current
@@ -1696,16 +2138,54 @@ export default function CalendarPage() {
       ),
     );
 
-    isCreateDragging.current = true;
-    interactionPointerRef.current = { x: e.clientX, y: e.clientY };
-    setCreateDrag({
-      startMinutes: minutes,
-      endMinutes: Math.min(
-        minutes + minCreateMinutes(hourHeightRef.current),
-        TOTAL_HOURS * 60,
-      ),
-      date,
-    });
+    const startCreate = (x: number, y: number) => {
+      isCreateDragging.current = true;
+      interactionPointerRef.current = { x, y };
+      setCreateDrag({
+        startMinutes: minutes,
+        endMinutes: Math.min(
+          minutes + minCreateMinutes(hourHeightRef.current),
+          TOTAL_HOURS * 60,
+        ),
+        date,
+      });
+    };
+    // On a phone this is a tap, which creates right there.
+    if (isMobile) {
+      startCreate(e.clientX, e.clientY);
+      return;
+    }
+
+    // Anywhere else only a drag creates, so wait to see whether this is one.
+
+    const { clientX: pressX, clientY: pressY } = e;
+    let moved = false;
+    function handlePressMove(ev: MouseEvent) {
+      // The button was let go outside the window.
+      if (!(ev.buttons & 1)) {
+        cleanup();
+        return;
+      }
+      const dy = Math.abs(ev.clientY - pressY);
+      if (Math.hypot(ev.clientX - pressX, dy) >= GRID_DRAG_PX) moved = true;
+      // Time runs down the grid, so a sideways drag draws nothing.
+      if (dy < GRID_DRAG_PX) return;
+      cleanup();
+      startCreate(ev.clientX, ev.clientY);
+    }
+    function handlePressUp() {
+      cleanup();
+      if (!moved && clickOpensDay) openWeekDay(date);
+    }
+    function cleanup() {
+      window.removeEventListener("mousemove", handlePressMove);
+      window.removeEventListener("mouseup", handlePressUp);
+      gridPressCleanupRef.current = null;
+    }
+    gridPressCleanupRef.current?.();
+    window.addEventListener("mousemove", handlePressMove);
+    window.addEventListener("mouseup", handlePressUp);
+    gridPressCleanupRef.current = cleanup;
   }
 
   useEffect(() => {
@@ -2007,6 +2487,10 @@ export default function CalendarPage() {
     if (!interactionActive) return;
 
     let frame = 0;
+    // Where the pointer was when this interaction began. An event near the top
+    // or bottom of the screen is picked up inside the scroll edge, and must not
+    // run off before the finger has gone anywhere.
+    let pressY: number | null = null;
 
     function trackPointer(e: PointerEvent) {
       interactionPointerRef.current = { x: e.clientX, y: e.clientY };
@@ -2073,17 +2557,38 @@ export default function CalendarPage() {
       const pointer = interactionPointerRef.current;
       if (timeline && pointer) {
         const rect = timeline.getBoundingClientRect();
-        const edgeSize = Math.min(80, rect.height / 3);
-        let speed = 0;
-
-        if (pointer.x >= rect.left && pointer.x <= rect.right) {
-          if (pointer.y < rect.top + edgeSize) {
-            speed =
-              -20 * Math.min(1, (rect.top + edgeSize - pointer.y) / edgeSize);
-          } else if (pointer.y > rect.bottom - edgeSize) {
-            speed =
-              20 *
-              Math.min(1, (pointer.y - (rect.bottom - edgeSize)) / edgeSize);
+        const { top, bottom } = getVisibleTimeline(timeline);
+        // Only a few hours show above a sheet: a thin edge and a slow scroll, or
+        // the day would fly by.
+        const overSheet = gridUnderSheetRef.current;
+        const edgeSize = Math.min(overSheet ? 40 : 80, (bottom - top) / 3);
+        const maxSpeed = overSheet ? 4 : 20;
+        // Out in the open the edges work as usual again, even the one the
+        // press started in.
+        if (
+          pressY === null ||
+          (pointer.y >= top + edgeSize && pointer.y <= bottom - edgeSize)
+        ) {
+          pressY = pointer.y;
+        }
+        let speed =
+          pointer.x >= rect.left && pointer.x <= rect.right
+            ? edgeScrollSpeed(pointer.y, pressY, top, bottom, edgeSize, maxSpeed)
+            : 0;
+        // The stretch above a sheet is short, so a handle is often taken hold
+        // of right at its edge: scroll only the way the finger has gone.
+        if (overSheet && resizeRef.current) {
+          const moved = pointer.y - resizeRef.current.startY;
+          // At its shortest the event stops, and the day stops with it.
+          const shortest =
+            resizeTimesRef.current?.duration === MIN_DRAG_MINUTES &&
+            (resizeRef.current.edge === "end" ? speed < 0 : speed > 0);
+          if (
+            shortest ||
+            Math.abs(moved) < 8 ||
+            Math.sign(moved) !== Math.sign(speed)
+          ) {
+            speed = 0;
           }
         }
 
@@ -2099,21 +2604,7 @@ export default function CalendarPage() {
               dragDeltaMinutesRef.current = minutes;
               setDragDeltaMinutes(minutes);
             } else if (resizeRef.current) {
-              const r = resizeRef.current;
-              const totalScrollDelta = timeline.scrollTop - r.startScrollTop;
-              const deltaMin = pxToMinutes(
-                snapPx(
-                  pointer.y - r.startY + totalScrollDelta,
-                  hourHeightRef.current,
-                ),
-                hourHeightRef.current,
-              );
-              const duration = Math.min(
-                Math.max(MIN_DRAG_MINUTES, r.originalDuration + deltaMin),
-                maxResizeMinutes(r.originalStartMin),
-              );
-              resizeDurationRef.current = duration;
-              setResizeDuration(duration);
+              resizeToPointer(pointer.y);
             } else if (createDrag) {
               updateCreateAtPointer(pointer.y);
             }
@@ -2176,11 +2667,19 @@ export default function CalendarPage() {
     const strip = track.parentElement!;
 
     function onTouchMove(e: TouchEvent) {
-      // Week view has 7 narrow columns where a horizontal drag reads as an
-      // accidental gesture; don't pan the whole grid between weeks there (use
-      // the header arrows instead). Day view keeps day-to-day swiping.
-      if (viewMode === "week") return;
+      // A wide week view has arrows in its header to step between weeks, and a
+      // sideways drag there is usually an accident. A phone has no arrows, so
+      // it swipes between weeks the way it does between days.
+      if (viewMode === "week" && !isMobile) return;
       if (pinchRef.current || e.touches.length > 1) return;
+      // The finger is moving or resizing an event, or drawing a new one:
+      // sideways then means another day, not another week.
+      if (
+        dragActiveRef.current ||
+        resizeRef.current ||
+        touchCreateRef.current?.active
+      )
+        return;
       const start = swipeTouchRef.current;
       if (!start) return;
       const touch = e.touches[0];
@@ -2204,7 +2703,7 @@ export default function CalendarPage() {
 
     strip.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => strip.removeEventListener("touchmove", onTouchMove);
-  }, [viewMode]);
+  }, [viewMode, isMobile]);
 
   const handleSwipeTouchEnd = useCallback(() => {
     const start = swipeTouchRef.current;
@@ -2461,17 +2960,48 @@ export default function CalendarPage() {
     return () => clearInterval(interval);
   }, []);
 
+  // The agenda's list, from the current moment as a wall date, ticking with
+  // the now indicator.
+  const agenda = useMemo(() => {
+    if (viewMode !== "agenda") return null;
+    const now = new Date(today);
+    now.setHours(0, nowMinutes, 0, 0);
+    return {
+      now,
+      ...trimAgenda(buildAgenda(pages ?? [], now), now, agendaSteps),
+    };
+  }, [viewMode, pages, today, nowMinutes, agendaSteps]);
+  // The list has ended once a longer read found nothing new.
+  const agendaEnded =
+    !!agenda &&
+    !agenda.more &&
+    !!pages &&
+    !isPlaceholderData &&
+    agendaRead.lastCount === pages.length;
+  // With everything it has read on show, the agenda reads a year further, so
+  // "Show more" is there whenever something is left and gone when nothing is.
+  useEffect(() => {
+    if (!agenda || agenda.more || !pages || isPlaceholderData) return;
+    setAgendaRead((read) =>
+      read.lastCount === pages.length || read.days >= AGENDA_MAX_READ_DAYS
+        ? read
+        : { days: read.days + AGENDA_READ_DAYS, lastCount: pages.length },
+    );
+  }, [agenda, pages, isPlaceholderData]);
+
   // An undone event is often on a day that isn't on screen, so say what
   // happened rather than letting the keystroke look like it did nothing.
   const runUndo = useCallback(async () => {
+    dismissScopeOffer();
     const entry = await popUndo();
     if (entry) toast({ message: entry.undoMessage });
-  }, [popUndo, toast]);
+  }, [popUndo, toast, dismissScopeOffer]);
 
   const runRedo = useCallback(async () => {
+    dismissScopeOffer();
     const entry = await popRedo();
     if (entry) toast({ message: entry.redoMessage });
-  }, [popRedo, toast]);
+  }, [popRedo, toast, dismissScopeOffer]);
 
   // A new draft without a drag: the "c" key, and the phone's round button.
   // Land where the user is looking: the next quarter-hour when today is on
@@ -2560,6 +3090,10 @@ export default function CalendarPage() {
           e.preventDefault();
           setViewMode("week");
           break;
+        case "3":
+          e.preventDefault();
+          setViewMode("agenda");
+          break;
       }
     }
 
@@ -2577,6 +3111,10 @@ export default function CalendarPage() {
   const noopHandler = useCallback(() => {}, []);
 
   // ── Render helpers ──
+
+  // Phone: the open event can be stretched from either end.
+  const hasEdgeHandles = (id: string) =>
+    gridUnderSheet && id === (draftEvent ? "__draft__" : previewPageId);
 
   function renderHourLines() {
     return Array.from({ length: TOTAL_HOURS }, (_, hour) => (
@@ -2621,6 +3159,7 @@ export default function CalendarPage() {
             compact={viewMode === "week"}
             isDraft={page.id === "__draft__"}
             selected={page.id === previewPageId}
+            edgeHandles={hasEdgeHandles(page.id)}
           />
         ))}
 
@@ -2741,6 +3280,14 @@ export default function CalendarPage() {
     } else if (createDrag && days.some((d) => isSameDay(d, createDrag.date))) {
       start = createDrag.startMinutes;
       end = createDrag.endMinutes;
+    } else if (
+      isMobile &&
+      resize &&
+      resizeTimes &&
+      days.some((d) => isSameDay(d, resize.day))
+    ) {
+      start = Math.max(0, resizeTimes.startMinutes);
+      end = resizeTimes.startMinutes + resizeTimes.duration;
     } else {
       return [];
     }
@@ -2755,7 +3302,7 @@ export default function CalendarPage() {
     return (
       <div
         ref={isCenter ? gridRef : undefined}
-        className={style.weekGrid}
+        className={clsx(style.weekGrid, !isMobile && style.weekSheet)}
         style={{ height: TOTAL_HOURS * hourHeight }}
         onMouseDown={isCenter ? handleGridMouseDown : undefined}
         onTouchStart={isCenter ? handleGridTouchStart : undefined}
@@ -2801,8 +3348,14 @@ export default function CalendarPage() {
           return (
             <div
               key={i}
-              className={style.weekColumnWrapper}
+              className={clsx(
+                style.weekColumnWrapper,
+                i === openDayIndex && style.weekColumnOpen,
+                isCenter && i === hintDayIndex && style.weekColumnHint,
+              )}
+              style={i === openDayIndex ? { flexGrow: OPEN_DAY_GROW } : undefined}
               data-day-index={isCenter ? i : undefined}
+              {...(isCenter && clickOpensDay && dayHoverProps(i))}
             >
               {Array.from({ length: TOTAL_HOURS }, (_, hour) => (
                 <div
@@ -2838,12 +3391,17 @@ export default function CalendarPage() {
   const viewOptions: { mode: ViewMode; label: string }[] = [
     { mode: "day", label: t("calendar.day", "Day") },
     { mode: "week", label: t("calendar.week", "Week") },
+    { mode: "agenda", label: t("calendar.agenda.label", "Agenda") },
   ];
+  // The agenda runs from now on: no day to step through, no month to pick.
+  const isAgenda = viewMode === "agenda";
+  const agendaHeading = t("calendar.agenda.heading", "Up next");
   // Whether today is already on screen, so "Today" would do nothing.
   const todayShown =
-    viewMode === "week"
+    isAgenda ||
+    (viewMode === "week"
       ? weekDays.some((day) => isSameDay(day, today))
-      : isToday;
+      : isToday);
 
   // Creation from the all-day row follows the hour grid's rule: not while a
   // popover preview is open, nor on the press that closed one.
@@ -2853,9 +3411,30 @@ export default function CalendarPage() {
       previewJustClosedRef.current
     );
 
-  const allDayRow = (days: Date[]) => (
+  // The corner over the hour labels: empty, or the week's number when the
+  // Date & Time settings ask for it.
+  const weekNumber = { number: getWeekNumber(selectedDate) };
+  const weekNumberName = t(
+    "calendar.weekNumber",
+    "Week {{number}}",
+    weekNumber,
+  );
+  const weekCorner = (
+    <div className={style.weekTimeLabelSpacer}>
+      {showWeekNumbers && (
+        <span title={weekNumberName} aria-label={weekNumberName}>
+          {t("calendar.weekNumberShort", "W{{number}}", weekNumber)}
+        </span>
+      )}
+    </div>
+  );
+
+  const allDayRow = (days: Date[], openIndex?: number) => (
     <AllDayRow
       days={days}
+      openIndex={openIndex}
+      hintIndex={hintDayIndex}
+      dayHoverProps={clickOpensDay ? dayHoverProps : undefined}
       pages={allDayPages}
       canCreate={canCreateAllDay}
       onCreate={createAllDayDraft}
@@ -2867,9 +3446,9 @@ export default function CalendarPage() {
   );
 
   return (
-    <div className={style.container}>
+    <div className={clsx(style.container, isAgenda && style.containerAgenda)}>
       <TopActionBarPortal>
-        <div className={style.headerNav}>
+        <div className={clsx(style.headerNav, isAgenda && "hidden!")}>
           <button
             type="button"
             className={style.headerNavButton}
@@ -2894,18 +3473,39 @@ export default function CalendarPage() {
             {isRtl ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
           </button>
         </div>
-        <span
-          className={clsx(style.headerTitle, style.headerTitleDesktop)}
-          data-window-drag
-        >
-          {viewMode === "day"
-            ? formatDate(selectedDate)
-            : formatWeekRange(selectedDate)}
-        </span>
+        {isAgenda ? (
+          <span
+            className={clsx(style.headerTitle, style.headerTitleDesktop)}
+            data-window-drag
+          >
+            {agendaHeading}
+          </span>
+        ) : (
+          <HeaderDatePicker
+            className={style.headerTitle}
+            unit={viewMode === "week" ? "week" : "day"}
+            date={selectedDate}
+            today={today}
+            showWeekNumbers={showWeekNumbers}
+            onSelect={(date) => guardDiscard(() => setSelectedDate(date))}
+          />
+        )}
         {/* Phone: the month. Apple draws a capsule with the short name ("Dec")
             so the bar keeps free room beside "Today"; Material draws it as the
             bar's title, the whole name with a drop-down arrow after it. */}
         <div className={style.monthSlot}>
+          {/* Agenda: no month. Material names the view in the bar; Apple
+              leaves the bar free and the view draws its own large title. */}
+          {isAgenda && (
+            <span
+              className={clsx(
+                style.headerTitle,
+                "hidden material:inline px-1",
+              )}
+            >
+              {agendaHeading}
+            </span>
+          )}
           <button
             type="button"
             className={clsx(
@@ -2913,6 +3513,7 @@ export default function CalendarPage() {
               style.headerTitleMobile,
               style.miniCalTrigger,
               "bar-button w-auto px-4",
+              isAgenda && "hidden!",
             )}
             onClick={() => setMiniCalOpen(true)}
             aria-haspopup="dialog"
@@ -3025,13 +3626,31 @@ export default function CalendarPage() {
         onDragCancel={handleDragCancel}
         autoScroll={false}
       >
-        {viewMode === "day" ? (
+        {isAgenda ? (
+          /* ── Agenda ── */
+          <AgendaView
+            days={agenda?.days ?? []}
+            more={agenda?.more ?? false}
+            ended={agendaEnded}
+            now={agenda?.now ?? today}
+            selectedId={previewPageId}
+            onEventClick={handleEventClick}
+            onToggleDone={handleToggleDone}
+            onDuplicate={(id) => duplicatePage(id, { select: true })}
+            onDelete={handleEventDelete}
+            onShowMore={() => setAgendaSteps((s) => s + 1)}
+            onCreate={createPageAtDefaultTime}
+            onSplitChange={setAgendaSplit}
+            onLeaveSeries={leaveSeries}
+            onRejoinSeries={rejoinSeries}
+          />
+        ) : viewMode === "day" ? (
           /* ── Day View ── */
           <>
             {isMobile ? (
               /* Phone: the week. Apple draws it in one curved card with the
-                 picked day a green pill; Material draws it flat on the page
-                 with the picked day a green circle and a rule under the row.
+                 picked day a grey pill; Material draws it flat on the page
+                 with the picked day a grey circle and a rule under the row.
                  Today is green type, and a dot marks a day that has something
                  on it. */
               <div className={style.weekStrip}>
@@ -3068,7 +3687,7 @@ export default function CalendarPage() {
               </div>
             ) : (
               <div className={style.dayHeader}>
-                <div className={style.weekTimeLabelSpacer} />
+                {weekCorner}
                 <div
                   className={clsx(
                     style.dayHeaderDay,
@@ -3085,12 +3704,12 @@ export default function CalendarPage() {
               </div>
             )}
             {allDayRow(selectedDays)}
-            <div className={style.timeline} ref={timelineRef}>
+            <div className={style.timeline} {...timelineProps}>
               <div
                 className={style.swipeStrip}
                 /* Day view pans between days on a horizontal drag, so the
-                   sidebar's open-drag must keep its hands off this one. The
-                   week-view strip below has no such drag and is left alone. */
+                   sidebar's open-drag must keep its hands off this one. A
+                   drag from the screen's edge still opens the sidebar. */
                 data-drawer-swipe="off"
                 onTouchStart={handleSwipeTouchStart}
                 onTouchEnd={handleSwipeTouchEnd}
@@ -3168,6 +3787,7 @@ export default function CalendarPage() {
                           onToggleDone={handleToggleDone}
                           isDraft={page.id === "__draft__"}
                           selected={page.id === previewPageId}
+                          edgeHandles={hasEdgeHandles(page.id)}
                         />
                       ))}
 
@@ -3233,17 +3853,19 @@ export default function CalendarPage() {
 
                       {/* Resize ghost time label */}
                       {resize &&
-                        resizeDuration !== null &&
+                        resizeTimes &&
                         (() => {
-                          const endMin =
-                            resize.originalStartMin + resizeDuration;
-                          const top = (endMin / 60) * hourHeight;
+                          const edgeMin =
+                            resize.edge === "start"
+                              ? resizeTimes.startMinutes
+                              : resizeTimes.startMinutes + resizeTimes.duration;
+                          const top = (edgeMin / 60) * hourHeight;
                           return (
                             <div
                               className={style.resizeTimeLabel}
                               style={{ top }}
                             >
-                              {formatTime(endMin)}
+                              {formatTime(edgeMin)}
                             </div>
                           );
                         })()}
@@ -3341,36 +3963,62 @@ export default function CalendarPage() {
         ) : (
           /* ── Week View ── */
           <>
-            <div className={style.timeline} ref={timelineRef}>
+            <div className={style.timeline} {...timelineProps}>
               <div className={style.weekHeaderSticky}>
-                <div className={style.weekHeader}>
-                  <div className={style.weekTimeLabelSpacer} />
-                  {weekDays.map((day, i) => (
-                    <button
-                      type="button"
-                      key={i}
-                      className={`${style.weekDayHeader} ${isSameDay(day, today) ? style.weekDayHeaderToday : ""}`}
-                      aria-current={isSameDay(day, today) ? "date" : undefined}
-                      onClick={() =>
-                        guardDiscard(() => {
-                          setSelectedDate(day);
-                          setViewMode("day");
-                        })
-                      }
-                    >
-                      <span className={style.weekDayName}>
-                        {shortDayName(day)}
-                      </span>
-                      <span className={style.weekDayNumber}>
-                        {day.getDate()}
-                      </span>
-                    </button>
-                  ))}
+                <div
+                  className={clsx(
+                    style.weekHeader,
+                    !isMobile && style.weekHeaderSheet,
+                  )}
+                >
+                  {weekCorner}
+                  {weekDays.map((day, i) => {
+                    const open = i === openDayIndex;
+                    const className = clsx(
+                      style.weekDayHeader,
+                      isSameDay(day, today) && style.weekDayHeaderToday,
+                      open && style.weekDayHeaderOpen,
+                      i === hintDayIndex && style.weekDayHeaderHint,
+                    );
+                    const current = isSameDay(day, today) ? "date" : undefined;
+                    const label = (
+                      <>
+                        <span className={style.weekDayName}>
+                          {shortDayName(day)}
+                        </span>
+                        <span className={style.weekDayNumber}>
+                          {day.getDate()}
+                        </span>
+                      </>
+                    );
+                    // On a phone the day names are only labels: every day
+                    // keeps the same width there, so there is none to open.
+                    return isMobile ? (
+                      <div key={i} className={className} aria-current={current}>
+                        {label}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        key={i}
+                        className={className}
+                        style={open ? { flexGrow: OPEN_DAY_GROW } : undefined}
+                        aria-current={current}
+                        aria-pressed={open}
+                        onClick={() => openWeekDay(day)}
+                        {...dayHoverProps(i)}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
-                {allDayRow(weekDays)}
+                {allDayRow(weekDays, openDayIndex)}
               </div>
               <div
                 className={style.swipeStrip}
+                /* Pans between weeks on a phone, as the day strip does. */
+                data-drawer-swipe="off"
                 onTouchStart={handleSwipeTouchStart}
                 onTouchEnd={handleSwipeTouchEnd}
                 onTouchCancel={handleSwipeTouchEnd}
@@ -3412,21 +4060,27 @@ export default function CalendarPage() {
         occurrence={isOccurrence(previewEntry) ? previewEntry : null}
         onOccurrenceReschedule={rescheduleOccurrence}
         onOccurrenceArchive={archiveOccurrence}
+        onOccurrenceLeave={leaveSeries}
+        onOccurrenceRejoin={rejoinSeries}
+        onOccurrenceSplit={splitSeriesFrom}
         anchor={previewAnchor}
         onClose={handlePreviewClose}
         sidebarMode={sidebarMode ?? false}
         onSidebarModeChange={setSidebarMode}
+        notesElsewhere={isAgenda && agendaSplit}
+        overGrid={previewOverGrid}
         onDuplicate={() => {
           if (previewPageId)
             void duplicatePage(previewPageId, { select: true });
         }}
         draft={draftEvent}
-        onDraftDiscard={closePreviewNow}
         onDraftSave={handleDraftSave}
         onDraftScheduleChange={(scheduledAt, duration, allDay) =>
-          setDraftEvent((d) =>
-            d ? { ...d, scheduledAt, duration, allDay: allDay ?? d.allDay } : d,
-          )
+          changeDraft({
+            scheduledAt,
+            duration,
+            ...(allDay !== undefined && { allDay }),
+          })
         }
         onDraftContentChange={setDraftHasContent}
         onArchived={recordArchiveUndo}
@@ -3437,7 +4091,6 @@ export default function CalendarPage() {
           activeDragPage !== null || resize !== null || createDrag !== null
         }
       />
-      {scopeDialog}
     </div>
   );
 }

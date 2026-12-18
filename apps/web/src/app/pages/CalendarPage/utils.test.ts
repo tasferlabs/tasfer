@@ -1,22 +1,81 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  DEVICE_DATE_TIME_PREFS,
+  installDateTimePrefs,
+} from "@/lib/dateTimePreferences";
 import {
   DEFAULT_HOUR_HEIGHT,
   allDayDayCount,
+  buildAgenda,
+  trimAgenda,
   MAX_HOUR_HEIGHT,
   MIN_HOUR_HEIGHT,
   clampDragStartMin,
+  edgeScrollSpeed,
   clampHourHeight,
   clipToDay,
   dayKey,
   eventDayKeys,
+  getMonthWeeks,
+  getWeekNumber,
+  isSameDay,
   layoutAllDayRow,
   layoutCalendarIntervals,
   maxResizeMinutes,
   pageStartMinOnDay,
   pxToMinutes,
+  resizeEvent,
   snapPx,
+  weekTracks,
 } from "./utils";
 import type { ICalendarPage } from "../../api/pages.api";
+
+describe("resizeEvent", () => {
+  it("moves the end in snap steps and keeps the start", () => {
+    expect(resizeEvent("end", 600, 60, 34)).toEqual({
+      startMinutes: 600,
+      duration: 90,
+    });
+    expect(resizeEvent("end", 600, 60, -300).duration).toBe(15);
+    expect(resizeEvent("end", 23 * 60, 30, 300).duration).toBe(60);
+  });
+
+  it("moves the start onto the grid and keeps the end", () => {
+    expect(resizeEvent("start", 600, 60, -34)).toEqual({
+      startMinutes: 570,
+      duration: 90,
+    });
+    expect(resizeEvent("start", 605, 55, -15)).toEqual({
+      startMinutes: 585,
+      duration: 75,
+    });
+  });
+
+  it("keeps the start on its day and before the end", () => {
+    expect(resizeEvent("start", 60, 60, -300)).toEqual({
+      startMinutes: 0,
+      duration: 120,
+    });
+    expect(resizeEvent("start", 600, 60, 300)).toEqual({
+      startMinutes: 645,
+      duration: 15,
+    });
+  });
+
+  it("never stretches an event past midnight beyond a day", () => {
+    expect(resizeEvent("start", 1380, 180, -1380)).toEqual({
+      startMinutes: 120,
+      duration: 1440,
+    });
+  });
+
+  it("leaves an event alone until the drag covers half a step", () => {
+    expect(resizeEvent("start", 607, 10, 5)).toEqual({
+      startMinutes: 607,
+      duration: 10,
+    });
+  });
+});
 
 describe("layoutCalendarIntervals", () => {
   it("keeps separate events at full width", () => {
@@ -200,5 +259,246 @@ describe("all-day row", () => {
     expect(allDayDayCount(3 * 24 * 60)).toBe(3);
     const [span] = layoutAllDayRow([page("a", 2026, 9, 13, 1, 2)], week);
     expect(span.endCol - span.startCol).toBe(1);
+  });
+});
+
+describe("buildAgenda", () => {
+  // Wall dates: the tests run with the default "system" display zone.
+  const at = (day: number, hour: number, minute = 0) =>
+    new Date(2026, 11, day, hour, minute);
+  const entry = (
+    id: string,
+    start: Date,
+    duration: number | null,
+    extra: Partial<ICalendarPage> = {},
+  ) => ({ id, scheduledAt: start.toISOString(), duration, order: 0, ...extra }) as ICalendarPage;
+  const now = at(7, 9, 40);
+  const shape = (pages: ICalendarPage[]) =>
+    buildAgenda(pages, now).map((d) => [
+      d.day.getDate(),
+      d.rows.map((r) =>
+        r.kind === "event" ? r.page.id : r.kind === "gap" ? `gap:${r.minutes}` : "now",
+      ),
+    ]);
+
+  it("shows today with only the now line when nothing is coming", () => {
+    expect(shape([])).toEqual([[7, ["now"]]]);
+  });
+
+  it("drops what has ended and skips days with nothing", () => {
+    expect(
+      shape([
+        entry("done", at(7, 8), 60),
+        entry("later", at(7, 10), 90),
+        entry("thu", at(10, 14), 120),
+      ]),
+    ).toEqual([
+      [7, ["now", "later"]],
+      [10, ["thu"]],
+    ]);
+  });
+
+  it("puts all-day entries above the now line", () => {
+    expect(
+      shape([
+        entry("next", at(7, 10), 30),
+        entry("allday", at(7, 0), 1440, { allDay: true }),
+      ]),
+    ).toEqual([[7, ["allday", "now", "next"]]]);
+  });
+
+  it("leaves the now line out while something runs, and says how far along", () => {
+    const pages = [
+      entry("next", at(7, 13), 30),
+      entry("running", at(7, 9), 90),
+      entry("allday", at(7, 0), 1440, { allDay: true }),
+      entry("overnight", at(6, 23), 12 * 60),
+    ];
+    // The gap is measured from the end of what is running.
+    expect(shape(pages)).toEqual([
+      [7, ["allday", "overnight", "running", "gap:120", "next"]],
+    ]);
+    const events = buildAgenda(pages, now).flatMap((d) =>
+      d.rows.flatMap((r) => (r.kind === "event" ? [r] : [])),
+    );
+    expect(events.map((e) => [e.page.id, e.running])).toEqual([
+      ["allday", null],
+      ["overnight", { progress: 640 / 720, minutesLeft: 80 }],
+      ["running", { progress: 40 / 90, minutesLeft: 50 }],
+      ["next", null],
+    ]);
+  });
+
+  it("keeps the now line after a running task that is already ticked off", () => {
+    expect(
+      shape([
+        entry("ticked", at(7, 9), 60, { task: true, done: true }),
+        entry("next", at(7, 11), 30),
+      ]),
+    ).toEqual([[7, ["ticked", "now", "next"]]]);
+  });
+
+  it("spells out a long gap between two upcoming entries only", () => {
+    expect(
+      shape([
+        entry("a", at(7, 10), 90),
+        entry("b", at(7, 13), 60),
+        entry("c", at(7, 14, 30), 30),
+      ]),
+    ).toEqual([[7, ["now", "a", "gap:90", "b", "c"]]]);
+  });
+
+  it("marks the first entry still to start, skipping a finished task", () => {
+    const days = buildAgenda(
+      [
+        entry("task", at(7, 10), 30, { task: true, done: true }),
+        entry("meeting", at(7, 11), 30),
+        entry("other", at(8, 9), 30),
+      ],
+      now,
+    );
+    const events = days.flatMap((d) =>
+      d.rows.flatMap((r) => (r.kind === "event" ? [r] : [])),
+    );
+    expect(events.map((e) => [e.page.id, e.next, e.startsInMinutes])).toEqual([
+      ["task", false, 20],
+      ["meeting", true, 80],
+      ["other", false, 23 * 60 + 20],
+    ]);
+  });
+
+  describe("trimAgenda", () => {
+    // `now` is Dec 7; day numbers past 31 run on into the months after.
+    const trimmed = (pages: ICalendarPage[], steps = 1) => {
+      const { days, more } = trimAgenda(buildAgenda(pages, now), now, steps);
+      return {
+        ids: days.flatMap((d) =>
+          d.rows.flatMap((r) => (r.kind === "event" ? [r.page.id] : [])),
+        ),
+        more,
+      };
+    };
+    const daily = (count: number, firstDay: number, gap = 1) =>
+      Array.from({ length: count }, (_, i) =>
+        entry(`e${i}`, at(firstDay + i * gap, 12), 30),
+      );
+
+    it("offers nothing more when everything is on show", () => {
+      expect(trimmed([])).toEqual({ ids: [], more: false });
+      expect(trimmed([entry("a", at(7, 10), 30)])).toEqual({
+        ids: ["a"],
+        more: false,
+      });
+    });
+
+    it("reaches past a quiet month until it has enough entries", () => {
+      // One this month, then one every 20 days from 60 days out.
+      const pages = [entry("a", at(7, 10), 30), ...daily(12, 67, 20)];
+      const first = trimmed(pages);
+      expect(first.ids).toHaveLength(8);
+      expect(first.more).toBe(true);
+      const second = trimmed(pages, 2);
+      expect(second.ids).toHaveLength(13);
+      expect(second.more).toBe(false);
+    });
+
+    it("stops a busy month at its days, and says more is ahead", () => {
+      const pages = daily(45, 7);
+      expect(trimmed(pages).ids).toHaveLength(30);
+      expect(trimmed(pages).more).toBe(true);
+      expect(trimmed(pages, 2)).toMatchObject({ more: false });
+    });
+  });
+});
+
+describe("weekTracks", () => {
+  it("gives the open day a wider track and the rest the same one", () => {
+    expect(weekTracks(3, 1)).toBe(
+      "minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr)",
+    );
+  });
+
+  it("keeps every day the same width when none is open", () => {
+    expect(weekTracks(2, -1)).toBe("minmax(0, 1fr) minmax(0, 1fr)");
+  });
+});
+
+describe("getMonthWeeks", () => {
+  it("starts at the week the month's first day is in", () => {
+    const weeks = getMonthWeeks(new Date(2026, 11, 20));
+    expect(weeks[0].some((d) => isSameDay(d, new Date(2026, 11, 1)))).toBe(true);
+  });
+
+  it("always gives six whole weeks, one after the other", () => {
+    for (let month = 0; month < 24; month++) {
+      const days = getMonthWeeks(new Date(2026, month, 1)).flat();
+      expect(days).toHaveLength(42);
+      days.forEach((day, i) => {
+        const expected = new Date(days[0]);
+        expected.setDate(expected.getDate() + i);
+        expect(isSameDay(day, expected)).toBe(true);
+      });
+    }
+  });
+});
+
+describe("getWeekNumber", () => {
+  afterEach(() => installDateTimePrefs(DEVICE_DATE_TIME_PREFS));
+
+  it("counts a Monday week the ISO way", () => {
+    installDateTimePrefs({ ...DEVICE_DATE_TIME_PREFS, weekStart: 1 });
+    expect(getWeekNumber(new Date(2026, 11, 14))).toBe(51);
+    // 2026 opens on a Thursday, so its first days are already week 1…
+    expect(getWeekNumber(new Date(2026, 0, 1))).toBe(1);
+    expect(getWeekNumber(new Date(2025, 11, 29))).toBe(1);
+    // …and it is a long year: 53 weeks, running into January 2027.
+    expect(getWeekNumber(new Date(2026, 11, 31))).toBe(53);
+    expect(getWeekNumber(new Date(2027, 0, 3))).toBe(53);
+    expect(getWeekNumber(new Date(2027, 0, 4))).toBe(1);
+  });
+
+  it("counts a Sunday week from the week 1 January is in", () => {
+    installDateTimePrefs({ ...DEVICE_DATE_TIME_PREFS, weekStart: 0 });
+    expect(getWeekNumber(new Date(2026, 0, 1))).toBe(1);
+    expect(getWeekNumber(new Date(2025, 11, 28))).toBe(1);
+    expect(getWeekNumber(new Date(2026, 0, 4))).toBe(2);
+    expect(getWeekNumber(new Date(2026, 11, 14))).toBe(51);
+    expect(getWeekNumber(new Date(2026, 11, 27))).toBe(1);
+  });
+
+  it("counts a Saturday week from the week 1 January is in", () => {
+    installDateTimePrefs({ ...DEVICE_DATE_TIME_PREFS, weekStart: 6 });
+    expect(getWeekNumber(new Date(2026, 0, 2))).toBe(1);
+    expect(getWeekNumber(new Date(2026, 0, 3))).toBe(2);
+    expect(getWeekNumber(new Date(2026, 11, 26))).toBe(1);
+  });
+});
+
+describe("edgeScrollSpeed", () => {
+  // A day shown from 200 to 800, with an 80px edge and 20px a frame at most.
+  const speed = (y: number, pressY: number) =>
+    edgeScrollSpeed(y, pressY, 200, 800, 80, 20);
+
+  it("scrolls faster the deeper the pointer is in an edge", () => {
+    expect(speed(500, 500)).toBe(0);
+    expect(speed(240, 500)).toBe(-10);
+    expect(speed(150, 500)).toBe(-20);
+    expect(speed(760, 500)).toBe(10);
+    expect(speed(900, 500)).toBe(20);
+  });
+
+  it("holds still while a press that began in an edge has not moved", () => {
+    expect(speed(230, 230)).toBe(0);
+    expect(speed(224, 230)).toBe(0);
+    expect(speed(236, 230)).toBe(0);
+    expect(speed(770, 770)).toBe(0);
+    expect(speed(776, 770)).toBe(0);
+  });
+
+  it("starts gently once that press heads for its edge", () => {
+    expect(speed(218, 230)).toBe(-1);
+    expect(speed(782, 770)).toBe(1);
+    // The other edge is untouched by where the press began.
+    expect(speed(760, 230)).toBe(10);
   });
 });

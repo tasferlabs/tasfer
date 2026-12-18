@@ -574,7 +574,7 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
       <div
         dir="ltr"
         className={cn(
-          "surface-well chrome-text-sm rounded-(--radius-control) px-3.5 py-3 text-start font-mono leading-[1.6] tracking-[0.06em] break-all mobile:rounded-[22px] mobile:px-4 material:mx-4 material:rounded-(--radius-field) material:border material:border-edge material:bg-transparent material:shadow-none",
+          "surface-well chrome-text-sm rounded-(--radius-control) px-3.5 py-3 text-start font-mono select-text leading-[1.6] tracking-[0.06em] break-all mobile:rounded-[22px] mobile:px-4 material:mx-4 material:rounded-(--radius-field) material:border material:border-edge material:bg-transparent material:shadow-none",
           expired ? "text-muted-foreground" : "text-foreground",
         )}
       >

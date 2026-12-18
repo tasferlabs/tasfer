@@ -11,16 +11,29 @@ import {
 } from "@/components/ui/context-menu";
 import type { ICalendarPage } from "../../api/pages.api";
 import { TitlePreview } from "../../TitlePreview";
-import { DoneBox } from "./EventCard";
-import { formatDate, layoutAllDayRow, type AllDaySpan } from "./utils";
+import useMobileLayout from "../../hooks/useMobileLayout";
+import { DoneBox, TaskIcon } from "./EventCard";
+import {
+  formatDate,
+  layoutAllDayRow,
+  weekTracks,
+  type AllDaySpan,
+} from "./utils";
 import style from "./CalendarPage.module.css";
 
 /**
  * The row above the hour grid where all-day events sit, one column per day in
  * view. A click on an empty part of a day starts a new all-day event there.
+ *
+ * A phone has no room to spare for an empty row: there it shows only when a
+ * day in view has an all-day event, and a new one starts from the new-page
+ * button and the sheet's all-day switch.
  */
 export function AllDayRow({
   days,
+  openIndex = -1,
+  hintIndex = -1,
+  dayHoverProps,
   pages,
   canCreate,
   onCreate,
@@ -30,6 +43,15 @@ export function AllDayRow({
   onToggleDone,
 }: {
   days: Date[];
+  /** The day of the week that is open wide, or -1 for none. */
+  openIndex?: number;
+  /** The day under the mouse that a click on the grid would open, or -1. */
+  hintIndex?: number;
+  /** Lets a day's cell light the rest of its day while the mouse is on it. */
+  dayHoverProps?: (index: number) => {
+    onPointerEnter: (e: React.PointerEvent) => void;
+    onPointerLeave: () => void;
+  };
   pages: ICalendarPage[];
   /** Read when the press starts, before a click outside closes an open preview. */
   canCreate: () => boolean;
@@ -45,14 +67,22 @@ export function AllDayRow({
   // Whether the press that ends in a click may create. A press that closes the
   // open preview only dismisses it, as it does on the hour grid.
   const createArmedRef = useRef(false);
+  const { isMobile } = useMobileLayout();
+
+  if (isMobile && spans.length === 0) return null;
 
   return (
-    <div className={style.allDayRow}>
+    <div
+      className={clsx(
+        style.allDayRow,
+        days.length === 1 && style.allDayRowOneDay,
+      )}
+    >
       <div className={style.allDayLabel}>{t("calendar.allDay", "All day")}</div>
       <div
         className={style.allDayGrid}
         style={{
-          gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
+          gridTemplateColumns: weekTracks(days.length, openIndex),
           gridTemplateRows: `repeat(${Math.max(1, laneCount)}, auto)`,
         }}
       >
@@ -60,10 +90,15 @@ export function AllDayRow({
           <button
             key={i}
             type="button"
-            className={style.allDayCell}
+            className={clsx(
+              style.allDayCell,
+              i === openIndex && style.allDayCellOpen,
+              i === hintIndex && style.allDayCellHint,
+            )}
             style={{ gridColumn: i + 1, gridRow: "1 / -1" }}
             aria-label={`${t("calendar.newAllDayPage", "New all-day page")}, ${formatDate(day)}`}
             title={t("calendar.newAllDayPage", "New all-day page")}
+            {...dayHoverProps?.(i)}
             onPointerDown={() => {
               createArmedRef.current = canCreate();
             }}
@@ -105,6 +140,7 @@ function AllDayChip({
   onToggleDone: (pageId: string) => void;
 }) {
   const { t } = useTranslation();
+  const { isMobile } = useMobileLayout();
   const { page } = span;
   const isDraft = page.id === "__draft__";
   const isTask = page.task && !isDraft;
@@ -143,7 +179,12 @@ function AllDayChip({
       }}
       onClick={open}
     >
-      {isTask && <DoneBox done={done} label={doneLabel} />}
+      {isTask &&
+        (isMobile ? (
+          <TaskIcon done={done} />
+        ) : (
+          <DoneBox done={done} label={doneLabel} />
+        ))}
       {isDraft ? null : (
         <TitlePreview
           title={page.title}

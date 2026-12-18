@@ -64,7 +64,11 @@ import { nanoid } from "nanoid";
 // which crashes the engine when it runs inside the SharedWorker (Phase 2).
 // Worker-safe itself (deep imports only) — derives the title columns from
 // blocks; the doc's op log is the source of truth for titles.
-import { deriveTitles, extractBodyText } from "../lib/pageTitle";
+import {
+  deriveExcerpt,
+  deriveTitles,
+  extractBodyText,
+} from "../lib/pageTitle";
 import { appDataSchema } from "../appDataSchema";
 import { collectAssetRefs } from "@tasfer/editor";
 import { AssetPrefetcher } from "./asset-prefetch";
@@ -312,6 +316,7 @@ type CalendarRow = {
   id: string;
   title: string;
   title_md: string;
+  excerpt: string | null;
   parent_id: string | null;
   order: number;
   color: string | null;
@@ -345,6 +350,7 @@ function calendarItemBase(
   return {
     title: r.title,
     titleMd: r.title_md,
+    excerpt: r.excerpt ?? "",
     parentId: r.parent_id,
     order: r.order,
     color: r.color,
@@ -356,6 +362,7 @@ function calendarItemBase(
     seriesId: null,
     occurrenceStart: null,
     seriesStart: null,
+    ownSchedule: false,
     task: r.task === 1,
     done: r.done === 1,
     createdAt: r.created_at,
@@ -548,6 +555,7 @@ const SCHEMA_SQL = `
     title         TEXT NOT NULL DEFAULT '',
     title_md      TEXT NOT NULL DEFAULT '',
     body_text     TEXT,
+    excerpt       TEXT,
     parent_id     TEXT,
     "order"       REAL NOT NULL DEFAULT 0,
     space_id      TEXT,
@@ -730,6 +738,12 @@ export class Engine implements Platform {
     // un-derived row (NULL) from a genuinely empty page ('').
     if (!cols.some((c) => c.name === "body_text")) {
       await this.driver.db.exec("ALTER TABLE pages ADD COLUMN body_text TEXT");
+    }
+    // pages.excerpt — the start of the page's text beyond its title, a local
+    // cache like body_text (see deriveExcerpt) that lists show under a title.
+    // NULL until derived, so the backfill can find the rows that predate it.
+    if (!cols.some((c) => c.name === "excerpt")) {
+      await this.driver.db.exec("ALTER TABLE pages ADD COLUMN excerpt TEXT");
     }
     // pages.recurrence / recurrence_start — repeating events (see
     // platform/recurrence.ts). Replicated as page_set fields.
@@ -4292,6 +4306,7 @@ export class Engine implements Platform {
         title: string;
         title_md: string;
         body_text: string | null;
+        excerpt: string | null;
         task: number;
         done: number;
         color: string | null;
@@ -4303,7 +4318,7 @@ export class Engine implements Platform {
         recurrence: string | null;
         recurrence_start: string | null;
       }>(
-        `SELECT title, title_md, body_text, task, done, color, scheduled_at,
+        `SELECT title, title_md, body_text, excerpt, task, done, color, scheduled_at,
                 duration, all_day, parent_id, recurrence_id, recurrence,
                 recurrence_start
            FROM pages WHERE id = ?`,
@@ -4343,16 +4358,17 @@ export class Engine implements Platform {
       // page shows correctly in the list immediately, without waiting for the
       // async title re-derive.
       await this.driver.db.mutate(
-        `INSERT INTO pages (id, title, title_md, body_text, parent_id, "order",
-                            space_id, task, done, color, scheduled_at, duration,
-                            all_day, recurrence_id, recurrence,
+        `INSERT INTO pages (id, title, title_md, body_text, excerpt, parent_id,
+                            "order", space_id, task, done, color, scheduled_at,
+                            duration, all_day, recurrence_id, recurrence,
                             recurrence_start, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           newId,
           s.title,
           s.title_md,
           s.body_text,
+          s.excerpt,
           input.parentId,
           order,
           input.spaceId,
@@ -4577,10 +4593,12 @@ export class Engine implements Platform {
           id: string;
           title: string;
           title_md: string;
+          excerpt: string | null;
           recurrence_id: string;
           recurrence_start: string;
         }>(
-          `SELECT id, title, title_md, recurrence_id, recurrence_start FROM pages
+          `SELECT id, title, title_md, excerpt, recurrence_id, recurrence_start
+           FROM pages
            WHERE recurrence_id IN (${marks}) AND recurrence_start IS NOT NULL
            AND archived_at IS NULL ORDER BY id`,
           ids,
@@ -4638,6 +4656,7 @@ export class Engine implements Platform {
               pageId: n?.id ?? row.id,
               title: n?.title ?? row.title,
               titleMd: n?.title_md ?? row.title_md,
+              excerpt: n ? (n.excerpt ?? "") : (row.excerpt ?? ""),
               scheduledAt,
               duration,
               allDay:
@@ -4652,6 +4671,11 @@ export class Engine implements Platform {
               seriesId: row.id,
               occurrenceStart: key,
               seriesStart: row.scheduled_at,
+              ownSchedule:
+                !!o &&
+                (o.scheduled_at !== null ||
+                  o.duration !== null ||
+                  o.all_day !== null),
               path,
             });
           }
@@ -4703,10 +4727,11 @@ export class Engine implements Platform {
         title: string;
         title_md: string;
         body_text: string | null;
+        excerpt: string | null;
         space_id: string | null;
         task: number;
       }>(
-        "SELECT title, title_md, body_text, space_id, task FROM pages WHERE id = ?",
+        "SELECT title, title_md, body_text, excerpt, space_id, task FROM pages WHERE id = ?",
         [seriesId],
       );
       invariant(series, "forkOccurrence: series not found");
@@ -4729,15 +4754,16 @@ export class Engine implements Platform {
       // the occurrence's time comes from the series and its overrides. A
       // task's notes are a task too, kept out of the tree like the series.
       await this.driver.db.mutate(
-        `INSERT INTO pages (id, title, title_md, body_text, parent_id, "order",
-                            space_id, task, recurrence_id, recurrence_start,
-                            created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO pages (id, title, title_md, body_text, excerpt, parent_id,
+                            "order", space_id, task, recurrence_id,
+                            recurrence_start, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           series.title,
           series.title_md,
           series.body_text,
+          series.excerpt,
           seriesId,
           order,
           series.space_id,
@@ -4784,12 +4810,14 @@ export class Engine implements Platform {
     splitSeries: async (
       seriesId: string,
       occurrenceStart: string,
+      reuseId?: string,
     ): Promise<string> => {
       const key = occurrenceKey(occurrenceStart);
       const [row] = await this.driver.db.query<{
         title: string;
         title_md: string;
         body_text: string | null;
+        excerpt: string | null;
         parent_id: string | null;
         order: number;
         space_id: string | null;
@@ -4800,7 +4828,7 @@ export class Engine implements Platform {
         recurrence: string | null;
         task: number;
       }>(
-        `SELECT title, title_md, body_text, parent_id, "order", space_id, color,
+        `SELECT title, title_md, body_text, excerpt, parent_id, "order", space_id, color,
                 scheduled_at, duration, all_day, recurrence, task
            FROM pages WHERE id = ?`,
         [seriesId],
@@ -4811,6 +4839,12 @@ export class Engine implements Platform {
       // Splitting at the first occurrence leaves nothing before it: the
       // series itself is "this and following".
       if (key <= occurrenceKey(row.scheduled_at)) return seriesId;
+      // Also the guard against splitting twice at one date, which would leave
+      // two later series on top of each other.
+      invariant(
+        expandOccurrences(row.scheduled_at, rule, key, key).length > 0,
+        "splitSeries: the series has no occurrence there",
+      );
 
       const nextRule = { ...rule };
       if (rule.count !== null) {
@@ -4820,50 +4854,57 @@ export class Engine implements Platform {
         );
       }
 
-      const newId = nanoid(10);
-      const now = new Date().toISOString();
-      // Right after the old series among its siblings.
-      const order = row.order + 0.5;
-      await this.driver.db.mutate(
-        `INSERT INTO pages (id, title, title_md, body_text, parent_id, "order",
-                            space_id, task, color, scheduled_at, duration,
-                            all_day, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          newId,
-          row.title,
-          row.title_md,
-          row.body_text,
-          row.parent_id,
-          order,
-          row.space_id,
-          row.task,
-          row.color,
-          key,
-          row.duration,
-          row.all_day,
-          now,
-          now,
-        ],
-      );
-      const contentOps = await this.reoriginateContent(seriesId, newId);
-      if (contentOps.length > 0) {
-        await this.insertOpsBatch(newId, contentOps, Date.now());
-      }
-      if (row.space_id) {
-        await this.emitSpaceOp(row.space_id, {
-          op: "page_add",
-          pageId: newId,
-          parentId: row.parent_id,
-          order,
-          task: row.task === 1,
-          color: row.color ?? undefined,
-          scheduledAt: key,
-          duration: row.duration,
-          allDay: row.all_day === null ? null : row.all_day === 1,
-        });
+      const newId = reuseId ?? nanoid(10);
+      if (reuseId) {
+        // Splitting again after `joinSeries` took the split back: the later
+        // series comes back from the archive as it was, under the same id.
+        await this.pages.restore(reuseId);
+      } else {
+        const now = new Date().toISOString();
+        // Right after the old series among its siblings.
+        const order = row.order + 0.5;
+        await this.driver.db.mutate(
+          `INSERT INTO pages (id, title, title_md, body_text, excerpt, parent_id,
+                              "order", space_id, task, color, scheduled_at,
+                              duration, all_day, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            newId,
+            row.title,
+            row.title_md,
+            row.body_text,
+            row.excerpt,
+            row.parent_id,
+            order,
+            row.space_id,
+            row.task,
+            row.color,
+            key,
+            row.duration,
+            row.all_day,
+            now,
+            now,
+          ],
+        );
+        const contentOps = await this.reoriginateContent(seriesId, newId);
         if (contentOps.length > 0) {
-          this.replicator?.pushPageOps(row.space_id, newId, contentOps);
+          await this.insertOpsBatch(newId, contentOps, Date.now());
+        }
+        if (row.space_id) {
+          await this.emitSpaceOp(row.space_id, {
+            op: "page_add",
+            pageId: newId,
+            parentId: row.parent_id,
+            order,
+            task: row.task === 1,
+            color: row.color ?? undefined,
+            scheduledAt: key,
+            duration: row.duration,
+            allDay: row.all_day === null ? null : row.all_day === 1,
+          });
+          if (contentOps.length > 0) {
+            this.replicator?.pushPageOps(row.space_id, newId, contentOps);
+          }
         }
       }
       await this.pages.update({
@@ -4873,37 +4914,7 @@ export class Engine implements Platform {
 
       // Both series share the rule and clock time, so occurrences from the
       // split on carry the same keys: their changes and notes move over as is.
-      const overrides = await this.driver.db.query<OccurrenceRow>(
-        "SELECT * FROM page_occurrences WHERE page_id = ? AND original_start >= ?",
-        [seriesId, key],
-      );
-      for (const o of overrides) {
-        for (const [field, value] of occurrenceRowFields(o)) {
-          await this.setOccurrenceField(
-            row.space_id,
-            newId,
-            o.original_start,
-            field,
-            value,
-          );
-          await this.setOccurrenceField(
-            row.space_id,
-            seriesId,
-            o.original_start,
-            field,
-            null,
-          );
-        }
-      }
-      const forks = await this.driver.db.query<{ id: string }>(
-        `SELECT id FROM pages WHERE recurrence_id = ? AND recurrence_start >= ?
-         AND archived_at IS NULL`,
-        [seriesId, key],
-      );
-      for (const f of forks) {
-        await this.setPageFields(row.space_id, f.id, { recurrenceId: newId });
-        await this.pages.move({ id: f.id, parentId: newId });
-      }
+      await this.moveOccurrences(row.space_id, seriesId, newId, key);
 
       await this.pages.update({
         id: seriesId,
@@ -4911,6 +4922,31 @@ export class Engine implements Platform {
       });
       if (row.space_id) this.notifySpaceChange(row.space_id);
       return newId;
+    },
+
+    joinSeries: async (
+      seriesId: string,
+      laterId: string,
+      recurrence: string | null,
+    ): Promise<void> => {
+      if (seriesId === laterId) return;
+      const spaceId = await this.getPageSpaceId(seriesId);
+      await this.moveOccurrences(spaceId, laterId, seriesId, "");
+      // A page someone filed under the later series since the split must not
+      // be archived along with it.
+      const children = await this.driver.db.query<{ id: string }>(
+        `SELECT id FROM pages WHERE parent_id = ? AND archived_at IS NULL
+         ORDER BY "order"`,
+        [laterId],
+      );
+      for (const c of children) {
+        await this.pages.move({ id: c.id, parentId: seriesId });
+      }
+      await this.pages.update({ id: seriesId, recurrence });
+      // Archived, not erased: what was written in it since the split stays in
+      // the Timeline, and `splitSeries` can bring it back under the same id.
+      await this.pages.delete(laterId);
+      if (spaceId) this.notifySpaceChange(spaceId);
     },
 
     versions: async (pageId: string): Promise<PageVersion[]> => {
@@ -5562,37 +5598,57 @@ export class Engine implements Platform {
   private async refreshDerivedTitlesFromBlocks(
     pageId: string,
     blocks: import("@tasfer/editor/serlization/loadPage").Block[],
-  ): Promise<void> {
+    /** Leave the space listeners alone; the caller tells them once at the end. */
+    quiet = false,
+  ): Promise<string | null> {
     const { title, titleMd } = deriveTitles(blocks);
     const bodyText = extractBodyText(blocks);
+    const excerpt = deriveExcerpt(blocks);
     const rows = await this.driver.db.query<{
       title: string;
       title_md: string;
       body_text: string | null;
+      excerpt: string | null;
       space_id: string | null;
-    }>("SELECT title, title_md, body_text, space_id FROM pages WHERE id = ?", [
-      pageId,
-    ]);
-    if (rows.length === 0) return;
-    const titleChanged =
-      rows[0].title !== title || rows[0].title_md !== titleMd;
-    const bodyChanged = rows[0].body_text !== bodyText;
-    if (!titleChanged && !bodyChanged) return;
-
-    await this.driver.db.mutate(
-      "UPDATE pages SET title = ?, title_md = ?, body_text = ?, updated_at = ? WHERE id = ?",
-      [title, titleMd, bodyText, new Date().toISOString(), pageId],
+    }>(
+      "SELECT title, title_md, body_text, excerpt, space_id FROM pages WHERE id = ?",
+      [pageId],
     );
-    // Only the title columns are list-visible, so a body-only change (typing in
-    // the document) refreshes the search index without churning the sidebar.
-    if (titleChanged && rows[0].space_id)
-      this.notifySpaceChange(rows[0].space_id);
+    if (rows.length === 0) return null;
+    const row = rows[0];
+    const titleChanged = row.title !== title || row.title_md !== titleMd;
+    const bodyChanged = row.body_text !== bodyText;
+    const excerptChanged = row.excerpt !== excerpt;
+    if (!titleChanged && !bodyChanged && !excerptChanged) return null;
+
+    // A column still NULL is being filled in for the first time (a page from
+    // before it existed), which is no edit: the page keeps its updated_at, so
+    // the backfill does not make every old page look just edited.
+    const edited =
+      titleChanged ||
+      (bodyChanged && row.body_text !== null) ||
+      (excerptChanged && row.excerpt !== null);
+    await this.driver.db.mutate(
+      edited
+        ? "UPDATE pages SET title = ?, title_md = ?, body_text = ?, excerpt = ?, updated_at = ? WHERE id = ?"
+        : "UPDATE pages SET title = ?, title_md = ?, body_text = ?, excerpt = ? WHERE id = ?",
+      edited
+        ? [title, titleMd, bodyText, excerpt, new Date().toISOString(), pageId]
+        : [title, titleMd, bodyText, excerpt, pageId],
+    );
+    // The title and the excerpt are what lists show. Typing further down a
+    // long page changes only the search text, which refreshes without
+    // churning the lists.
+    if (!(titleChanged || excerptChanged) || !row.space_id) return null;
+    if (!quiet) this.notifySpaceChange(row.space_id);
+    return row.space_id;
   }
 
   /**
-   * One-time (per page) backfill of pages.body_text for the local search index.
-   * body_text is NULL on rows that predate the column, so rebuild each such
-   * page's blocks from its op log and derive the text. Runs in the background
+   * One-time (per page) backfill of pages.body_text for the local search index,
+   * and of pages.excerpt for the lists. Each is NULL on rows that predate its
+   * column, so rebuild each such page's blocks from its op log and derive the
+   * text. Runs in the background
    * off init so it never blocks startup, and is naturally idempotent: only NULL
    * rows are touched, and pages with no content ops get '' so an empty page is
    * not rescanned every boot. Existing title columns are unaffected — the write
@@ -5600,26 +5656,36 @@ export class Engine implements Platform {
    */
   private async backfillBodyText(): Promise<void> {
     const rows = await this.driver.db.query<{ id: string }>(
-      "SELECT id FROM pages WHERE body_text IS NULL",
+      "SELECT id FROM pages WHERE body_text IS NULL OR excerpt IS NULL",
     );
+    // Lists are told once per space at the end, not once per page.
+    const changed = new Set<string>();
     for (const { id } of rows) {
       try {
         const rebuilt = await this.rebuildBlocksFromOps(id);
         if (rebuilt) {
-          await this.refreshDerivedTitlesFromBlocks(id, rebuilt.blocks);
+          const space = await this.refreshDerivedTitlesFromBlocks(
+            id,
+            rebuilt.blocks,
+            true,
+          );
+          if (space) changed.add(space);
         }
-        // rebuildBlocksFromOps returns null for a page with no content ops;
-        // refreshDerivedTitlesFromBlocks leaves body_text NULL when it writes
-        // an empty page, so pin the NULL rows that remain to '' — this is the
-        // one place that distinction is resolved, keeping backfill idempotent.
+        // rebuildBlocksFromOps returns null for a page with no content ops,
+        // so nothing above wrote it; pin the NULL columns that remain to '' —
+        // this is the one place that distinction is resolved, keeping
+        // backfill idempotent.
         await this.driver.db.mutate(
-          "UPDATE pages SET body_text = '' WHERE id = ? AND body_text IS NULL",
+          `UPDATE pages SET body_text = COALESCE(body_text, ''),
+                            excerpt = COALESCE(excerpt, '')
+           WHERE id = ? AND (body_text IS NULL OR excerpt IS NULL)`,
           [id],
         );
       } catch (err) {
         console.warn("[Engine] body_text backfill failed for", id, err);
       }
     }
+    for (const space of changed) this.notifySpaceChange(space);
   }
 
   /**
@@ -6008,6 +6074,49 @@ export class Engine implements Platform {
       [parentId],
     );
     return (row?.max_order ?? 0) + 1;
+  }
+
+  /**
+   * Hand one series' per-occurrence changes and notes pages, from the key
+   * `fromKey` on, to another series with the same dates.
+   */
+  private async moveOccurrences(
+    spaceId: string | null,
+    fromId: string,
+    toId: string,
+    fromKey: string,
+  ): Promise<void> {
+    const overrides = await this.driver.db.query<OccurrenceRow>(
+      "SELECT * FROM page_occurrences WHERE page_id = ? AND original_start >= ?",
+      [fromId, fromKey],
+    );
+    for (const o of overrides) {
+      for (const [field, value] of occurrenceRowFields(o)) {
+        await this.setOccurrenceField(
+          spaceId,
+          toId,
+          o.original_start,
+          field,
+          value,
+        );
+        await this.setOccurrenceField(
+          spaceId,
+          fromId,
+          o.original_start,
+          field,
+          null,
+        );
+      }
+    }
+    const forks = await this.driver.db.query<{ id: string }>(
+      `SELECT id FROM pages WHERE recurrence_id = ? AND recurrence_start >= ?
+       AND archived_at IS NULL`,
+      [fromId, fromKey],
+    );
+    for (const f of forks) {
+      await this.setPageFields(spaceId, f.id, { recurrenceId: toId });
+      await this.pages.move({ id: f.id, parentId: toId });
+    }
   }
 
   /**

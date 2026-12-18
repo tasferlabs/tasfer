@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/tooltip";
 import {
   createDoc,
+  titleBlockIndex,
   type Block,
   type Doc,
   type EditorTheme,
@@ -27,6 +28,8 @@ import {
 import {
   cleanSnapshotForSave,
   extractTitleFromBlocks,
+  getBlockTextLength,
+  isTextualBlock,
 } from "@tasfer/editor/internal";
 import { deriveTitles } from "@/lib/pageTitle";
 import {
@@ -71,10 +74,9 @@ import {
   ListTodo,
   Repeat,
   Search,
-  Square,
-  SquareCheck,
   Sun,
   Type,
+  Unlink2,
   X,
 } from "lucide-react";
 import { DateTime } from "luxon";
@@ -84,7 +86,6 @@ import { useTranslation } from "react-i18next";
 import i18next from "i18next";
 import { Link } from "react-router-dom";
 import {
-  forkOccurrence,
   useDeletePage,
   updatePage as updatePageApi,
   useGetPage,
@@ -98,11 +99,14 @@ import { SpaceSelect } from "../../components/SpaceSelect";
 import { useSidebarPanel } from "../../contexts/SidebarPanelContext";
 import { useSpaces } from "../../contexts/SpaceContext";
 import { useDebouncedSave } from "../../hooks/useDebouncedSave";
+import { useOwnNotes } from "./useOwnNotes";
 import useMobileLayout from "../../hooks/useMobileLayout";
 import usePhoneLook from "../../hooks/usePhoneLook";
+import useResponsive from "../../hooks/useResponsive";
+import useSidebar from "../../hooks/useSidebar";
 import { MountedEditor } from "../../MountedEditor";
 import { TitleEditor } from "../../TitleEditor";
-import { appSchema, type AppMountedEditor } from "../../../editorSchema";
+import { appSchema, type AppTasferEditor } from "../../../editorSchema";
 import { DraftParentSearch, DraftTagPicker } from "./DraftTagPicker";
 import type { PageFrontier } from "@/platform/types";
 import type { DraftEvent } from "./CalendarPage";
@@ -113,13 +117,23 @@ import {
   formatEventTime,
   zonedWallDate,
 } from "./utils";
+import { remindersSupported } from "@/reminders/delivery";
 import { DraftReminderRow, ReminderRow } from "@/reminders/ReminderRow";
-import type { ReminderSetting } from "@/reminders/reminders";
+import { reminderPrefKey, type ReminderSetting } from "@/reminders/reminders";
 import { RepeatRow } from "./RepeatRow";
-import type {
-  ChangeMessages,
-  EntryScheduleChange,
+import { seriesWording } from "./recurrenceLabels";
+import { ScopeMenu } from "./ScopeMenu";
+import {
+  isFirstOccurrence,
+  isOccurrence,
+  isOnItsOwn,
+  type ChangeMessages,
+  type EntryScheduleChange,
+  type RescheduleOptions,
+  type SeriesScope,
 } from "./useOccurrenceActions";
+import { DoneBox } from "./EventCard";
+import { readEditorTokens } from "../../../editorTheme";
 import style from "./CalendarPage.module.css";
 
 const DEFAULT_WIDTH = 340;
@@ -131,7 +145,21 @@ const GAP = 8;
 // 6px gutter, then 8px past the column's edge.
 const ANCHOR_GAP = 14;
 const POPOVER_AUTO_TOP_GAP = 72;
+// Phone task sheet: where the text card's text starts, past the tick box (16px,
+// the box, then a gap).
+const SHEET_TICK_GUTTER = 50;
+// Phone task sheet: how far a scroll takes the title's first line out of view.
+const SHEET_TITLE_GONE = 44;
 const DRAG_OUT_BUFFER = 40;
+
+/** Whether the title is empty, and no other line of the page is. */
+function isOnlyTitleBlank(doc: Pick<Doc, "getRawBlocks">): boolean {
+  const blocks = doc.getRawBlocks();
+  const blank = blocks.filter(
+    (b) => !b.deleted && isTextualBlock(b) && getBlockTextLength(b) === 0,
+  );
+  return blank.length === 1 && blank[0] === blocks[titleBlockIndex(blocks)];
+}
 
 /** Makes a phone drawer as tall as what is in it (see `PhoneSheet`). */
 const DRAWER_FIT_CONTENT =
@@ -245,18 +273,81 @@ export interface ScheduleFields {
   allDay?: boolean | null;
 }
 
+/**
+ * The convert row while it is off. With a mouse, the whole row says why on
+ * hover; a touch tablet has no hover, so there an info button says it on tap.
+ * The phone sheet does not use this: it writes the reason under the label.
+ */
+function BlockedConvertRow({
+  label,
+  reason,
+}: {
+  label: string;
+  reason: string;
+}) {
+  const isCoarse = useResponsive("(pointer: coarse)");
+  const [open, setOpen] = useState(false);
+
+  // A press closes a tooltip by default. Here it is what asks for the reason.
+  const handlePress = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setOpen(true);
+  };
+
+  return (
+    <TooltipProvider delayDuration={isCoarse ? 0 : 300}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        {isCoarse ? (
+          <div className={style.previewRow}>
+            <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
+            <button type="button" className={style.previewRowText} disabled>
+              {label}
+            </button>
+            <TooltipTrigger onClick={handlePress} asChild>
+              <button
+                type="button"
+                className={style.previewTaskInfoIcon}
+                aria-label={reason}
+              >
+                <Info aria-hidden />
+              </button>
+            </TooltipTrigger>
+          </div>
+        ) : (
+          <TooltipTrigger onClick={handlePress} asChild>
+            {/* Not `disabled`: that would also take away hover and focus. */}
+            <button
+              type="button"
+              className={cn(style.previewRow, style.previewRowBlocked)}
+              aria-disabled
+            >
+              <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
+              <span className={style.previewRowText}>{label}</span>
+            </button>
+          </TooltipTrigger>
+        )}
+        <TooltipContent>{reason}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 export function EventPreview({
   pageId,
   occurrence = null,
   onOccurrenceReschedule,
   onOccurrenceArchive,
+  onOccurrenceLeave,
+  onOccurrenceRejoin,
+  onOccurrenceSplit,
   anchor,
   onClose,
   sidebarMode,
   onSidebarModeChange,
+  notesElsewhere = false,
+  overGrid = false,
   onDuplicate,
   draft,
-  onDraftDiscard,
   onDraftSave,
   onDraftScheduleChange,
   onDraftContentChange,
@@ -270,28 +361,43 @@ export function EventPreview({
   /**
    * Set when the preview shows one occurrence of a repeating event. `pageId`
    * is then the page holding its notes: its own, or the series' until someone
-   * writes into it. Schedule edits and archiving go to the host, which asks
-   * which occurrences they cover.
+   * writes into it. Schedule edits and archiving go to the host, with what
+   * the panel's scope menu says they cover.
    */
   occurrence?: ICalendarPage | null;
   onOccurrenceReschedule?: (
     entry: ICalendarPage,
     change: EntryScheduleChange,
     messages: ChangeMessages,
+    options?: RescheduleOptions,
   ) => Promise<void>;
   onOccurrenceArchive?: (entry: ICalendarPage) => Promise<void>;
+  /** Take the previewed occurrence out of its series, or put it back. */
+  onOccurrenceLeave?: (entry: ICalendarPage) => Promise<void>;
+  onOccurrenceRejoin?: (entry: ICalendarPage) => Promise<void>;
+  /** Make it and the later ones a series of their own. Returns its id. */
+  onOccurrenceSplit?: (entry: ICalendarPage) => Promise<string>;
   anchor: DOMRect | null;
   // Requests a close. The host confirms before dropping an in-progress draft, so
   // every dismissal affordance here can call it unconditionally.
   onClose: () => void;
   sidebarMode: boolean;
   onSidebarModeChange: (mode: boolean) => void;
+  /**
+   * The entry's notes are already open somewhere else on screen (the agenda's
+   * side page), so the desktop preview is only its rows: one page is never
+   * open in two editors at once.
+   */
+  notesElsewhere?: boolean;
+  /**
+   * Phone: the sheet stands over the hour grid, with the event drawn on it. It
+   * opens half way and leaves the grid usable, so the event can be moved and
+   * resized there while its sheet is open.
+   */
+  overGrid?: boolean;
   // Duplicate the currently-previewed event into a new page and select it.
   onDuplicate?: (pageId: string) => void;
   draft?: DraftEvent | null;
-  // Drops the draft without confirming — for the footer's Cancel, where the
-  // discard is the user's stated intent.
-  onDraftDiscard?: () => void;
   onDraftSave?: (
     blocks?: Block[],
     clock?: unknown,
@@ -310,8 +416,8 @@ export function EventPreview({
     duration: number,
     allDay?: boolean,
   ) => void;
-  // Reports whether the draft has a typed title, so the host can guard
-  // navigation away from an in-progress draft.
+  // Reports whether anything has been filled in on the draft (a title or any
+  // other field), so the host can ask before it is dropped.
   onDraftContentChange?: (hasContent: boolean) => void;
   // The three edits below are reported to the host so it can put them on the
   // calendar's undo stack — it owns that history, and holds the mutations that
@@ -334,6 +440,9 @@ export function EventPreview({
   useDateTimePrefs();
   const isRtl = i18next.dir() === "rtl";
   const { isMobile } = useMobileLayout();
+  // On a phone the open sidebar is a drawer over the whole page, sheet included.
+  const { sidebarOpen } = useSidebar();
+  const drawerOver = isMobile && sidebarOpen;
   // Only to swap one control: the new-page sheet's Cancel is a round X button
   // on Apple and a text button on Material.
   const material = usePhoneLook() === "material";
@@ -361,6 +470,15 @@ export function EventPreview({
   const prefillGoneRef = useRef(new Set<string>());
   // Whether the user has picked this draft's space themselves.
   const draftSpaceTouchedRef = useRef(false);
+  // The clock time and length an event had when it was switched to all day,
+  // so switching back returns them. Kept for the last one switched only.
+  const timeBeforeAllDayRef = useRef<{
+    key: string | null;
+    allDayAt: number;
+    hour: number;
+    minute: number;
+    duration: number | null;
+  } | null>(null);
   const [draftIsTask, setDraftIsTask] = useState(true);
   const [draftSpaceId, setDraftSpaceId] = useState<string | null>(firstSpaceId);
   const [draftReminder, setDraftReminder] = useState<
@@ -373,12 +491,33 @@ export function EventPreview({
   // the "Parent page" row opens in their place. Reset whenever a different
   // preview opens.
   const [mobileView, setMobileView] = useState<"main" | "parent">("main");
+  // Phone sheet of a task: the mounted text card, and what its scrolling moves.
+  const [readyEditor, setReadyEditor] = useState<AppTasferEditor | null>(null);
+  const [titleGone, setTitleGone] = useState(false);
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
+  const editorTickRef = useRef<HTMLDivElement>(null);
+  const editorScrollRef = useRef(0);
 
   // The draft edits a lightweight, local-only CRDT doc through the compact
   // TitleEditor (a single-heading window) instead of mounting the full page
   // editor for what is only an event title. Created when a draft opens and
   // destroyed on close; existing events still use the full MountedEditor.
-  const [draftDoc, setDraftDoc] = useState<Doc | null>(null);
+  const [draftTitle, setDraftTitle] = useState<{
+    draftId: number;
+    doc: Doc;
+  } | null>(null);
+  const draftDoc = draftTitle?.doc ?? null;
+  // What has been filled in on the draft: its title, and any of its other
+  // fields. Reported to the host together; see `onDraftContentChange`.
+  const draftFilledRef = useRef({ title: false, fields: false });
+  const reportDraftFilled = useCallback(
+    (part: "title" | "fields", filled: boolean) => {
+      draftFilledRef.current[part] = filled;
+      const { title, fields } = draftFilledRef.current;
+      onDraftContentChange?.(title || fields);
+    },
+    [onDraftContentChange],
+  );
 
   // Remember the last user-resized dimensions across event switches
   const lastSizeRef = useRef({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT });
@@ -449,10 +588,12 @@ export function EventPreview({
 
   // When opening a new preview, restore the last user-resized dimensions
   // but recompute position from anchor so the active event stays visible.
-  // Keyed on draft *presence*, not the draft object: editing the draft's
+  // Keyed on the draft's id, not the draft object: editing the draft's
   // schedule mints a new draft object every change, and re-running this would
-  // wipe the space picker / collapse the details mid-edit.
-  const draftActive = !!draft;
+  // wipe the space picker / collapse the details mid-edit. Its presence alone
+  // is not enough: docked in the sidebar, one draft can replace another.
+  const draftId = draft?.id ?? null;
+  const draftActive = draftId !== null;
   // Spaces change identity as their query settles, so they reach the reset
   // below through a ref: in its deps they would re-run it mid-draft, which is
   // exactly what the comment above rules out.
@@ -464,6 +605,24 @@ export function EventPreview({
   const shownKey = occurrence
     ? `${occurrence.seriesId}|${occurrence.occurrenceStart}`
     : pageId;
+
+  // ── What a change made here covers ──
+  //
+  // For a page still in its series, picked in the card over the rows: every
+  // page of it, or this one and the later ones. The series is only split once
+  // something is changed. "Only this page" is not a scope to keep: picking it
+  // takes the page out of its series there and then (see `seriesCard`).
+  // Kept with what it was picked for, so it never carries over to another.
+  const [pickedScope, setPickedScope] = useState<{
+    key: string | null;
+    scope: SeriesScope;
+  } | null>(null);
+  const canFollow =
+    isOccurrence(occurrence) &&
+    !isOnItsOwn(occurrence) &&
+    !isFirstOccurrence(occurrence);
+  const scope: SeriesScope =
+    canFollow && pickedScope?.key === shownKey ? pickedScope.scope : "all";
   useEffect(() => {
     if (shownKey || draftActive) {
       setSize({ ...lastSizeRef.current });
@@ -473,7 +632,10 @@ export function EventPreview({
       setDraftIsTask(true);
       setDraftReminder(undefined);
       setDraftRecurrence(null);
+      draftFilledRef.current.fields = false;
       draftSpaceTouchedRef.current = false;
+      // A new draft has no earlier time of its own to go back to.
+      if (!shownKey) timeBeforeAllDayRef.current = null;
       const pickSpace = () => {
         // A draft opens in the space the last one was filed under — on any of
         // the person's devices — not in whichever space the sidebar happens
@@ -523,7 +685,7 @@ export function EventPreview({
       }
     }
     // Keyed on what is shown (shownKey), not on pageId: see above.
-  }, [shownKey, draftActive, firstSpaceId, ownPrefs]);
+  }, [shownKey, draftActive, draftId, firstSpaceId, ownPrefs]);
 
   // Compute initial position from anchor (only when pos is null)
   const computed = useMemo(
@@ -790,6 +952,7 @@ export function EventPreview({
   const handleDraftSpaceChange = useCallback(
     (spaceId: string) => {
       setDraftSpaceId(spaceId);
+      reportDraftFilled("fields", true);
       draftSpaceTouchedRef.current = true;
       ownPrefs.set(OWN_PREF_KEYS.calendarEventSpace, spaceId);
       // Parent pages cannot cross space boundaries, so the choice — and the
@@ -801,11 +964,12 @@ export function EventPreview({
       );
       setParentSearchOpen(false);
     },
-    [ownPrefs],
+    [ownPrefs, reportDraftFilled],
   );
 
   const handleTaskToggle = useCallback(() => {
     if (isDraft) {
+      reportDraftFilled("fields", true);
       setDraftIsTask((v) => !v);
       return;
     }
@@ -817,46 +981,15 @@ export function EventPreview({
       old ? { ...old, task: !old.task } : old,
     );
     queryClient.invalidateQueries({ queryKey: ["pages"] });
-  }, [isDraft, pageId, previewPage, updatePage, onTaskToggled, queryClient]);
-
-  const handleParentChange = useCallback(
-    (page: ISearchPage | null) => {
-      if (isDraft) {
-        // The user has answered the parent question themselves; the pre-fill
-        // must not answer it again over the top of them.
-        draftParentTouchedRef.current = true;
-        setDraftParent(page);
-        return;
-      }
-      if (!pageId) return;
-      // Filing an existing page under a parent counts as using that parent,
-      // same as drafting an event under it.
-      if (page) recordParentUse(ownPrefs, eventSpaceId, page);
-      // The picker keeps the chosen tag lit from `previewPage`, so paint the
-      // move into the cache now rather than waiting out the round trip.
-      queryClient.setQueryData(["page", pageId], (old: any) =>
-        old
-          ? {
-              ...old,
-              parentId: page?.id ?? null,
-              parents: page
-                ? [
-                    ...(page.path ?? []),
-                    {
-                      id: page.id,
-                      title: page.title ?? "",
-                      titleMd: page.titleMd ?? undefined,
-                      color: page.color ?? null,
-                    },
-                  ]
-                : [],
-            }
-          : old,
-      );
-      movePage({ id: pageId, parentId: page?.id ?? null });
-    },
-    [isDraft, pageId, eventSpaceId, movePage, queryClient, ownPrefs],
-  );
+  }, [
+    isDraft,
+    pageId,
+    previewPage,
+    updatePage,
+    onTaskToggled,
+    queryClient,
+    reportDraftFilled,
+  ]);
 
   // ── Pre-filling the parent of a new draft ──
   //
@@ -935,6 +1068,94 @@ export function EventPreview({
 
   const { save: debouncedSave, flush } = useDebouncedSave(handleSave, 1000);
 
+  // "From here on": a change first makes this page and the later ones a series
+  // of their own, and then goes to that series. Null for any other scope.
+  const laterRef = useRef<{
+    key: string | null;
+    id: Promise<string>;
+  } | null>(null);
+  const changeLater = useMemo(() => {
+    if (scope !== "following" || !occurrence || !onOccurrenceSplit) return null;
+    return () => {
+      // One split, however many changes ask for it before the panel has moved
+      // over to the new series.
+      if (laterRef.current?.key === shownKey) return laterRef.current.id;
+      // What was typed so far belongs to the whole series: save it there first.
+      const id = flush().then(() => onOccurrenceSplit(occurrence));
+      laterRef.current = { key: shownKey, id };
+      const done = () => {
+        laterRef.current = null;
+      };
+      id.then(done, done);
+      return id;
+    };
+  }, [scope, occurrence, shownKey, onOccurrenceSplit, flush]);
+
+  const handleParentChange = useCallback(
+    (page: ISearchPage | null) => {
+      if (isDraft) {
+        // The user has answered the parent question themselves; the pre-fill
+        // must not answer it again over the top of them.
+        draftParentTouchedRef.current = true;
+        reportDraftFilled("fields", true);
+        setDraftParent(page);
+        return;
+      }
+      if (!pageId) return;
+      // Filing an existing page under a parent counts as using that parent,
+      // same as drafting an event under it.
+      if (page) recordParentUse(ownPrefs, eventSpaceId, page);
+      // The picker keeps the chosen tag lit from `previewPage`, so paint the
+      // move into the cache now rather than waiting out the round trip. Not
+      // when it is for the later pages: those are about to be another page.
+      if (!changeLater)
+        queryClient.setQueryData(["page", pageId], (old: any) =>
+          old
+            ? {
+                ...old,
+                parentId: page?.id ?? null,
+                parents: page
+                  ? [
+                      ...(page.path ?? []),
+                      {
+                        id: page.id,
+                        title: page.title ?? "",
+                        titleMd: page.titleMd ?? undefined,
+                        color: page.color ?? null,
+                      },
+                    ]
+                  : [],
+              }
+            : old,
+        );
+      const parentId = page?.id ?? null;
+      if (!changeLater) {
+        movePage({ id: pageId, parentId });
+        return;
+      }
+      void changeLater().then((id) =>
+        movePage(
+          { id, parentId },
+          {
+            onSuccess: () => {
+              queryClient.invalidateQueries({ queryKey: ["page", id] });
+            },
+          },
+        ),
+      );
+    },
+    [
+      isDraft,
+      pageId,
+      eventSpaceId,
+      movePage,
+      queryClient,
+      ownPrefs,
+      reportDraftFilled,
+      changeLater,
+    ],
+  );
+
   // Store latest draft content so we can pass it when saving
   const draftContentRef = useRef<{
     blocks: Block[];
@@ -944,7 +1165,8 @@ export function EventPreview({
     (blocks: Block[]) => {
       if (isDraft) {
         draftContentRef.current = { blocks };
-        onDraftContentChange?.(
+        reportDraftFilled(
+          "title",
           extractTitleFromBlocks(blocks).trim().length > 0,
         );
         return;
@@ -952,7 +1174,7 @@ export function EventPreview({
       if (!pageId) return;
       debouncedSave({ pageId, blocks });
     },
-    [pageId, isDraft, debouncedSave, onDraftContentChange],
+    [pageId, isDraft, debouncedSave, reportDraftFilled],
   );
 
   // Create the draft's doc during the render that opens it (render-phase state
@@ -961,9 +1183,10 @@ export function EventPreview({
   // the editor's synchronous canvas mount hitched the entrance animation.
   // `createDoc` is pure construction (no external registration), so it is safe
   // to call while rendering.
-  if (draftActive && !draftDoc) {
-    setDraftDoc(
-      createDoc({
+  if (draftId !== null && draftTitle?.draftId !== draftId) {
+    setDraftTitle({
+      draftId,
+      doc: createDoc({
         blocks: [
           { id: "draft-1", type: "heading1", charRuns: [], formats: [] },
         ],
@@ -971,19 +1194,16 @@ export function EventPreview({
         peerId: "draft-local",
         schema: appSchema.data,
       }),
-    );
+    });
   }
 
   // Mirror every draft edit to the host (title presence + latest blocks for
-  // save) while the draft is open, and destroy the doc when it closes.
+  // save) while the draft is open, and let go of the doc when it closes.
   // `handleContentChange`'s draft branch stores the blocks and reports whether
   // a title has been typed — the same path the old editor used.
   useEffect(() => {
     if (!draftActive) {
-      if (draftDoc) {
-        draftDoc.destroy();
-        setDraftDoc(null);
-      }
+      setDraftTitle(null);
       return;
     }
     if (!draftDoc) return;
@@ -993,11 +1213,13 @@ export function EventPreview({
     });
   }, [draftActive, draftDoc, handleContentChange]);
 
-  // The cleanup above only unsubscribes, so destroy an open draft's doc if the
-  // preview unmounts mid-draft. `destroy()` is idempotent, so racing the
-  // close-path destroy is harmless.
+  // Destroy a draft's doc once nothing shows it: the draft closed, another took
+  // its place, or the preview unmounted mid-draft.
   const draftDocRef = useRef<Doc | null>(null);
-  draftDocRef.current = draftDoc;
+  useEffect(() => {
+    if (draftDocRef.current !== draftDoc) draftDocRef.current?.destroy();
+    draftDocRef.current = draftDoc;
+  }, [draftDoc]);
   useEffect(() => () => draftDocRef.current?.destroy(), []);
 
   const handleClose = useCallback(() => {
@@ -1028,6 +1250,14 @@ export function EventPreview({
       ) {
         return;
       }
+      // A toast's button acts on what was just done here (Undo, after the
+      // page went back into its series); pressing it is not a dismissal.
+      if (
+        target instanceof Element &&
+        target.closest('[role="region"][aria-live]')
+      ) {
+        return;
+      }
       // A pointerdown on an event card (the resize handle is inside one) starts a
       // move or resize on the grid behind the popover — not a dismissal. This
       // covers the open event's own card and the draft's, both of which stay
@@ -1054,7 +1284,7 @@ export function EventPreview({
   // `stopPropagation`, so a bubble-phase listener never sees it while the title
   // or body canvas has focus — which is most of the time this preview is open.
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || drawerOver) return;
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
       if (calendarInteractionActiveRef.current) return;
@@ -1087,7 +1317,7 @@ export function EventPreview({
     }
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [isActive, handleClose, parentSearchOpen]);
+  }, [isActive, drawerOver, handleClose, parentSearchOpen]);
 
   const { mutate: deletePage, isPending: isDeleting } = useDeletePage({
     onSuccess: () => {
@@ -1160,7 +1390,7 @@ export function EventPreview({
           change.allDay = allDay;
         }
         if (Object.keys(change).length === 0) return;
-        void onOccurrenceReschedule?.(occurrence, change, {
+        const messages = {
           undoMessage: t(
             "calendar.undo.rescheduleUndone",
             "Previous time restored",
@@ -1169,7 +1399,12 @@ export function EventPreview({
             "calendar.undo.rescheduleRedone",
             "Time changed again",
           ),
-        });
+        };
+        // The panel says what it covers (see `seriesCard`), so nothing is
+        // offered afterwards. A split copies the notes: save them first.
+        void (scope === "following" ? flush() : Promise.resolve()).then(() =>
+          onOccurrenceReschedule?.(occurrence, change, messages, { scope }),
+        );
         return;
       }
       if (!pageId) return;
@@ -1202,6 +1437,8 @@ export function EventPreview({
       onScheduleEdited,
       occurrence,
       onOccurrenceReschedule,
+      scope,
+      flush,
       t,
     ],
   );
@@ -1219,13 +1456,46 @@ export function EventPreview({
     ? draftRecurrence
     : (occurrence?.recurrence ?? previewPage?.recurrence ?? null);
   const isRepeating = !!repeatValue;
+  // An occurrence is either still in its series or, with a time or notes of
+  // its own, on its own (see `seriesCard`).
+  const onItsOwn = isOnItsOwn(occurrence);
 
-  // A page with sub-pages cannot become a task: the row is off and an info
-  // button at its end says why.
-  const convertBlocked = !isDraft && !isTask && !!previewPage?.hasChildren;
+  // Why the convert row is off, if it is. Switching a repeating one would
+  // switch the whole series, and a page with sub-pages cannot become a task.
+  // Repeating is checked first: an occurrence's `previewPage` may not be the
+  // series' page, so its sub-pages say nothing here.
+  const convertBlockedReason = isDraft
+    ? null
+    : isRepeating
+      ? isTask
+        ? t(
+            "calendar.repeat.cannotConvertTask",
+            "Repeating tasks can't be converted to pages",
+          )
+        : t(
+            "calendar.repeat.cannotConvertPage",
+            "Repeating pages can't be converted to tasks",
+          )
+      : !isTask && previewPage?.hasChildren
+        ? t(
+            "calendar.moveSubPagesToConvert",
+            "Move sub-pages to convert to task",
+          )
+        : null;
   const convertLabel = isTask
     ? t("calendar.convertToEvent", "Convert to page")
     : t("calendar.convertToTask", "Convert to Task");
+
+  const handleDraftReminderChange = (next: ReminderSetting) => {
+    reportDraftFilled("fields", true);
+    setDraftReminder(next);
+  };
+  const handleDraftScheduleChange: typeof onDraftScheduleChange = (
+    ...change
+  ) => {
+    reportDraftFilled("fields", true);
+    onDraftScheduleChange?.(...change);
+  };
 
   const taskEventRow = isDraft ? (
     <div className={style.previewRow}>
@@ -1240,7 +1510,7 @@ export function EventPreview({
           type="button"
           className={`${style.previewTypeToggleButton} ${draftIsTask ? style.previewTypeToggleActive : ""}`}
           aria-pressed={draftIsTask}
-          onClick={() => setDraftIsTask(true)}
+          onClick={() => !draftIsTask && handleTaskToggle()}
         >
           {t("calendar.task", "Task")}
         </button>
@@ -1248,41 +1518,14 @@ export function EventPreview({
           type="button"
           className={`${style.previewTypeToggleButton} ${!draftIsTask ? style.previewTypeToggleActive : ""}`}
           aria-pressed={!draftIsTask}
-          onClick={() => setDraftIsTask(false)}
+          onClick={() => draftIsTask && handleTaskToggle()}
         >
           {t("calendar.event", "Page")}
         </button>
       </div>
     </div>
-  ) : convertBlocked ? (
-    <div className={style.previewRow}>
-      <ArrowRightLeft className={style.previewRowIcon} aria-hidden />
-      <button type="button" className={style.previewRowText} disabled>
-        {convertLabel}
-      </button>
-      <TooltipProvider delayDuration={0}>
-        <Tooltip>
-          <TooltipTrigger onClick={(e) => e.preventDefault()} asChild>
-            <button
-              type="button"
-              className={style.previewTaskInfoIcon}
-              aria-label={t(
-                "calendar.moveSubPagesToConvert",
-                "Move sub-pages to convert to task",
-              )}
-            >
-              <Info aria-hidden />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {t(
-              "calendar.moveSubPagesToConvert",
-              "Move sub-pages to convert to task",
-            )}
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </div>
+  ) : convertBlockedReason ? (
+    <BlockedConvertRow label={convertLabel} reason={convertBlockedReason} />
   ) : (
     <button
       type="button"
@@ -1293,10 +1536,6 @@ export function EventPreview({
       <span className={style.previewRowText}>{convertLabel}</span>
     </button>
   );
-
-  // Switching a repeating one would switch the whole series, and the sub-page
-  // check above reads this occurrence's page, not the series'; not offered.
-  const shownTaskEventRow = !isDraft && isRepeating ? null : taskEventRow;
 
   // Display time zone from Settings: the stored instant is unchanged, it is
   // just displayed and edited in the preferred zone.
@@ -1315,7 +1554,11 @@ export function EventPreview({
     : (savedDuration ?? 60);
 
   // Where the rule counts from: the series' first start.
-  const repeatStart = occurrence?.seriesStart ?? dateValue;
+  const repeatStart =
+    // From here on, the rule starts with this page: "every week on" its day.
+    (scope === "following" ? occurrence?.occurrenceStart : null) ??
+    occurrence?.seriesStart ??
+    dateValue;
   const isAllDay = isDraft
     ? !!draft?.allDay
     : occurrence
@@ -1332,10 +1575,13 @@ export function EventPreview({
     // An all-day page picks a date, and is stored from the start of that day.
     const value = isAllDay
       ? DateTime.fromISO(picked, { zone: tz }).startOf("day").toUTC().toISO()
-      : picked;
+      : DateTime.fromISO(picked).toUTC().toISO();
     if (!value) return;
+    // The picker reports its time again when it switches between a date and a
+    // date with a time. Nothing moved, so there is nothing to save or undo.
+    if (dateValue && Date.parse(value) === Date.parse(dateValue)) return;
     if (isDraft) {
-      onDraftScheduleChange?.(value, currentDuration);
+      handleDraftScheduleChange(value, currentDuration);
       return;
     }
     if (!savedStart) return;
@@ -1346,7 +1592,8 @@ export function EventPreview({
     const idx = durationLabels.indexOf(val);
     if (idx === -1) return;
     if (isDraft) {
-      if (dateValue) onDraftScheduleChange?.(dateValue, DURATION_OPTIONS[idx]);
+      if (dateValue)
+        handleDraftScheduleChange(dateValue, DURATION_OPTIONS[idx]);
       return;
     }
     if (savedStart) {
@@ -1354,25 +1601,55 @@ export function EventPreview({
     }
   };
 
-  // Switching to all day keeps the day and takes all of it; switching back
-  // gives the day an hour at the start of the working day, as "c" does.
+  // Switching to all day keeps the day and takes all of it. Switching back
+  // returns the time and length it had before; one that was all day from the
+  // start gets an hour at the start of the working day, as "c" does.
   const handleAllDayChange = (allDay: boolean) => {
     const base = dateValue
       ? DateTime.fromISO(dateValue).setZone(tz)
       : DateTime.now().setZone(tz);
     if (!base.isValid) return;
     const dayStart = base.startOf("day");
+    const key = shownKey ?? (isDraft ? "draft" : null);
+    if (allDay && !isAllDay) {
+      timeBeforeAllDayRef.current = {
+        key,
+        allDayAt: dayStart.toMillis(),
+        hour: base.hour,
+        minute: base.minute,
+        duration: isDraft ? currentDuration : savedDuration,
+      };
+    }
+    // A repeating event can come back under another identity once the change
+    // went to its whole series, so it is also known by the day it was put on.
+    const kept = timeBeforeAllDayRef.current;
+    const before =
+      !allDay &&
+      kept &&
+      (kept.key === key || (!!occurrence && kept.allDayAt === base.toMillis()))
+        ? kept
+        : null;
     const scheduledAt = (
       allDay
         ? dayStart
-        : dayStart.plus({ minutes: KEYBOARD_CREATE_START_MINUTES })
+        : before
+          ? dayStart.set({ hour: before.hour, minute: before.minute })
+          : dayStart.plus({ minutes: KEYBOARD_CREATE_START_MINUTES })
     )
       .toUTC()
       .toISO();
     if (!scheduledAt) return;
-    const duration = allDay ? MINUTES_PER_DAY : KEYBOARD_CREATE_MINUTES;
+    const duration = allDay
+      ? MINUTES_PER_DAY
+      : before
+        ? before.duration
+        : KEYBOARD_CREATE_MINUTES;
     if (isDraft) {
-      onDraftScheduleChange?.(scheduledAt, duration, allDay);
+      handleDraftScheduleChange(
+        scheduledAt,
+        duration ?? KEYBOARD_CREATE_MINUTES,
+        allDay,
+      );
       return;
     }
     if (savedStart) {
@@ -1380,16 +1657,22 @@ export function EventPreview({
     }
   };
 
+  // A saved task has a tick box: in the desktop panel's header, and on a phone
+  // in the text card, before the title. There the whole text column starts
+  // after it, notes included.
+  const hasTick = !isDraft && !!isTask && !!pageId && !!onToggleDone;
+  const cardHasTick = hasTick && isMobile;
+
   // The page inside its card: 14px above and below, 16px at the sides.
-  const editorPadding = useMemo(
-    () => ({
+  const editorPadding = useMemo(() => {
+    const start = cardHasTick ? SHEET_TICK_GUTTER : 16;
+    return {
       paddingTop: 14,
       paddingBottom: 14,
-      paddingLeft: 16,
-      paddingRight: 16,
-    }),
-    [],
-  );
+      paddingLeft: isRtl ? 16 : start,
+      paddingRight: isRtl ? start : 16,
+    };
+  }, [cardHasTick, isRtl]);
 
   // The page in its card is set a step under the page's own type: a 20px
   // title, then 14 on a 21 line.
@@ -1428,7 +1711,7 @@ export function EventPreview({
   // mounts, on top of the two options above, so the card puts its compact
   // ones back once the editor is up.
   const applyPreviewTheme = useCallback(
-    (previewEditor: AppMountedEditor["editor"] | null) => {
+    (previewEditor: AppTasferEditor | null) => {
       previewEditor?.setTheme({
         styles: { canvas: editorPadding, blocks: editorBlockStyleOverrides },
       } as EditorTheme);
@@ -1436,12 +1719,36 @@ export function EventPreview({
     [editorPadding, editorBlockStyleOverrides],
   );
 
+  const titlePlaceholder = isTask
+    ? t("calendar.taskTitle", "Task title")
+    : t("common.title", "Title");
   const previewPlaceholderOverrides = useMemo(
-    () => ({
-      heading1: { text: t("common.title", "Title") },
-    }),
-    [t],
+    () => ({ heading1: { text: titlePlaceholder } }),
+    [titlePlaceholder],
   );
+
+  // The engine shows a placeholder only in the caret's line, and a half-open
+  // sheet has no caret yet: an untitled task was a tick box in an empty card.
+  // So an empty title shows its placeholder without one, as a text field does.
+  // With more blank lines below, each would show its own, so then it waits for
+  // the caret. Set on the live editor: a page can turn into a task while open.
+  useEffect(() => {
+    if (!readyEditor) return;
+    const { doc } = readyEditor;
+    let shown: boolean | null = null;
+    const sync = () => {
+      const showUnfocused = isOnlyTitleBlank(doc);
+      if (showUnfocused === shown) return;
+      shown = showUnfocused;
+      readyEditor.setTheme({
+        styles: {
+          placeholder: { heading1: { text: titlePlaceholder }, showUnfocused },
+        },
+      });
+    };
+    sync();
+    return doc.on("update", sync);
+  }, [readyEditor, titlePlaceholder]);
 
   const handleDraftSaveClick = useCallback(() => {
     const content = draftContentRef.current;
@@ -1483,13 +1790,9 @@ export function EventPreview({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [isActive, isMobile, isDraft, handleDraftSaveClick]);
 
-  // Cancel states the intent outright, so it skips the host's confirmation. The
-  // fallback keeps the button live if a host doesn't wire the prop.
-  const discardDraft = onDraftDiscard ?? handleClose;
-
   const draftFooter = isDraft ? (
     <div className={style.previewDraftFooter}>
-      <Button variant="secondary" size="sm" onClick={discardDraft}>
+      <Button variant="secondary" size="sm" onClick={handleClose}>
         {t("common.cancel", "Cancel")}
       </Button>
       <Button size="sm" onClick={handleDraftSaveClick}>
@@ -1500,62 +1803,83 @@ export function EventPreview({
 
   // ── Notes of a repeating event ──
   //
-  // Until someone writes into an occurrence it shows the series' notes,
-  // read-only: every keystroke would otherwise land in the series and change
-  // what all the other occurrences say. The first tap or click in them gives
-  // the occurrence a notes page of its own (a copy of the series' notes), the
-  // editor moves over to it, and the click is replayed there so the caret
-  // lands where it was aimed.
-  const sharesSeriesNotes =
-    !!occurrence && !!pageId && pageId === occurrence.seriesId;
-  const pendingPressRef = useRef<{ x: number; y: number } | null>(null);
-  const pressStartRef = useRef<{ x: number; y: number } | null>(null);
-  const forkingRef = useRef(false);
-  const startOwnNotes = useCallback(
-    async (press: { x: number; y: number } | null) => {
-      if (!occurrence?.seriesId || !occurrence.occurrenceStart) return;
-      if (forkingRef.current) return;
-      forkingRef.current = true;
-      pendingPressRef.current = press;
-      try {
-        await forkOccurrence(occurrence.seriesId, occurrence.occurrenceStart);
-        await queryClient.invalidateQueries({ queryKey: ["calendar-pages"] });
-        queryClient.invalidateQueries({ queryKey: ["pages"] });
-      } finally {
-        forkingRef.current = false;
-      }
-    },
-    [occurrence, queryClient],
-  );
-  const handleEditorReady = useCallback((instance: unknown) => {
-    const press = pendingPressRef.current;
-    if (!instance || !press) return;
-    pendingPressRef.current = null;
-    // Touch-only devices place the caret from touch events, which can't be
-    // replayed faithfully; the editor's autofocus covers them.
-    requestAnimationFrame(() => {
-      const target = document.elementFromPoint(press.x, press.y);
-      if (!(target instanceof HTMLCanvasElement)) return;
-      const init: MouseEventInit = {
-        bubbles: true,
-        cancelable: true,
-        clientX: press.x,
-        clientY: press.y,
-        button: 0,
-        buttons: 1,
-      };
-      target.dispatchEvent(new MouseEvent("mousedown", init));
-      target.dispatchEvent(new MouseEvent("mouseup", { ...init, buttons: 0 }));
-    });
-  }, []);
+  // A page still in its series writes in the series' notes. One that left it
+  // with only a time of its own shows them read-only until someone writes
+  // into it, then gets a notes page of its own: see `useOwnNotes`. The card
+  // over the rows says which of the two this page is (see `seriesCard`).
+  const {
+    sharesSeriesNotes,
+    replayPress: handleEditorReady,
+    pressProps,
+  } = useOwnNotes(occurrence, pageId, changeLater);
 
-  const handlePreviewEditorReady = useCallback(
-    (previewEditor: AppMountedEditor["editor"] | null) => {
+  const handleSharedEditorReady = useCallback(
+    (previewEditor: AppTasferEditor | null) => {
       applyPreviewTheme(previewEditor);
+      setReadyEditor(previewEditor);
+    },
+    [applyPreviewTheme],
+  );
+  // A page can turn into a task, or back, while open: the text makes room for
+  // the tick box, or takes it back.
+  useEffect(() => {
+    applyPreviewTheme(readyEditor);
+  }, [readyEditor, applyPreviewTheme]);
+  const handlePreviewEditorReady = useCallback(
+    (previewEditor: AppTasferEditor | null) => {
+      handleSharedEditorReady(previewEditor);
       handleEditorReady(previewEditor);
     },
-    [applyPreviewTheme, handleEditorReady],
+    [handleSharedEditorReady, handleEditorReady],
   );
+
+  // Each occurrence of a repeating task is ticked off on its own.
+  const isDone = occurrence ? occurrence.done : !!previewPage?.done;
+
+  // A ticked-off task's title fades, as it does on its card. The colours come
+  // from CSS, so they are read again when light and dark switch.
+  useEffect(() => {
+    if (!readyEditor) return;
+    const push = () => {
+      const { text, mutedForeground } = readEditorTokens();
+      const color = hasTick && isDone ? mutedForeground : text;
+      if (!color) return;
+      readyEditor.setTheme({
+        styles: { blocks: { heading1: { color } } },
+      } as EditorTheme);
+    };
+    push();
+    const themeObserver = new MutationObserver(push);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => themeObserver.disconnect();
+  }, [readyEditor, hasTick, isDone]);
+
+  // The sheet's top bar names the task only once its own title has scrolled
+  // away, with the sheet or inside the text card.
+  const syncTitleGone = useCallback(() => {
+    const sheetScroll = sheetBodyRef.current?.scrollTop ?? 0;
+    // Material's bar comes in over the rows, so it waits for the sheet itself
+    // to scroll: over a text card still at the top it would cover the text.
+    const textScroll = material ? 0 : editorScrollRef.current;
+    setTitleGone(sheetScroll + textScroll > SHEET_TITLE_GONE);
+  }, [material]);
+  const handleEditorScroll = useCallback(
+    (scrollY: number) => {
+      editorScrollRef.current = scrollY;
+      // The box is drawn over the canvas, so it is moved along with the text.
+      if (editorTickRef.current) {
+        editorTickRef.current.style.transform = `translateY(${-scrollY}px)`;
+      }
+      syncTitleGone();
+    },
+    [syncTitleGone],
+  );
+  useEffect(() => {
+    syncTitleGone();
+  }, [shownKey, isActive, syncTitleGone]);
 
   const editor = isDraft ? (
     // The compact title editor (a single-heading window over the draft doc)
@@ -1569,6 +1893,7 @@ export function EventPreview({
       <div className={style.previewTitleRow}>
         <Type className={style.previewRowIcon} aria-hidden />
         <TitleEditor
+          key={draftTitle?.draftId}
           doc={draftDoc}
           autoFocus={!isMobile}
           onSubmit={handleDraftSaveClick}
@@ -1583,38 +1908,9 @@ export function EventPreview({
   ) : pageSnapshot && pageId && sharesSeriesNotes ? (
     <div
       className="flex h-full flex-col"
-      // A press that comes back up where it went down: a tap or click, not a
-      // scroll through the notes (which cancels the pointer) or a drag.
-      onPointerDownCapture={(e) => {
-        pressStartRef.current =
-          e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
-      }}
-      onPointerCancelCapture={() => {
-        pressStartRef.current = null;
-      }}
-      onPointerUpCapture={(e) => {
-        const start = pressStartRef.current;
-        pressStartRef.current = null;
-        if (!start) return;
-        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) return;
-        void startOwnNotes({ x: e.clientX, y: e.clientY });
-      }}
+      // A tap or click in the shared notes starts this one's own.
+      {...pressProps}
     >
-      <div className={style.previewSharedNotesHint}>
-        <span>
-          {t(
-            "calendar.repeat.sharedNotes",
-            "Every page in this series shares these notes.",
-          )}
-        </span>
-        <button
-          type="button"
-          className={style.previewSharedNotesAction}
-          onClick={() => void startOwnNotes(null)}
-        >
-          {t("calendar.repeat.ownNotes", "Write notes for this one only")}
-        </button>
-      </div>
       <div className="min-h-0 flex-1">
         <MountedEditor
           key={pageId}
@@ -1626,44 +1922,63 @@ export function EventPreview({
           padding={editorPadding}
           blockStyleOverrides={editorBlockStyleOverrides}
           placeholderOverrides={previewPlaceholderOverrides}
-          onEditorReady={applyPreviewTheme}
+          onScroll={handleEditorScroll}
+          onEditorReady={handleSharedEditorReady}
         />
       </div>
     </div>
   ) : pageSnapshot && pageId ? (
-    <MountedEditor
-      key={pageId}
-      snapshot={pageSnapshot}
-      frontier={pageFrontier}
-      pageId={pageId}
-      onContentChange={handleContentChange}
-      className="h-full"
-      autoFocus
-      padding={editorPadding}
-      blockStyleOverrides={editorBlockStyleOverrides}
-      placeholderOverrides={previewPlaceholderOverrides}
-      onEditorReady={handlePreviewEditorReady}
-    />
+    // While the next change covers the later pages, the notes take no typing:
+    // a press starts those pages' own copy of them. The editor stays mounted
+    // throughout, so picking a scope never loses what was just typed.
+    <div className="h-full" {...(changeLater ? pressProps : undefined)}>
+      <div className="h-full" inert={!!changeLater}>
+        <MountedEditor
+          key={pageId}
+          snapshot={pageSnapshot}
+          frontier={pageFrontier}
+          pageId={pageId}
+          onContentChange={handleContentChange}
+          className="h-full"
+          // A half-open sheet waits for a tap on the text: focus would raise the
+          // keyboard and the sheet over the event.
+          autoFocus={!(isMobile && overGrid)}
+          padding={editorPadding}
+          blockStyleOverrides={editorBlockStyleOverrides}
+          placeholderOverrides={previewPlaceholderOverrides}
+          onScroll={handleEditorScroll}
+          onEditorReady={handlePreviewEditorReady}
+        />
+      </div>
+    </div>
   ) : null;
 
-  // Each occurrence of a repeating task is ticked off on its own.
-  const isDone = occurrence ? occurrence.done : !!previewPage?.done;
   const doneLabel = isDone
     ? t("calendar.markNotDone", "Mark not done")
     : t("calendar.markDone", "Mark done");
-  const doneButton =
-    !isDraft && isTask && pageId && onToggleDone ? (
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={isDone}
-        className={`${style.previewCloseBtn} ${isDone ? style.previewDoneBtnChecked : ""}`}
-        onClick={() => onToggleDone(occurrence?.id ?? pageId)}
-        aria-label={doneLabel}
-        title={doneLabel}
+  const doneBox =
+    hasTick && pageId ? (
+      <DoneBox
+        done={isDone}
+        label={doneLabel}
+        onToggle={() => onToggleDone?.(occurrence?.id ?? pageId)}
+        touch={isMobile}
+      />
+    ) : null;
+  // On a phone a task is ticked off in front of its title, inside the text
+  // card; each occurrence on its own. Not in the sheet's top bar: a check in
+  // that corner reads as "save and close", which is what other sheets have
+  // there.
+  const editorTick =
+    cardHasTick && doneBox && pageSnapshot ? (
+      <div
+        ref={editorTickRef}
+        className={style.sheetEditorTick}
+        // Ticking leaves the focus, and so the keyboard, as it was.
+        onMouseDownCapture={(e) => e.preventDefault()}
       >
-        {isDone ? <SquareCheck size={16} /> : <Square size={16} />}
-      </button>
+        {doneBox}
+      </div>
     ) : null;
 
   const duplicateButton =
@@ -1693,9 +2008,9 @@ export function EventPreview({
   // picker opens its drill path to the selection. An existing page can't be its
   // own parent, so it — and with it its subtree — is left out of the rows.
   const renderParentPicker = (iconSize: number) =>
-    // An occurrence's own notes page is filed under its series; the series'
-    // place is changed from the series.
-    !hasParentCandidates || (occurrence && previewPage?.recurrenceId) ? null : (
+    // A page that left its series is filed under it; the series' place is
+    // changed from a page still in the series.
+    !hasParentCandidates || onItsOwn ? null : (
       <>
         <div className={style.draftSectionHeader}>
           {isMobile ? (
@@ -1782,15 +2097,11 @@ export function EventPreview({
   const sheetSide = (
     <span className="w-11 shrink-0 material:hidden" aria-hidden />
   );
-
   // A row's leading icon. Material rows start with one; Apple rows do not.
   const rowIcon = "hidden material:block";
 
-  // Page / Task, as the two-part switch that leads the sheet. A page with
-  // sub-pages cannot become a task, so that half is off for it.
-  const cannotBecomeTask = !isDraft && !isTask && !!previewPage?.hasChildren;
-  // Switching a repeating one would switch the whole series; not offered.
-  const typeLocked = !isDraft && isRepeating;
+  // Page / Task, as the two-part switch of the new-page sheet only. A saved
+  // one changes type from its "Convert to…" row instead.
   // The shared segmented control. Apple keeps the 2px between the halves and
   // their full height; Material sets the switch 24px in from the sheet's
   // edges. The 36px switch still takes a 44px tap: the shared press layer
@@ -1815,11 +2126,7 @@ export function EventPreview({
         <TabsTrigger value="page" className={typeTab}>
           {t("calendar.event", "Page")}
         </TabsTrigger>
-        <TabsTrigger
-          value="task"
-          disabled={cannotBecomeTask}
-          className={typeTab}
-        >
+        <TabsTrigger value="task" className={typeTab}>
           {t("calendar.task", "Task")}
         </TabsTrigger>
       </TabsList>
@@ -1902,22 +2209,123 @@ export function EventPreview({
   const handleRepeatChange = useCallback(
     (rule: string | null) => {
       if (isDraft) {
+        reportDraftFilled("fields", true);
         setDraftRecurrence(rule);
+        return;
+      }
+      if (changeLater) {
+        void changeLater().then((id) => updatePage({ id, recurrence: rule }));
         return;
       }
       const target = occurrence?.seriesId ?? pageId;
       if (!target) return;
       updatePage({ id: target, recurrence: rule });
     },
-    [isDraft, occurrence, pageId, updatePage],
+    [isDraft, occurrence, pageId, updatePage, reportDraftFilled, changeLater],
   );
   const canRepeat = !!repeatStart && (isDraft || !!previewPage);
+
+  // ── One page of a series ──
+  //
+  // A card says which of two things the page is, and holds the way across.
+  // Still in its series: everything in the panel is the series', the repeat
+  // rule included, and a menu says how much of it a change covers (`scope`).
+  // On its own: what is changed here stays here, and nothing asks which pages
+  // a change covers.
+  const { note: seriesNote, action: seriesActionLabel } = seriesWording(
+    t,
+    onItsOwn,
+    !!isTask,
+  );
+  const seriesBusyRef = useRef(false);
+  const handleSeriesAction = useCallback(async () => {
+    if (!occurrence || seriesBusyRef.current) return;
+    seriesBusyRef.current = true;
+    try {
+      // What was typed so far belongs to the page it was typed in.
+      await flush();
+      if (onItsOwn) await onOccurrenceRejoin?.(occurrence);
+      else await onOccurrenceLeave?.(occurrence);
+    } finally {
+      seriesBusyRef.current = false;
+    }
+  }, [occurrence, onItsOwn, flush, onOccurrenceLeave, onOccurrenceRejoin]);
+
+  const scopeMenuProps = occurrence && {
+    scope,
+    canFollow,
+    isTask: !!isTask,
+    startsAt: occurrence.scheduledAt,
+    onPickOne: () => void handleSeriesAction(),
+    onPick: (next: SeriesScope) =>
+      setPickedScope({ key: shownKey, scope: next }),
+  };
+
+  // Desktop: over the popover's rows. In its series: the repeat rule as a row
+  // like them, then a well with what a change covers. On its own: that well
+  // alone, with the way back.
+  const seriesCard = occurrence ? (
+    <div className={style.previewSeriesCard}>
+      {!onItsOwn && canRepeat && repeatStart && (
+        <RepeatRow
+          value={repeatValue}
+          start={repeatStart}
+          timezone={tz}
+          onChange={handleRepeatChange}
+          className={cn(style.previewRow, style.previewSelectRow)}
+          iconClassName={style.previewRowIcon}
+        />
+      )}
+      <div
+        className={cn(
+          style.previewSeriesLine,
+          onItsOwn && style.previewSeriesLineOwn,
+        )}
+      >
+        {onItsOwn ? (
+          <>
+            <Unlink2 className={style.previewRowIcon} aria-hidden />
+            <p className={style.previewSeriesNote}>
+              {isTask
+                ? t(
+                    "calendar.repeat.leftSeriesShortTask",
+                    "Changes stay on this task",
+                  )
+                : t(
+                    "calendar.repeat.leftSeriesShort",
+                    "Changes stay on this page",
+                  )}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2"
+              onClick={handleSeriesAction}
+            >
+              {t("calendar.repeat.rejoinShort", "Rejoin series")}
+            </Button>
+          </>
+        ) : (
+          scopeMenuProps && <ScopeMenu {...scopeMenuProps} />
+        )}
+      </div>
+    </div>
+  ) : null;
   // This person's reminder for the event (a repeating one's lives on its
   // series). A draft holds its pick until it is saved.
   const reminderOwnerId =
     !isDraft && pageId && previewPage
       ? (previewPage.recurrenceId ?? pageId)
       : null;
+  // No row in a phone app too old to remind (see `remindersSupported`).
+  const showReminder =
+    remindersSupported() && (isDraft || reminderOwnerId !== null);
+
+  const handleLaterReminder = changeLater
+    ? (next: ReminderSetting) =>
+        void changeLater().then((id) => ownPrefs.set(reminderPrefKey(id), next))
+    : undefined;
 
   // Phone: all day, repeat and the reminder as rows of the first card, each
   // with its name at the start and its value at the end.
@@ -1947,50 +2355,62 @@ export function EventPreview({
         />
       </div>
     ) : null;
-  const sheetReminderRow =
-    isDraft || reminderOwnerId ? (
-      <div className={cn("list-row", style.sheetSelectRow)}>
-        <Bell className={rowIcon} aria-hidden />
-        <span className="min-w-0 flex-1 truncate">
-          {t("reminders.label", "Reminder")}
-        </span>
-        {isDraft ? (
-          <DraftReminderRow
-            chosen={draftReminder}
-            onChosenChange={setDraftReminder}
-            allDay={isAllDay}
-            className={style.sheetSelect}
-            iconClassName="hidden"
-          />
+  // Phone: the same card as the first group of rows. A
+  // row in a card reads as something to tap, so a page on its own gets no
+  // row naming its state: the note under the card says it.
+  const sheetSeriesCard = occurrence ? (
+    <div className={style.sheetSeries}>
+      <div className="list-card shrink-0">
+        {!onItsOwn && sheetRepeatRow}
+        {onItsOwn ? (
+          <button
+            type="button"
+            className="list-row"
+            onClick={handleSeriesAction}
+          >
+            <Repeat className={rowIcon} aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{seriesActionLabel}</span>
+          </button>
         ) : (
-          <ReminderRow
-            ownerId={reminderOwnerId!}
-            allDay={isAllDay}
-            className={style.sheetSelect}
-            iconClassName="hidden"
-          />
+          scopeMenuProps && (
+            <ScopeMenu
+              {...scopeMenuProps}
+              row={{
+                iconClassName: rowIcon,
+                valueClassName: style.sheetRowValue,
+              }}
+            />
+          )
         )}
       </div>
-    ) : null;
-  // A task is ticked off from its sheet; each occurrence on its own.
-  const sheetDoneRow =
-    !isDraft && isTask && pageId && onToggleDone ? (
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={isDone}
-        className="list-row"
-        onClick={() => onToggleDone(occurrence?.id ?? pageId)}
-      >
-        {isDone ? (
-          <SquareCheck className={rowIcon} aria-hidden />
-        ) : (
-          <Square className={rowIcon} aria-hidden />
-        )}
-        {doneLabel}
-      </button>
-    ) : null;
-
+      {onItsOwn && <p className={style.sheetSeriesNote}>{seriesNote}</p>}
+    </div>
+  ) : null;
+  const sheetReminderRow = showReminder ? (
+    <div className={cn("list-row", style.sheetSelectRow)}>
+      <Bell className={rowIcon} aria-hidden />
+      <span className="min-w-0 flex-1 truncate">
+        {t("reminders.label", "Reminder")}
+      </span>
+      {isDraft ? (
+        <DraftReminderRow
+          chosen={draftReminder}
+          onChosenChange={handleDraftReminderChange}
+          allDay={isAllDay}
+          className={style.sheetSelect}
+          iconClassName="hidden"
+        />
+      ) : (
+        <ReminderRow
+          ownerId={reminderOwnerId!}
+          onPick={handleLaterReminder}
+          allDay={isAllDay}
+          className={style.sheetSelect}
+          iconClassName="hidden"
+        />
+      )}
+    </div>
+  ) : null;
   // A draft still picks its space; an existing page's space shows as the
   // parent row's value when it has no parent (see below).
   const draftSpaceRow =
@@ -2044,7 +2464,7 @@ export function EventPreview({
         size={material ? "default" : "icon"}
         className="material:order-1"
         aria-label={t("common.cancel", "Cancel")}
-        onClick={discardDraft}
+        onClick={handleClose}
       >
         {material ? t("common.cancel", "Cancel") : <X />}
       </Button>
@@ -2086,6 +2506,7 @@ export function EventPreview({
           if (!open) handleClose();
         }}
         variant="peek"
+        covered={drawerOver}
         className="p-0"
       >
         {draftTopBar}
@@ -2101,8 +2522,8 @@ export function EventPreview({
     const eventTitle =
       previewPage?.title?.trim() || t("common.untitled", "Untitled");
     const Back = isRtl ? ChevronRight : ChevronLeft;
-    // An occurrence's own notes page is filed under its series.
-    const parentFixed = !!occurrence && !!previewPage?.recurrenceId;
+    // A page that left its series is filed under it.
+    const parentFixed = onItsOwn;
     const canPickParent = hasParentCandidates && !parentFixed;
     const pickingParent = mobileView === "parent" && canPickParent;
 
@@ -2110,7 +2531,14 @@ export function EventPreview({
     // close button to see (it closes on a swipe down or a tap outside); the
     // button stays for a screen reader.
     const top = (title: React.ReactNode) => (
-      <div className={style.sheetTop} data-nav={pickingParent ? "" : undefined}>
+      <div
+        className={style.sheetTop}
+        data-nav={pickingParent ? "" : undefined}
+        // A task's bar has no title to show until its own scrolls away.
+        data-title={
+          isTask && !pickingParent ? (titleGone ? "shown" : "away") : undefined
+        }
+      >
         {pickingParent ? (
           <Button
             type="button"
@@ -2148,14 +2576,24 @@ export function EventPreview({
         <div className={style.draftSection}>{renderParentPicker(16)}</div>
       </div>
     ) : (
-      <div className={style.sheetBody}>
-        {!typeLocked && typeSwitch}
-        {isTask && <div className={style.sheetEditor}>{editor}</div>}
+      <div
+        ref={sheetBodyRef}
+        className={style.sheetBody}
+        onScroll={syncTitleGone}
+      >
+        {isTask && (
+          <div className={style.sheetEditor}>
+            {editor}
+            {editorTick}
+          </div>
+        )}
+        {sheetSeriesCard}
         <div className="list-card shrink-0">
           {dateRow}
           {sheetAllDayRow}
           {durationRow}
-          {sheetRepeatRow}
+          {/* A page of a series has its repeat rule in the card above. */}
+          {!occurrence && sheetRepeatRow}
           {sheetReminderRow}
           <button
             type="button"
@@ -2186,42 +2624,41 @@ export function EventPreview({
           </button>
         </div>
         <div className="list-card shrink-0">
-          {sheetDoneRow}
           {canOpenPage && (
             <Link to={`/page/${pageId}`} className="list-row">
               <ExternalLink className={rowIcon} aria-hidden />
               {t("page.openPage", "Open page")}
             </Link>
           )}
-          {!typeLocked && (
-            <button
-              type="button"
-              className="list-row"
-              disabled={cannotBecomeTask}
-              onClick={handleTaskToggle}
-            >
-              {isTask ? (
-                <FileText className={rowIcon} aria-hidden />
-              ) : (
-                <ListTodo className={rowIcon} aria-hidden />
-              )}
-              <span className="flex min-w-0 flex-col">
-                <span>
-                  {isTask
-                    ? t("calendar.convertToEvent", "Convert to page")
-                    : t("calendar.convertToTask", "Convert to Task")}
-                </span>
-                {cannotBecomeTask && (
-                  <span className="chrome-text-xs text-muted-foreground">
-                    {t(
-                      "calendar.moveSubPagesToConvert",
-                      "Move sub-pages to convert to task",
-                    )}
-                  </span>
-                )}
+          <button
+            type="button"
+            className="list-row"
+            disabled={!!convertBlockedReason}
+            onClick={handleTaskToggle}
+          >
+            {/* Off, the icon and label fade; the reason stays readable. */}
+            {isTask ? (
+              <FileText
+                className={cn(rowIcon, convertBlockedReason && "opacity-50")}
+                aria-hidden
+              />
+            ) : (
+              <ListTodo
+                className={cn(rowIcon, convertBlockedReason && "opacity-50")}
+                aria-hidden
+              />
+            )}
+            <span className="flex min-w-0 flex-col">
+              <span className={cn(convertBlockedReason && "opacity-50")}>
+                {convertLabel}
               </span>
-            </button>
-          )}
+              {convertBlockedReason && (
+                <span className="chrome-text-xs text-muted-foreground">
+                  {convertBlockedReason}
+                </span>
+              )}
+            </span>
+          </button>
           {pageId && onDuplicate && (
             <button
               type="button"
@@ -2247,19 +2684,32 @@ export function EventPreview({
       </div>
     );
 
-    // A task keeps the sheet that leaves the editor's touches alone; a page's
-    // sheet is only rows, so it is a drawer as tall as what is in it.
-    if (isTask) {
+    // Over the hour grid the sheet opens half way. Elsewhere a task keeps the
+    // sheet that leaves the editor's touches alone; a page's sheet is only
+    // rows, so it is a drawer as tall as what is in it.
+    if (isTask || overGrid) {
       return (
         <BottomSheet
           open={isActive}
           onOpenChange={(open) => {
             if (!open) handleClose();
           }}
-          variant="sheet"
+          variant={overGrid ? "peek" : "sheet"}
+          covered={drawerOver}
           className="p-0"
         >
-          {top(<h2 className={style.sheetTitle}>{titleText}</h2>)}
+          {top(
+            <h2
+              className={cn(
+                style.sheetTitle,
+                isDone && !pickingParent && style.sheetTitleDone,
+                // The text card shows a task's title already.
+                isTask && !pickingParent && !titleGone && style.sheetTitleAway,
+              )}
+            >
+              {titleText}
+            </h2>,
+          )}
           {cards}
         </BottomSheet>
       );
@@ -2306,6 +2756,7 @@ export function EventPreview({
   // the parent page with its tags, then the two things to do with the page.
   const scheduleRows = (
     <>
+      {seriesCard}
       <div className={style.previewPickRow}>
         <Calendar className={style.previewRowIcon} aria-hidden />
         <DateTimePicker
@@ -2361,7 +2812,8 @@ export function EventPreview({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {canRepeat && repeatStart && (
+      {/* A page of a series has its repeat rule in the card above. */}
+      {!occurrence && canRepeat && repeatStart && (
         <RepeatRow
           value={repeatValue}
           start={repeatStart}
@@ -2371,25 +2823,26 @@ export function EventPreview({
           iconClassName={style.previewRowIcon}
         />
       )}
-      {isDraft ? (
+      {!showReminder ? null : isDraft ? (
         <DraftReminderRow
           chosen={draftReminder}
-          onChosenChange={setDraftReminder}
+          onChosenChange={handleDraftReminderChange}
           allDay={isAllDay}
           className={cn(style.previewRow, style.previewSelectRow)}
           iconClassName={style.previewRowIcon}
         />
-      ) : reminderOwnerId ? (
+      ) : (
         <ReminderRow
-          ownerId={reminderOwnerId}
+          ownerId={reminderOwnerId!}
+          onPick={handleLaterReminder}
           allDay={isAllDay}
           className={cn(style.previewRow, style.previewSelectRow)}
           iconClassName={style.previewRowIcon}
         />
-      ) : null}
+      )}
       {spaceRow}
       {renderParentPicker(14)}
-      {shownTaskEventRow}
+      {taskEventRow}
       {canOpenPage && (
         <Link
           to={`/page/${pageId}`}
@@ -2416,6 +2869,10 @@ export function EventPreview({
       </div>
       {draftFooter}
     </>
+  ) : notesElsewhere ? (
+    <div className={cn(style.previewRows, style.previewDraftScroll)}>
+      {scheduleRows}
+    </div>
   ) : (
     <>
       <div className={style.previewRows}>{scheduleRows}</div>
@@ -2446,7 +2903,9 @@ export function EventPreview({
                 aria-hidden
               />
               <div className={style.previewHeaderActions}>
-                {doneButton}
+                {doneBox && (
+                  <span className={style.previewHeaderTick}>{doneBox}</span>
+                )}
                 {duplicateButton}
                 {pageId && (
                   <button
@@ -2497,10 +2956,12 @@ export function EventPreview({
               top: currentPos.top,
               left: currentPos.left,
               width: currentSize.width,
-              // A new page's popover is only rows: as tall as they are, up
+              // A popover that is only rows (a new page's, or one whose
+              // notes are open beside the agenda) is as tall as they are, up
               // to the size it would otherwise have.
-              height: isDraft ? "auto" : currentSize.height,
-              maxHeight: isDraft ? currentSize.height : undefined,
+              height: isDraft || notesElsewhere ? "auto" : currentSize.height,
+              maxHeight:
+                isDraft || notesElsewhere ? currentSize.height : undefined,
             }}
             onPointerDown={(e) => e.stopPropagation()}
             initial={{ opacity: 0, scale: 0.95 }}
@@ -2518,7 +2979,9 @@ export function EventPreview({
                 aria-hidden
               />
               <div className={style.previewHeaderActions}>
-                {doneButton}
+                {doneBox && (
+                  <span className={style.previewHeaderTick}>{doneBox}</span>
+                )}
                 {duplicateButton}
                 {pageId && (
                   <button

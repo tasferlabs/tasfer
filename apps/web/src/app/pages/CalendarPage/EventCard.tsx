@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import {
   Archive,
-  Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  ListTodo,
   Pencil,
   Repeat,
   Square,
@@ -34,9 +34,11 @@ import {
   formatTime,
   getEventLaneInsets,
   type CalendarEventLayout,
+  type ResizeEdge,
 } from "./utils";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
 import useMobileLayout from "../../hooks/useMobileLayout";
+import { isOnItsOwn } from "./useOccurrenceActions";
 import style from "./CalendarPage.module.css";
 
 // Below this the card can't fit a legible line of text, so it collapses to a
@@ -46,6 +48,12 @@ const DOT_ONLY_HEIGHT = 14;
 const ELLIPSIS_MIN_HEIGHT = 10;
 // Below this a title still fits, but only without the card's bottom padding.
 const TIGHT_HEIGHT = 24;
+/** From this height a narrow week card has room for two lines of title and the time. */
+const TWO_LINE_TITLE_HEIGHT = 58;
+/** Phone day view: from this height a card has room for a tick a finger hits. */
+const TICK_MIN_HEIGHT = 45;
+/** …and up to this many cards side by side it still leaves room for a title. */
+const TICK_MAX_LANES = 2;
 
 export function EventCard({
   page,
@@ -59,12 +67,18 @@ export function EventCard({
   compact,
   isDraft,
   selected,
+  edgeHandles,
   hourHeight = DEFAULT_HOUR_HEIGHT,
 }: {
   page: ICalendarPage;
   /** The day this card draws; an event past midnight gets one card per day. */
   day: Date;
-  onResizeStart: (pageId: string, e: React.PointerEvent, day: Date) => void;
+  onResizeStart: (
+    pageId: string,
+    e: React.PointerEvent,
+    day: Date,
+    edge: ResizeEdge,
+  ) => void;
   onEventClick: (pageId: string, rect: DOMRect) => void;
   onDuplicate?: (pageId: string) => void;
   onDelete?: (pageId: string) => void;
@@ -75,6 +89,11 @@ export function EventCard({
   isDraft?: boolean;
   /** The event whose preview is open: it gets a ring in its own colour. */
   selected?: boolean;
+  /**
+   * Phone: show a round handle on the card's start and end. Only the open
+   * event has them, so scrolling past the others can't resize one.
+   */
+  edgeHandles?: boolean;
   hourHeight?: number;
 }) {
   const { t } = useTranslation();
@@ -104,12 +123,25 @@ export function EventCard({
   });
 
   const timeStr = formatEventTime(page.scheduledAt, page.duration);
+  // A week column may have no room for all of it: "11:00", " AM" and
+  // " – 12:00 PM" are parts of their own, so each drops off whole.
+  const dashAt = compact && !isMobile ? timeStr.search(/\s*–/) : -1;
+  const timeParts =
+    dashAt > 0
+      ? [
+          ...timeStr.slice(0, dashAt).split(/(?=\s\S+$)/),
+          timeStr.slice(dashAt),
+        ]
+      : [];
   const dotOnly = height < DOT_ONLY_HEIGHT;
-  // Marks an occurrence of a repeating event, beside its time.
-  const repeatIcon = page.seriesId ? (
+  const metaIconSize = phoneDay ? 12 : 10;
+  // Marks an occurrence of a repeating event, beside its time. One that has
+  // left its series no longer carries it.
+  const repeats = !!page.seriesId && !isOnItsOwn(page);
+  const repeatIcon = repeats ? (
     <Repeat
-      size={10}
-      className={style.eventRepeatIcon}
+      size={metaIconSize}
+      className={style.eventMetaIcon}
       role="img"
       aria-label={t("calendar.repeat.repeats", "Repeats")}
     />
@@ -118,7 +150,28 @@ export function EventCard({
   const doneLabel = page.done
     ? t("calendar.markNotDone", "Mark not done")
     : t("calendar.markDone", "Mark done");
-  const doneBox = isTask ? (
+  // On a phone's day view the start of the card is the tick, as tall as a
+  // finger needs. A card too small for that (and any in a week's narrow
+  // columns) only carries its mark; it is ticked off from the sheet it opens.
+  const canTap =
+    isTask &&
+    phoneDay &&
+    !!onToggleDone &&
+    height >= TICK_MIN_HEIGHT &&
+    (layout?.laneCount ?? 1) <= TICK_MAX_LANES;
+  const tapBox = canTap ? (
+    <DoneBox
+      done={page.done}
+      label={doneLabel}
+      onToggle={() => onToggleDone(page.id)}
+      touch
+    />
+  ) : null;
+  const taskIcon =
+    isTask && isMobile && !canTap ? (
+      <TaskIcon done={page.done} size={metaIconSize} />
+    ) : null;
+  const doneBox = isTask && !isMobile ? (
     <DoneBox
       done={page.done}
       label={doneLabel}
@@ -128,7 +181,9 @@ export function EventCard({
   const showEllipsis = dotOnly && height >= ELLIPSIS_MIN_HEIGHT;
   const tight = !dotOnly && height < TIGHT_HEIGHT;
   const showTimeSeparate = height > (phoneDay ? 46 : 40);
-  const showTimeInline = !showTimeSeparate && height > 25;
+  // On a phone's week the time would leave the title a letter or two; where the
+  // card sits on the grid already says when it starts.
+  const showTimeInline = !showTimeSeparate && height > 25 && !phoneWeek;
   const showPath = page.path && height > 55 && !phoneDay;
   const parentTitle = phoneDay
     ? page.path?.[page.path.length - 1]?.title?.trim()
@@ -143,7 +198,9 @@ export function EventCard({
   const titleFontSize = tight ? "0.65rem" : phoneWeek ? "0.7rem" : undefined;
   const titleMathSize = tight ? 10 : phoneWeek ? 11 : 12;
 
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; slop: number } | null>(
+    null,
+  );
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   // The card keeps `touch-action: none` so the browser can't steal the gesture
@@ -177,16 +234,20 @@ export function EventCard({
         isDraft && style.eventCardDraft,
         tight && style.eventCardTight,
         dotOnly && style.eventCardDot,
+        canTap && style.eventCardTap,
         selected && style.eventCardSelected,
         continuesBefore && style.eventCardContinuesBefore,
         continuesAfter && style.eventCardContinuesAfter,
         isTask && page.done && style.eventCardDone,
       )}
       {...(isDraft ? { "data-draft-card": "" } : {})}
+      {...(isDraft || selected ? { "data-open-card": "" } : {})}
       {...(showTimeSeparate ? { "data-roomy": "" } : {})}
+      {...(height >= TWO_LINE_TITLE_HEIGHT ? { "data-tall": "" } : {})}
+      {...((layout?.laneCount ?? 1) > 2 ? { "data-crowded": "" } : {})}
       {...(dotOnly
         ? {
-            "aria-label": `${page.title || t("common.untitled", "Untitled")} — ${timeStr}${page.seriesId ? ` — ${t("calendar.repeat.repeats", "Repeats")}` : ""}`,
+            "aria-label": `${page.title || t("common.untitled", "Untitled")} — ${timeStr}${repeats ? ` — ${t("calendar.repeat.repeats", "Repeats")}` : ""}`,
           }
         : {})}
       style={{
@@ -205,7 +266,10 @@ export function EventCard({
       {...listeners}
       {...attributes}
       onPointerDown={(e) => {
-        pointerStartRef.current = { x: e.clientX, y: e.clientY };
+        // A browser may move a finger's click onto the nearest thing to tap, so
+        // it can land a little away from where the finger went down.
+        const slop = e.pointerType === "mouse" ? 5 : 15;
+        pointerStartRef.current = { x: e.clientX, y: e.clientY, slop };
       }}
       onTouchStart={(e) => {
         stopFling();
@@ -214,6 +278,9 @@ export function EventCard({
         panRef.current = scroller
           ? { scroller, lastY: e.touches[0].clientY, lastT: e.timeStamp, velocity: 0 }
           : null;
+        // Held a little long, a tap on the tick is still a tick, not a drag.
+        // Scrolling that starts there goes through like anywhere on the card.
+        if ((e.target as Element).closest("[data-tap-tick]")) return;
         listeners?.onTouchStart?.(e as any);
       }}
       onTouchMove={(e) => {
@@ -254,13 +321,15 @@ export function EventCard({
         if (!pointerStartRef.current) return;
         const dx = e.clientX - pointerStartRef.current.x;
         const dy = e.clientY - pointerStartRef.current.y;
-        if (Math.abs(dx) < 5 && Math.abs(dy) < 5) {
+        const { slop } = pointerStartRef.current;
+        if (Math.abs(dx) < slop && Math.abs(dy) < slop) {
           const card = (e.currentTarget as HTMLElement).getBoundingClientRect();
           onEventClick(page.id, card);
         }
         pointerStartRef.current = null;
       }}
     >
+      {tapBox}
       {dotOnly ? (
         showEllipsis ? <span className={style.eventEllipsis}>…</span> : null
       ) : showTimeInline && compact ? (
@@ -282,6 +351,9 @@ export function EventCard({
         <>
           <div className={style.eventTitleRow}>
             {doneBox}
+            {/* With a time line below, the mark sits there and leaves the
+                title the whole width. */}
+            {!showTimeSeparate && taskIcon}
             <span
               className={style.eventTitle}
               style={titleFontSize ? { fontSize: titleFontSize } : undefined}
@@ -298,8 +370,23 @@ export function EventCard({
               className={style.eventTime}
               style={phoneWeek ? { fontSize: "0.6rem" } : undefined}
             >
-              {repeatIcon}
-              {timeStr}
+              {taskIcon}
+              {timeParts.length > 0 ? (
+                <>
+                  <span className={style.eventTimeStart}>
+                    {repeatIcon}
+                    <span>{timeParts[0]}</span>
+                  </span>
+                  {timeParts.slice(1).map((part, i) => (
+                    <span key={i}>{part}</span>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {repeatIcon}
+                  {timeStr}
+                </>
+              )}
               {parentTitle ? ` · ${parentTitle}` : null}
             </div>
           )}
@@ -310,7 +397,7 @@ export function EventCard({
           tracks the card height and disappears once only a dot is left. The
           piece before midnight ends at the day's edge, not the event's end, so
           only the last piece can be resized. */}
-      {!dotOnly && !continuesAfter && (
+      {!dotOnly && !continuesAfter && !edgeHandles && (
         <div
           className={style.resizeHandle}
           style={
@@ -318,7 +405,7 @@ export function EventCard({
           }
           onPointerDown={(e) => {
             e.stopPropagation();
-            onResizeStart(page.id, e, day);
+            onResizeStart(page.id, e, day, "end");
           }}
           // A press fires more than pointerdown (handled above): touchstart on
           // touch, mousedown with a mouse. Either one bubbling to the card trips
@@ -330,38 +417,105 @@ export function EventCard({
     </div>
   );
 
-  if (isDraft || !onDuplicate || !onDelete) return card;
+  // The handles stand on the card's edges, half outside it, so they are its
+  // neighbours rather than its children: the card clips what it holds. The
+  // piece of an event at midnight has no handle on the cut side.
+  const handles =
+    edgeHandles && !isDragging ? (
+      <div
+        className={style.edgeHandles}
+        style={{
+          top,
+          height,
+          ["--event-color" as string]: accentColor,
+          ["--handle-reach" as string]: `${Math.min(14, height / 2)}px`,
+          ...getEventLaneInsets(layout, !!compact),
+        }}
+        aria-hidden
+      >
+        {(["start", "end"] as const).map((edge) =>
+          (edge === "start" ? continuesBefore : continuesAfter) ? null : (
+            <div
+              key={edge}
+              className={style.edgeHandle}
+              data-edge={edge}
+              // A sideways start here must not open the sidebar.
+              data-drawer-swipe="off"
+              onPointerDown={(e) => onResizeStart(page.id, e, day, edge)}
+              // Keep the press from the day swipe and the long-press create.
+              onTouchStart={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+            />
+          ),
+        )}
+      </div>
+    ) : null;
+
+  if (isDraft || !onDuplicate || !onDelete) {
+    return (
+      <>
+        {card}
+        {handles}
+      </>
+    );
+  }
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem
-          onSelect={() => {
-            const rect = cardRef.current?.getBoundingClientRect();
-            if (rect) onEventClick(page.id, rect);
-          }}
-        >
-          <Pencil />
-          {t("common.edit", "Edit")}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => onDuplicate(page.id)}>
-          <Copy />
-          {t("calendar.duplicateEvent", "Duplicate page")}
-        </ContextMenuItem>
-        {isTask && onToggleDone && (
-          <ContextMenuItem onSelect={() => onToggleDone(page.id)}>
-            {page.done ? <Square /> : <SquareCheck />}
-            {doneLabel}
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>{card}</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            onSelect={() => {
+              const rect = cardRef.current?.getBoundingClientRect();
+              if (rect) onEventClick(page.id, rect);
+            }}
+          >
+            <Pencil />
+            {t("common.edit", "Edit")}
           </ContextMenuItem>
-        )}
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => onDelete(page.id)}>
-          <Archive />
-          {t("calendar.archiveEvent", "Archive page")}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+          <ContextMenuItem onSelect={() => onDuplicate(page.id)}>
+            <Copy />
+            {t("calendar.duplicateEvent", "Duplicate page")}
+          </ContextMenuItem>
+          {isTask && onToggleDone && (
+            <ContextMenuItem onSelect={() => onToggleDone(page.id)}>
+              {page.done ? <Square /> : <SquareCheck />}
+              {doneLabel}
+            </ContextMenuItem>
+          )}
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => onDelete(page.id)}>
+            <Archive />
+            {t("calendar.archiveEvent", "Archive page")}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      {handles}
+    </>
+  );
+}
+
+/** Marks a task on a phone, where its card is too small for a tick box. */
+export function TaskIcon({
+  done,
+  size = 10,
+}: {
+  done: boolean;
+  size?: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ListTodo
+      size={size}
+      className={style.eventMetaIcon}
+      role="img"
+      aria-label={
+        done
+          ? t("calendar.undo.markedDone", "Task marked done")
+          : t("calendar.task", "Task")
+      }
+    />
   );
 }
 
@@ -369,24 +523,43 @@ export function EventCard({
  * A task's tick box. With `onToggle` it is a checkbox of its own inside the
  * card: its press must not reach the card, where it would start a move-drag
  * or open the preview. Without it the box only shows the state.
+ *
+ * `touch` is the phone's: the button is the start of the card, at least 44px
+ * of it, with a larger box in the middle.
+ *
+ * The fill and the tick are always in the box, so ticking has something to
+ * move: the fill comes in and the tick draws itself. How it moves is set per
+ * look in the stylesheet.
  */
 export function DoneBox({
   done,
   label,
   onToggle,
+  touch = false,
 }: {
   done: boolean;
   label: string;
   onToggle?: () => void;
+  touch?: boolean;
 }) {
-  const icon = done ? <Check size={9} strokeWidth={3} aria-hidden /> : null;
+  // The ring and the bounce answer the tap that ticked the box. A box that
+  // comes on screen already ticked stays still.
+  const [tapped, setTapped] = useState(false);
+  const mark = (
+    <>
+      <span className={style.tickFill} />
+      <svg className={style.tickMark} viewBox="0 0 24 24" aria-hidden>
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </svg>
+    </>
+  );
   if (!onToggle) {
     return (
       <span
         className={clsx(style.doneBox, done && style.doneBoxChecked)}
         aria-hidden
       >
-        {icon}
+        {mark}
       </span>
     );
   }
@@ -397,9 +570,15 @@ export function DoneBox({
       aria-checked={done}
       aria-label={label}
       title={label}
-      className={clsx(style.doneBox, done && style.doneBoxChecked)}
+      {...(touch ? { "data-tap-tick": "" } : {})}
+      className={
+        touch
+          ? clsx(style.tapTick, tapped && done && style.tickTapped)
+          : clsx(style.doneBox, done && style.doneBoxChecked)
+      }
       onPointerDown={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
+      // A phone card scrolls the day itself, so it has to see the touch.
+      onTouchStart={touch ? undefined : (e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       // Space and Enter press the box; on the card they would pick it up.
       onKeyDown={(e) => {
@@ -407,10 +586,18 @@ export function DoneBox({
       }}
       onClick={(e) => {
         e.stopPropagation();
+        setTapped(!done);
         onToggle();
       }}
     >
-      {icon}
+      {touch ? (
+        <span className={clsx(style.tapBox, done && style.tapBoxChecked)}>
+          <span className={style.tickRing} />
+          {mark}
+        </span>
+      ) : (
+        mark
+      )}
     </button>
   );
 }

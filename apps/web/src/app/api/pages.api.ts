@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   type UseMutationOptions,
   useQuery,
@@ -277,10 +278,16 @@ export async function getCalendarPages(
   return platform.pages.calendar(start, end);
 }
 
-export function useGetCalendarPages(start: number, end: number) {
+export function useGetCalendarPages(
+  start: number,
+  end: number,
+  /** Keep showing the last range's entries while a new range loads. */
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) {
   return useQuery({
     queryKey: ["calendar-pages", { start, end }],
     queryFn: () => getCalendarPages(start, end),
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
 }
 
@@ -301,8 +308,17 @@ export async function forkOccurrence(
 export async function splitSeries(
   seriesId: string,
   occurrenceStart: string,
+  reuseId?: string,
 ): Promise<string> {
-  return getPlatform().pages.splitSeries(seriesId, occurrenceStart);
+  return getPlatform().pages.splitSeries(seriesId, occurrenceStart, reuseId);
+}
+
+export async function joinSeries(
+  seriesId: string,
+  laterId: string,
+  recurrence: string | null,
+): Promise<void> {
+  return getPlatform().pages.joinSeries(seriesId, laterId, recurrence);
 }
 
 // Helper to get the query key for a page

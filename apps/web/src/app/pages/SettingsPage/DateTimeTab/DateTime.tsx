@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Select,
@@ -6,6 +7,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { TimezonePicker } from "@/components/timezonepicker/TimezonePicker";
 import {
   type TimeFormat,
@@ -32,6 +34,9 @@ export function DateTime() {
   const { value: weekStartDay, set: setWeekStart } =
     useDateTimePref("weekStart");
   const { value: timezone, set: setTimezone } = useDateTimePref("timezone");
+  const { value: showWeekNumbers, set: setShowWeekNumbers } =
+    useDateTimePref("showWeekNumbers");
+  const weekNumbersId = useId();
   const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   // The selects hand back the raw option value; each list is closed and written
@@ -59,10 +64,6 @@ export function DateTime() {
         title={
           isMobile ? undefined : t("settings.dateTime.title", "Date & Time")
         }
-        description={t(
-          "settings.dateTime.description",
-          "How dates and times read throughout the app. Set once — timestamps, calendars, and the week's first day all follow.",
-        )}
       >
         <SettingRow
           wide
@@ -167,6 +168,21 @@ export function DateTime() {
               </SelectItem>
             </SelectContent>
           </Select>
+        </SettingRow>
+
+        <SettingRow
+          title={t("settings.dateTime.showWeekNumbers", "Show week numbers")}
+          hint={t(
+            "settings.dateTime.showWeekNumbersHint",
+            "Show the number of the week in the calendar",
+          )}
+          htmlFor={weekNumbersId}
+        >
+          <Switch
+            id={weekNumbersId}
+            checked={showWeekNumbers}
+            onCheckedChange={setShowWeekNumbers}
+          />
         </SettingRow>
       </Section>
     </SettingsStack>

@@ -249,3 +249,42 @@ export function samePattern(a: string | null, b: string | null): boolean {
     formatRecurrence({ ...pb, count: null, until: null })
   );
 }
+
+/**
+ * What a page of a series says about itself, and the button that takes it
+ * across: still in its series, or on its own (see `isOnItsOwn`).
+ */
+export function seriesWording(
+  t: TFunction,
+  onItsOwn: boolean,
+  isTask: boolean,
+): { note: string; action: string } {
+  if (onItsOwn) {
+    return {
+      note: isTask
+        ? t(
+            "calendar.repeat.leftSeriesTask",
+            "Left its series. Changes here stay on this task.",
+          )
+        : t(
+            "calendar.repeat.leftSeries",
+            "Left its series. Changes here stay on this page.",
+          ),
+      action: t("calendar.repeat.rejoin", "Rejoin the series"),
+    };
+  }
+  return {
+    note: isTask
+      ? t(
+          "calendar.repeat.partOfSeriesTask",
+          "Part of a series. Changes here apply to every task in it, except marking it done.",
+        )
+      : t(
+          "calendar.repeat.partOfSeries",
+          "Part of a series. Changes here apply to every page in it.",
+        ),
+    action: isTask
+      ? t("calendar.repeat.leaveTask", "Change this task only")
+      : t("calendar.repeat.leave", "Change this page only"),
+  };
+}
