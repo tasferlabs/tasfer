@@ -77,7 +77,10 @@ private struct AgendaSmall: View {
                 NextBlock(row: row, showPlace: false).padding(.top, 10)
                 Spacer(minLength: 0)
                 if let today = moment.today, today.rows.count > 1 {
-                    Text("widget.moreToday \(today.rows.count - 1)")
+                    // The specifier spells out the key ("widget.moreToday %lld").
+                    // Without it Xcode's own source scan cannot tell the value
+                    // is a number and adds a stray "%@" entry to the catalog.
+                    Text("widget.moreToday \(today.rows.count - 1, specifier: "%lld")")
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.dim)
                         .lineLimit(1)

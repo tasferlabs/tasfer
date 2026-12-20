@@ -33,8 +33,11 @@
 // its strings are derived the same way: WIDGET_STRINGS below becomes the
 // extension's Localizable.xcstrings. Unlike InfoPlist.xcstrings that catalog
 // is tracked: the widget target is built before the App target's run-script
-// phase, so on a fresh clone it has to exist already, and the target has
-// string extraction off, so Xcode never rewrites it.
+// phase, so on a fresh clone it has to exist already. A build from the Xcode
+// app re-saves it: with compiler string extraction off, Xcode scans the Swift
+// source itself and syncs the catalog with what it finds. So the catalog is
+// written in Xcode's own layout (see xcodeJson) and every key the Swift code
+// uses is one Xcode's scan can read in full, which makes that re-save a no-op.
 //
 // Run via `npm run gen:ios-strings`. Also run by scripts/build-and-sync.sh —
 // the Xcode run-script phase every real iOS build (including CI releases) goes
@@ -201,6 +204,23 @@ function buildWidgetCatalog(tables) {
   return { sourceLanguage: SOURCE_LNG, strings: sorted, version: "1.0" };
 }
 
+// JSON the way Xcode saves a String Catalog: `"key" : value`, an empty object
+// or array spread over three lines, and no newline at the end. Matching it
+// byte for byte keeps the tracked widget catalog clean after Xcode re-saves it.
+function xcodeJson(value, indent = "") {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  const inner = indent + "  ";
+  const isArray = Array.isArray(value);
+  const [open, close] = isArray ? "[]" : "{}";
+  const items = isArray
+    ? value.map((item) => inner + xcodeJson(item, inner))
+    : Object.keys(value).map(
+        (key) => `${inner}${JSON.stringify(key)} : ${xcodeJson(value[key], inner)}`,
+      );
+  if (items.length === 0) return `${open}\n\n${indent}${close}`;
+  return `${open}\n${items.join(",\n")}\n${indent}${close}`;
+}
+
 // Skip the write when content is unchanged: this runs on every native build
 // (build-and-sync.sh), and a fresh mtime would re-trigger Xcode's plist and
 // resource processing each time.
@@ -296,10 +316,7 @@ function main() {
   writeIfChanged(CATALOG, JSON.stringify(buildCatalog(tables), null, 2) + "\n");
   syncInfoPlist(base);
   writeSettingsBundleStrings(tables);
-  writeIfChanged(
-    WIDGET_CATALOG,
-    JSON.stringify(buildWidgetCatalog(tables), null, 2) + "\n",
-  );
+  writeIfChanged(WIDGET_CATALOG, xcodeJson(buildWidgetCatalog(tables)));
 
   console.log(
     `gen-ios-strings: wrote ${Object.keys(IOS_INFOPLIST).length} key(s) x ` +
