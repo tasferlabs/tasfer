@@ -6,7 +6,19 @@ LAN origin as an **insecure context**, where `crypto.subtle`, OPFS, and
 and sync — often surfacing as a bogus "disk I/O error". Serving the dev server
 over HTTPS makes the LAN origin a secure context so those APIs exist.
 
-`npm run dev:host` (`vite --host`) serves on the LAN. It uses a locally trusted
+The web app (`apps/web`) has three dev scripts:
+
+| Script                    | Serves on           | Device logs in the terminal |
+| ------------------------- | ------------------- | --------------------------- |
+| `npm run dev`             | this computer only  | no                          |
+| `npm run dev:host`        | the LAN, over HTTPS | no                          |
+| `npm run dev:host:remote` | the LAN, over HTTPS | yes                         |
+
+`dev:host:remote` is for debugging on a phone or another computer without remote
+devtools: everything the app logs there, plus uncaught errors, is printed in the
+terminal and added to `apps/web/remote-dev-console.log`.
+
+`dev:host` and `dev:host:remote` use a locally trusted
 [mkcert](https://github.com/FiloSottile/mkcert) certificate. See
 [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) for how the cert is
 loaded.

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:host": "vite --host",
+    "dev:host:remote": "vite --host --config vite.remote.config.ts",
     "postinstall": "node scripts/install-linked-packages.mjs && node scripts/copy-spell-wasm.mjs && npm run gen:ios-version",
     "gen:licenses": "node scripts/gen-third-party-licenses.mjs",
     "gen:toolbar-icons": "node scripts/gen-mobile-toolbar-icons.mjs",

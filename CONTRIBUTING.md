@@ -72,8 +72,10 @@ from their own directories.
 
 The mobile WebViews (and any non-localhost browser) need a **secure context** for
 `crypto.subtle`, OPFS, and Web Locks, so the LAN dev server must be served over
-HTTPS with a locally trusted mkcert certificate. Generating the cert and trusting
-it on each device (including the per-device iOS Simulator step) is documented in
+HTTPS with a locally trusted mkcert certificate. Use `npm run dev:host` to serve
+on the LAN, or `npm run dev:host:remote` to also get the device's logs in your
+terminal. Generating the cert and trusting it on each device (including the
+per-device iOS Simulator step) is documented in
 [dev-docs/ssl-dev-setup.md](dev-docs/ssl-dev-setup.md).
 
 Building the native iOS app (macOS + Xcode only) also needs a one-time signing
