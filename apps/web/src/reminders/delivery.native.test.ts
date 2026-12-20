@@ -56,6 +56,13 @@ describe("reminders handed to the phone", () => {
     expect(await notificationPermission()).toBe("prompt");
   });
 
+  it("is supported only when the installed app has the plugin", async () => {
+    const { remindersSupported } = await import("./delivery");
+    expect(remindersSupported()).toBe(true);
+    vi.stubGlobal("Capacitor", { PluginHeaders: [{ name: "Filesystem" }] });
+    expect(remindersSupported()).toBe(false);
+  });
+
   it("asks the phone for permission", async () => {
     const { requestNotificationPermission } = await import("./delivery");
     expect(await requestNotificationPermission()).toBe("granted");

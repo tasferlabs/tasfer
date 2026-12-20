@@ -73,6 +73,9 @@
       "lowlight": [
         "./node_modules/lowlight"
       ],
+      "luxon": [
+        "./node_modules/@types/luxon"
+      ],
       "hast": [
         "./node_modules/@types/hast"
       ],

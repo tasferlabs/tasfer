@@ -47,6 +47,8 @@ const shared = {
     ),
     "@shared": resolve(import.meta.dirname, "../../shared"),
     "@": resolve(import.meta.dirname, "../web/src"),
+    // tsconfig's `paths` sends luxon to its types, which have no code to bundle.
+    luxon: resolve(import.meta.dirname, "node_modules/luxon"),
   },
 };
 

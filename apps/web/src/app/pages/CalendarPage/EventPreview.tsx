@@ -117,6 +117,7 @@ import {
   formatEventTime,
   zonedWallDate,
 } from "./utils";
+import { remindersSupported } from "@/reminders/delivery";
 import { DraftReminderRow, ReminderRow } from "@/reminders/ReminderRow";
 import { reminderPrefKey, type ReminderSetting } from "@/reminders/reminders";
 import { RepeatRow } from "./RepeatRow";
@@ -2317,6 +2318,9 @@ export function EventPreview({
     !isDraft && pageId && previewPage
       ? (previewPage.recurrenceId ?? pageId)
       : null;
+  // No row in a phone app too old to remind (see `remindersSupported`).
+  const showReminder =
+    remindersSupported() && (isDraft || reminderOwnerId !== null);
 
   const handleLaterReminder = changeLater
     ? (next: ReminderSetting) =>
@@ -2382,32 +2386,31 @@ export function EventPreview({
       {onItsOwn && <p className={style.sheetSeriesNote}>{seriesNote}</p>}
     </div>
   ) : null;
-  const sheetReminderRow =
-    isDraft || reminderOwnerId ? (
-      <div className={cn("list-row", style.sheetSelectRow)}>
-        <Bell className={rowIcon} aria-hidden />
-        <span className="min-w-0 flex-1 truncate">
-          {t("reminders.label", "Reminder")}
-        </span>
-        {isDraft ? (
-          <DraftReminderRow
-            chosen={draftReminder}
-            onChosenChange={handleDraftReminderChange}
-            allDay={isAllDay}
-            className={style.sheetSelect}
-            iconClassName="hidden"
-          />
-        ) : (
-          <ReminderRow
-            ownerId={reminderOwnerId!}
-            onPick={handleLaterReminder}
-            allDay={isAllDay}
-            className={style.sheetSelect}
-            iconClassName="hidden"
-          />
-        )}
-      </div>
-    ) : null;
+  const sheetReminderRow = showReminder ? (
+    <div className={cn("list-row", style.sheetSelectRow)}>
+      <Bell className={rowIcon} aria-hidden />
+      <span className="min-w-0 flex-1 truncate">
+        {t("reminders.label", "Reminder")}
+      </span>
+      {isDraft ? (
+        <DraftReminderRow
+          chosen={draftReminder}
+          onChosenChange={handleDraftReminderChange}
+          allDay={isAllDay}
+          className={style.sheetSelect}
+          iconClassName="hidden"
+        />
+      ) : (
+        <ReminderRow
+          ownerId={reminderOwnerId!}
+          onPick={handleLaterReminder}
+          allDay={isAllDay}
+          className={style.sheetSelect}
+          iconClassName="hidden"
+        />
+      )}
+    </div>
+  ) : null;
   // A draft still picks its space; an existing page's space shows as the
   // parent row's value when it has no parent (see below).
   const draftSpaceRow =
@@ -2820,7 +2823,7 @@ export function EventPreview({
           iconClassName={style.previewRowIcon}
         />
       )}
-      {isDraft ? (
+      {!showReminder ? null : isDraft ? (
         <DraftReminderRow
           chosen={draftReminder}
           onChosenChange={handleDraftReminderChange}
@@ -2828,15 +2831,15 @@ export function EventPreview({
           className={cn(style.previewRow, style.previewSelectRow)}
           iconClassName={style.previewRowIcon}
         />
-      ) : reminderOwnerId ? (
+      ) : (
         <ReminderRow
-          ownerId={reminderOwnerId}
+          ownerId={reminderOwnerId!}
           onPick={handleLaterReminder}
           allDay={isAllDay}
           className={cn(style.previewRow, style.previewSelectRow)}
           iconClassName={style.previewRowIcon}
         />
-      ) : null}
+      )}
       {spaceRow}
       {renderParentPicker(14)}
       {taskEventRow}

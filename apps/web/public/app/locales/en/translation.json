@@ -1847,5 +1847,20 @@
   "reminders.choice.minutesBefore_one": "{{count}} min before",
   "reminders.choice.minutesBefore_other": "{{count}} min before",
   "reminders.choice.hoursBefore_one": "{{count}} hr before",
-  "reminders.choice.hoursBefore_other": "{{count}} hr before"
+  "reminders.choice.hoursBefore_other": "{{count}} hr before",
+  "widget.agenda.name": "Up next",
+  "widget.agenda.description": "What's coming up in your calendar.",
+  "widget.capture.name": "Quick capture",
+  "widget.capture.description": "Start a page or an event in one tap.",
+  "widget.tomorrow": "Tomorrow",
+  "widget.now": "Now",
+  "widget.startsIn": "In {{duration}}",
+  "widget.moreToday_one": "{{count}} more today",
+  "widget.moreToday_other": "{{count}} more today",
+  "widget.todayCount": "today",
+  "widget.empty": "Nothing coming up",
+  "widget.emptyHint": "Pages with a date show up here.",
+  "widget.openApp": "Open Tasfer to fill this in.",
+  "widget.newEvent": "New event",
+  "widget.inline": "{{title}} at {{time}}"
 }

@@ -8,6 +8,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
+import { remindersSupported } from "@/reminders/delivery";
 import { APP_VERSION } from "@/version";
 import { getDisplayName } from "@tasfer/provider-core/cursors";
 import {
@@ -146,6 +147,7 @@ export default function SettingsPhone() {
         {GROUPS.map((group) => (
           <div key={group[0]} className="list-card">
             {group.map((tab) => {
+              if (tab === "notifications" && !remindersSupported()) return null;
               const Icon = TAB_ICONS[tab];
               return (
                 <button
