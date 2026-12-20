@@ -32,9 +32,16 @@ const LOCALES_DIR = join(webRoot, "public", "app", "locales");
 const OUT = join(repoRoot, "apps", "desktop", "src", "main", "strings.generated.ts");
 
 // Translation keys the main process draws. Keep in sync with the labels used in
-// `buildMacMenu` and `createTray`.
+// `handlers/appMenu.ts` and `createTray`. What is inside the macOS menus mostly
+// arrives from the renderer already translated (`src/app/appMenu`).
 const DESKTOP_STRINGS = [
+  "menu.file",
+  "menu.edit",
+  "menu.format",
+  "menu.insert",
   "menu.view",
+  "menu.go",
+  "menu.help",
   "menu.showInspector",
   "menu.showTasfer",
   "menu.quit",

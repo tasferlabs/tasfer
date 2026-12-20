@@ -6,14 +6,20 @@ export const LOCALES = ["en"] as const;
 
 export type Locale = (typeof LOCALES)[number];
 
-export type StringKey = "menu.view" | "menu.showInspector" | "menu.showTasfer" | "menu.quit";
+export type StringKey = "menu.file" | "menu.edit" | "menu.format" | "menu.insert" | "menu.view" | "menu.go" | "menu.help" | "menu.showInspector" | "menu.showTasfer" | "menu.quit";
 
 /** Per-key fallback locale, matching i18next's `fallbackLng`. */
 export const FALLBACK_LOCALE: Locale = "en";
 
 export const STRINGS: Record<Locale, Record<StringKey, string>> = {
   "en": {
+    "menu.file": "File",
+    "menu.edit": "Edit",
+    "menu.format": "Format",
+    "menu.insert": "Insert",
     "menu.view": "View",
+    "menu.go": "Go",
+    "menu.help": "Help",
     "menu.showInspector": "Show Tasfer Inspector",
     "menu.showTasfer": "Show Tasfer",
     "menu.quit": "Quit",
