@@ -22,7 +22,11 @@ export class CliError extends Error {
 
   /** The command was typed wrong, so its help is worth pointing at. */
   get isUsage(): boolean {
-    return this.key.startsWith("error.") || this.key === "link.needCode";
+    return (
+      this.key.startsWith("error.") ||
+      this.key === "link.needCode" ||
+      this.key === "calendar.needFile"
+    );
   }
 }
 

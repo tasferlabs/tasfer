@@ -272,6 +272,7 @@ export const PLATFORM_SCHEMA: Record<string, Record<string, MethodDesc>> = {
     reorder: { kind: "request" },
     search: { kind: "request" },
     calendar: { kind: "request" },
+    calendarSource: { kind: "request" },
     updateOccurrence: { kind: "request" },
     forkOccurrence: { kind: "request" },
     splitSeries: { kind: "request" },

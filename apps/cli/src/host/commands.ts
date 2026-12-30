@@ -30,6 +30,7 @@ import {
 } from "./control";
 import { VERSION } from "../version";
 import { startAutoUpdate, type AutoUpdater } from "./autoUpdate";
+import { keepCalendarFile, type CalendarFile } from "./calendar";
 
 /** Heartbeat that holds the event loop open while the host runs. */
 const STAY_ALIVE_MS = 60_000;
@@ -67,11 +68,13 @@ function parseCode(code: string | undefined): SpaceInvite {
 export interface RunOptions {
   /** Install new releases as they settle, then restart onto them. */
   autoUpdate: boolean;
+  /** An `.ics` file to keep up to date with the calendar. */
+  calendar?: string;
 }
 
 export async function runHost(
   options: HostOptions,
-  { autoUpdate }: RunOptions,
+  { autoUpdate, calendar }: RunOptions,
 ): Promise<number> {
   const shutdown = waitForShutdown();
 
@@ -102,6 +105,12 @@ export async function runHost(
     // One device and nothing to hold: this replica was never linked, so it will
     // sit on the relay talking to nobody. Say so rather than look healthy.
     if (devices.length <= 1 && spaces === 0) console.warn(t("host.notLinked"));
+
+    // Before going online, so a path it cannot use is said at the top. That is
+    // a warning: the host goes on without the file.
+    const calendarFile: CalendarFile | null = calendar
+      ? await keepCalendarFile(host.engine, calendar)
+      : null;
 
     await host.replicator.start();
     // An invite this host accepted but never finished (killed mid-handshake)
@@ -136,6 +145,8 @@ export async function runHost(
 
     console.log(t(reason === "restart" ? "host.restarting" : "host.stopping"));
     await host.close();
+    // After the last changes are in, so the file has them too.
+    await calendarFile?.stop();
   } catch (e) {
     shutdown.cancel();
     throw e;

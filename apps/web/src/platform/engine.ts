@@ -21,6 +21,8 @@ import type {
   PageSearchResult,
   PageCalendarItem,
   OccurrenceUpdateInput,
+  CalendarSourceEntry,
+  CalendarSourceOccurrence,
   PageFrontier,
   PagePathSegment,
   PageVersion,
@@ -4683,6 +4685,77 @@ export class Engine implements Platform {
         results.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
       }
       return results;
+    },
+
+    calendarSource: async (): Promise<CalendarSourceEntry[]> => {
+      // The same pages `calendar` picks, minus the range.
+      const rows = await this.driver.db.query<
+        CalendarRow & { updated_at: string }
+      >(
+        `SELECT p.* FROM pages p
+         LEFT JOIN spaces s ON s.id = p.space_id
+         WHERE p.scheduled_at IS NOT NULL AND p.archived_at IS NULL
+         AND (p.space_id IS NULL OR s.archived_at IS NULL)
+         ORDER BY p.scheduled_at ASC, p.id ASC`,
+      );
+      const overrides = await this.driver.db.query<OccurrenceRow>(
+        "SELECT * FROM page_occurrences ORDER BY page_id, original_start",
+      );
+      // The first by id wins when one occurrence has two notes pages, as in
+      // `calendar`.
+      const notes = await this.driver.db.query<{
+        title: string;
+        recurrence_id: string;
+        recurrence_start: string;
+      }>(
+        `SELECT title, recurrence_id, recurrence_start FROM pages
+         WHERE recurrence_id IS NOT NULL AND recurrence_start IS NOT NULL
+         AND archived_at IS NULL ORDER BY id`,
+      );
+
+      const changes = new Map<string, Map<string, CalendarSourceOccurrence>>();
+      const change = (seriesId: string, originalStart: string) => {
+        const own = changes.get(seriesId) ?? new Map();
+        changes.set(seriesId, own);
+        const occurrence: CalendarSourceOccurrence = own.get(originalStart) ?? {
+          originalStart,
+          scheduledAt: null,
+          duration: null,
+          allDay: null,
+          title: null,
+          cancelled: false,
+          done: false,
+        };
+        own.set(originalStart, occurrence);
+        return occurrence;
+      };
+      for (const o of overrides) {
+        Object.assign(change(o.page_id, o.original_start), {
+          scheduledAt: o.scheduled_at,
+          duration: o.duration,
+          allDay: o.all_day === null ? null : o.all_day === 1,
+          cancelled: o.cancelled === 1,
+          done: o.done === 1,
+        });
+      }
+      for (const n of notes) {
+        change(n.recurrence_id, n.recurrence_start).title ??= n.title;
+      }
+
+      return rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        scheduledAt: r.scheduled_at,
+        duration: r.duration,
+        allDay: r.all_day === 1,
+        recurrence: r.recurrence,
+        task: r.task === 1,
+        done: r.done === 1,
+        updatedAt: r.updated_at,
+        occurrences: [...(changes.get(r.id)?.values() ?? [])].sort((a, b) =>
+          a.originalStart < b.originalStart ? -1 : 1,
+        ),
+      }));
     },
 
     updateOccurrence: async (input: OccurrenceUpdateInput): Promise<void> => {
