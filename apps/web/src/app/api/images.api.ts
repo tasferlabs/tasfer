@@ -47,7 +47,10 @@ async function compressFile(file: File): Promise<File> {
   }
 
   try {
-    return await imageCompression(file, COMPRESSION_OPTIONS);
+    const smaller = await imageCompression(file, COMPRESSION_OPTIONS);
+    // The library may return a Blob with a `name` stuck on it. That name is
+    // lost on the way to the engine's worker, so make it a real File.
+    return new File([smaller], file.name, { type: smaller.type });
   } catch {
     // Fall back to original file if compression fails
     return file;
