@@ -272,6 +272,7 @@ export const PLATFORM_SCHEMA: Record<string, Record<string, MethodDesc>> = {
     reorder: { kind: "request" },
     search: { kind: "request" },
     calendar: { kind: "request" },
+    calendarSource: { kind: "request" },
     updateOccurrence: { kind: "request" },
     forkOccurrence: { kind: "request" },
     splitSeries: { kind: "request" },
@@ -289,6 +290,9 @@ export const PLATFORM_SCHEMA: Record<string, Record<string, MethodDesc>> = {
     getBytes: { kind: "request" },
     has: { kind: "request" },
     delete: { kind: "request" },
+  },
+  storage: {
+    usage: { kind: "request" },
   },
   sync: {
     joinRoom: { kind: "callbackMethod", cbArg: 3 },

@@ -30,7 +30,45 @@
 		A1000001TASFER000000000013 /* SqliteBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000013 /* SqliteBridgePlugin.swift */; };
 		A1000001TASFER000000000014 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000014 /* InfoPlist.xcstrings */; };
 		A1000001TASFER000000000015 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1000002TASFER000000000015 /* PrivacyInfo.xcprivacy */; };
+		A1000001WIDGET000000000001 /* WidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000001 /* WidgetStore.swift */; };
+		A1000001WIDGET000000000002 /* WidgetLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000002 /* WidgetLinks.swift */; };
+		A1000001WIDGET000000000003 /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000003 /* WidgetIntents.swift */; };
+		A1000001WIDGET000000000004 /* WidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000004 /* WidgetBridge.swift */; };
+		A1000001WIDGET000000000021 /* WidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000001 /* WidgetStore.swift */; };
+		A1000001WIDGET000000000022 /* WidgetLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000002 /* WidgetLinks.swift */; };
+		A1000001WIDGET000000000023 /* WidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000003 /* WidgetIntents.swift */; };
+		A1000001WIDGET000000000006 /* TasferWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000006 /* TasferWidgetsBundle.swift */; };
+		A1000001WIDGET000000000007 /* AgendaModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000007 /* AgendaModel.swift */; };
+		A1000001WIDGET000000000008 /* AgendaWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000008 /* AgendaWidget.swift */; };
+		A1000001WIDGET000000000009 /* CaptureWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000009 /* CaptureWidget.swift */; };
+		A1000001WIDGET000000000010 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000010 /* Palette.swift */; };
+		A1000001WIDGET000000000013 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000013 /* Localizable.xcstrings */; };
+		A1000001WIDGET000000000014 /* TasferWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1000002WIDGET000000000014 /* TasferWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1000004WIDGET000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1000003WIDGET000000000001;
+			remoteInfo = TasferWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A1000006WIDGET000000000004 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1000001WIDGET000000000014 /* TasferWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -59,6 +97,20 @@
 		A1000002TASFER000000000013 /* SqliteBridgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SqliteBridgePlugin.swift; sourceTree = "<group>"; };
 		A1000002TASFER000000000014 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		A1000002TASFER000000000015 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A1000002WIDGET000000000001 /* WidgetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetStore.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000002 /* WidgetLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLinks.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000003 /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000004 /* WidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridge.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000006 /* TasferWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasferWidgetsBundle.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000007 /* AgendaModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaModel.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000008 /* AgendaWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgendaWidget.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000009 /* CaptureWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureWidget.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000010 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
+		A1000002WIDGET000000000005 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		A1000002WIDGET000000000011 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1000002WIDGET000000000012 /* TasferWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TasferWidgets.entitlements; sourceTree = "<group>"; };
+		A1000002WIDGET000000000013 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A1000002WIDGET000000000014 /* TasferWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TasferWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -67,6 +119,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000006WIDGET000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -79,6 +138,8 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				A1000007RELEASECFG000001 /* release.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				A1000005WIDGET000000000001 /* Shared */,
+				A1000005WIDGET000000000002 /* TasferWidgets */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -87,6 +148,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				A1000002WIDGET000000000014 /* TasferWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -108,17 +170,44 @@
 				A1000002TASFER000000000011 /* ContextMenuBridge.swift */,
 				A1000002TASFER000000000017 /* NativeUIBridge.swift */,
 				A1000002TASFER000000000013 /* SqliteBridgePlugin.swift */,
+				A1000002WIDGET000000000004 /* WidgetBridge.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				A100000400000000000000B1 /* Settings.bundle */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				A1000002WIDGET000000000005 /* App.entitlements */,
 				A1000002TASFER000000000014 /* InfoPlist.xcstrings */,
 				A1000002TASFER000000000015 /* PrivacyInfo.xcprivacy */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		A1000005WIDGET000000000001 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				A1000002WIDGET000000000001 /* WidgetStore.swift */,
+				A1000002WIDGET000000000002 /* WidgetLinks.swift */,
+				A1000002WIDGET000000000003 /* WidgetIntents.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		A1000005WIDGET000000000002 /* TasferWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				A1000002WIDGET000000000006 /* TasferWidgetsBundle.swift */,
+				A1000002WIDGET000000000007 /* AgendaModel.swift */,
+				A1000002WIDGET000000000008 /* AgendaWidget.swift */,
+				A1000002WIDGET000000000009 /* CaptureWidget.swift */,
+				A1000002WIDGET000000000010 /* Palette.swift */,
+				A1000002WIDGET000000000011 /* Info.plist */,
+				A1000002WIDGET000000000012 /* TasferWidgets.entitlements */,
+				A1000002WIDGET000000000013 /* Localizable.xcstrings */,
+			);
+			path = TasferWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -132,10 +221,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				A1000006WIDGET000000000004 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1000004WIDGET000000000001 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -144,6 +235,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A1000003WIDGET000000000001 /* TasferWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000009WIDGET000000000001 /* Build configuration list for PBXNativeTarget "TasferWidgets" */;
+			buildPhases = (
+				A1000006WIDGET000000000001 /* Sources */,
+				A1000006WIDGET000000000002 /* Frameworks */,
+				A1000006WIDGET000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TasferWidgets;
+			productName = TasferWidgets;
+			productReference = A1000002WIDGET000000000014 /* TasferWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -157,6 +265,10 @@
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
+						ProvisioningStyle = Automatic;
+					};
+					A1000003WIDGET000000000001 = {
+						CreatedOnToolsVersion = 16.0;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -178,6 +290,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				A1000003WIDGET000000000001 /* TasferWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -196,6 +309,14 @@
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				A1000001TASFER000000000014 /* InfoPlist.xcstrings in Resources */,
 				A1000001TASFER000000000015 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000006WIDGET000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001WIDGET000000000013 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -237,10 +358,37 @@
 				A1000001TASFER000000000011 /* ContextMenuBridge.swift in Sources */,
 				A1000001TASFER000000000017 /* NativeUIBridge.swift in Sources */,
 				A1000001TASFER000000000013 /* SqliteBridgePlugin.swift in Sources */,
+				A1000001WIDGET000000000001 /* WidgetStore.swift in Sources */,
+				A1000001WIDGET000000000002 /* WidgetLinks.swift in Sources */,
+				A1000001WIDGET000000000003 /* WidgetIntents.swift in Sources */,
+				A1000001WIDGET000000000004 /* WidgetBridge.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000006WIDGET000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001WIDGET000000000021 /* WidgetStore.swift in Sources */,
+				A1000001WIDGET000000000022 /* WidgetLinks.swift in Sources */,
+				A1000001WIDGET000000000023 /* WidgetIntents.swift in Sources */,
+				A1000001WIDGET000000000006 /* TasferWidgetsBundle.swift in Sources */,
+				A1000001WIDGET000000000007 /* AgendaModel.swift in Sources */,
+				A1000001WIDGET000000000008 /* AgendaWidget.swift in Sources */,
+				A1000001WIDGET000000000009 /* CaptureWidget.swift in Sources */,
+				A1000001WIDGET000000000010 /* Palette.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1000004WIDGET000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1000003WIDGET000000000001 /* TasferWidgets */;
+			targetProxy = A1000004WIDGET000000000002 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -376,6 +524,7 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -397,6 +546,7 @@
 			baseConfigurationReference = A1000007RELEASECFG000001 /* release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -408,6 +558,54 @@
 				OTHER_LDFLAGS = "$(inherited) -lsqlite3";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A1000008WIDGET000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = TasferWidgets/TasferWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = TasferWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.tasfer.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1000008WIDGET000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1000007RELEASECFG000001 /* release.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = TasferWidgets/TasferWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = TasferWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.tasfer.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -430,6 +628,15 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000009WIDGET000000000001 /* Build configuration list for PBXNativeTarget "TasferWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000008WIDGET000000000001 /* Debug */,
+				A1000008WIDGET000000000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -4,6 +4,7 @@
  *   tasfer host      a headless replica that holds their spaces and stays online
  *   tasfer host restart   restart that replica in place, onto a new build
  *   tasfer export    write those spaces to a zip, readable and importable
+ *   tasfer calendar  write their calendar to an .ics file other apps can read
  *   tasfer update    replace this install with the newest published build
  *
  * It needs nothing of ours but an introduction: the host finds its peers
@@ -28,6 +29,7 @@ import {
 } from "./cli/help";
 import { t } from "./cli/messages";
 import { updateCli } from "./cli/update";
+import { exportCalendar } from "./host/calendar";
 import { exportSpaces } from "./host/export";
 import {
   DEFAULT_INVITE_TTL_MINUTES,
@@ -72,6 +74,7 @@ function run(spec: CommandSpec, args: Args, rest: string[]): Promise<number> {
     case "host":
       return runHost(hostOptions(args), {
         autoUpdate: boolFlag(args, "auto-update"),
+        calendar: stringFlag(args, "calendar"),
       });
     case "host link":
       return linkHost(hostOptions(args), rest[0], stringFlag(args, "name"));
@@ -91,6 +94,8 @@ function run(spec: CommandSpec, args: Args, rest: string[]): Promise<number> {
         out: stringFlag(args, "out") ?? rest[0],
         space: stringFlag(args, "space"),
       });
+    case "calendar":
+      return exportCalendar(hostOptions(args), rest[0]);
     case "update":
       return updateCli({ checkOnly: boolFlag(args, "check") });
   }

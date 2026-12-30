@@ -1,5 +1,2 @@
-- Events and tasks can repeat, and remind you before they start.
-- A new Agenda view shows what is coming up.
-- Tick tasks off right on the calendar.
-- Swipe between weeks, and jump to a date from a small month.
+- New widgets for your home and lock screen: Up next shows what is coming up in your calendar, and Quick capture starts a new page or event.
 - Bug fixes and improvements.

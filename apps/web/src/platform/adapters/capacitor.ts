@@ -61,7 +61,13 @@ class CapacitorDbDriver implements DbDriver {
   private encodeParam(v: unknown): unknown {
     if (v === undefined) return null;
     if (v instanceof Uint8Array) {
-      return CapacitorDbDriver.BLOB_PREFIX + btoa(String.fromCharCode(...v));
+      // In pieces: spreading a large array into one call overflows the stack,
+      // and the write would be lost.
+      let binary = "";
+      for (let i = 0; i < v.length; i += 0x2000) {
+        binary += String.fromCharCode(...v.subarray(i, i + 0x2000));
+      }
+      return CapacitorDbDriver.BLOB_PREFIX + btoa(binary);
     }
     return v;
   }
@@ -246,6 +252,17 @@ class CapacitorFsDriver implements FsDriver {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  /** Size of a file in bytes, without reading it. Null if not found. */
+  async size(path: string): Promise<number | null> {
+    try {
+      const { Filesystem, Directory } = await this.getFs();
+      const stat = await Filesystem.stat({ path, directory: Directory.Data });
+      return stat.size;
+    } catch {
+      return null;
     }
   }
 }

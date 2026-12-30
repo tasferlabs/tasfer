@@ -44,7 +44,7 @@ import {
   type ICalendarPage,
   type IPage,
 } from "../../api/pages.api";
-import { useToast } from "../../components/Toast";
+import { useToast, useToastBesideCornerButton } from "../../components/Toast";
 import { useScopeToast } from "./useScopeToast";
 import { useCalendarUndo, type CalendarUndoEntry } from "./useCalendarUndo";
 import { isOccurrence, useOccurrenceActions } from "./useOccurrenceActions";
@@ -123,7 +123,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import { DateTime } from "luxon";
-import { useEventLink } from "./useEventLink";
+import { useEventLink, useNewEventLink } from "./useEventLink";
 import style from "./CalendarPage.module.css";
 import clsx from "clsx";
 
@@ -304,9 +304,9 @@ export default function CalendarPage() {
   // the preview shows only the entry's rows.
   const [agendaSplit, setAgendaSplit] = useState(false);
   // Phone: the new-page button holds the bottom end corner, so other bottom
-  // chrome (toasts, the tags in BottomToolDock) stacks above it, the way it
-  // does above the editor's bottom bar. Apple: 48px sitting 28px up. Material:
-  // 56px sitting 16px up. The safe area is added by readers.
+  // chrome (the tags in BottomToolDock, Material's snackbar) stacks above it,
+  // the way it does above the editor's bottom bar. Apple: 48px sitting 28px
+  // up. Material: 56px sitting 16px up. The safe area is added by readers.
   const newPageButtonShown = isMobile && !previewPageId && !draftEvent;
   const materialLook = usePhoneLook() === "material";
   useEffect(() => {
@@ -320,6 +320,14 @@ export default function CalendarPage() {
       root.style.removeProperty("--editor-bottom-bar-height");
     };
   }, [newPageButtonShown, materialLook]);
+  // Apple look: a toast does not stack, it takes the row beside the button,
+  // ending 10px before it. A Material snackbar stays above the FAB.
+  useToastBesideCornerButton(
+    newPageButtonShown && !materialLook
+      ? "28px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))"
+      : null,
+    "74px",
+  );
 
   const nextDraftIdRef = useRef(1);
   // Whether anything has been filled in on the open draft: a title, or any
@@ -3017,6 +3025,23 @@ export default function CalendarPage() {
       KEYBOARD_CREATE_MINUTES,
     );
   }, [createPageAtTime, isToday, nowMinutes]);
+
+  // The widget's "New event" button lands here: a draft at the next
+  // quarter-hour today, whichever day the calendar was left on.
+  useNewEventLink(() => {
+    guardDiscard(() => {
+      const now = wallNow();
+      const start =
+        Math.ceil((now.getHours() * 60 + now.getMinutes()) / SNAP_MINUTES) *
+        SNAP_MINUTES;
+      setSelectedDate(now);
+      createPageAtTime(
+        Math.min(start, TOTAL_HOURS * 60 - KEYBOARD_CREATE_MINUTES),
+        KEYBOARD_CREATE_MINUTES,
+        now,
+      );
+    });
+  }, firstSpaceId !== null);
 
   // ── Keyboard shortcuts ──
   useEffect(() => {

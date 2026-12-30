@@ -17,6 +17,7 @@ export type OptionName =
   | "signal-url"
   | "transport"
   | "auto-update"
+  | "calendar"
   | "name"
   | "ttl"
   | "out"
@@ -55,6 +56,7 @@ const OPTIONS: Record<OptionName, OptionSpec> = {
     fallback: () => "auto",
   },
   "auto-update": { desc: "usage.optAutoUpdate" },
+  calendar: { value: "<file>", desc: "usage.optCalendar" },
   name: {
     value: "<label>",
     desc: "usage.optName",
@@ -82,6 +84,7 @@ export type CommandId =
   | "host status"
   | "host restart"
   | "export"
+  | "calendar"
   | "update";
 
 export interface CommandSpec {
@@ -96,12 +99,13 @@ const CONNECT: readonly OptionName[] = ["data-dir", "signal-url", "transport"];
 
 /** In the order help lists them. */
 export const COMMANDS: readonly CommandSpec[] = [
-  { id: "host", usage: "host", summary: "usage.host", options: [...CONNECT, "auto-update"] },
+  { id: "host", usage: "host", summary: "usage.host", options: [...CONNECT, "auto-update", "calendar"] },
   { id: "host link", usage: "host link <code>", summary: "usage.hostLink", options: [...CONNECT, "name"] },
   { id: "host invite", usage: "host invite", summary: "usage.hostInvite", options: [...CONNECT, "ttl"] },
   { id: "host status", usage: "host status", summary: "usage.hostStatus", options: ["data-dir"] },
   { id: "host restart", usage: "host restart", summary: "usage.hostRestart", options: ["data-dir"] },
   { id: "export", usage: "export [file]", summary: "usage.export", options: ["data-dir", "out", "space"] },
+  { id: "calendar", usage: "calendar <file>", summary: "usage.calendar", options: ["data-dir"] },
   { id: "update", usage: "update", summary: "usage.update", options: ["check"] },
 ];
 
@@ -127,7 +131,7 @@ export function resolveCommand(positionals: string[]): Resolved {
     }
     return { kind: "unknown", typed: `host ${second}` };
   }
-  if (first === "export" || first === "update") {
+  if (first === "export" || first === "calendar" || first === "update") {
     return {
       kind: "command",
       spec: spec(first),

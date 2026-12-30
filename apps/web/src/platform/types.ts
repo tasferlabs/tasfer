@@ -14,6 +14,7 @@ import type {
 import type { CursorPresence } from "@tasfer/provider-core/cursors";
 import type { DbRow, DbRunResult } from "./driver";
 import type { SpaceHistoryEntry } from "./space-history";
+import type { StorageUsage } from "./storage-usage";
 
 export type { SpaceHistoryEntry };
 
@@ -365,6 +366,37 @@ export interface OccurrenceUpdateInput {
   cancelled?: boolean | null;
   /** A repeating task's occurrence ticked off. */
   done?: boolean | null;
+}
+
+/**
+ * One page on the calendar as it is stored: a repeating event once, with its
+ * rule and what was changed about single occurrences, rather than worked out
+ * per date like {@link PageCalendarItem}.
+ */
+export interface CalendarSourceEntry {
+  id: string;
+  title: string;
+  scheduledAt: string;
+  duration: number | null;
+  allDay: boolean;
+  recurrence: string | null;
+  task: boolean;
+  done: boolean;
+  updatedAt: string;
+  /** Changed occurrences of a repeating event, by the start the rule gave them. */
+  occurrences: CalendarSourceOccurrence[];
+}
+
+/** What one occurrence has of its own; null follows the series. */
+export interface CalendarSourceOccurrence {
+  originalStart: string;
+  scheduledAt: string | null;
+  duration: number | null;
+  allDay: boolean | null;
+  /** The title of its own notes page, once it has one. */
+  title: string | null;
+  cancelled: boolean;
+  done: boolean;
 }
 
 /**
@@ -1041,6 +1073,11 @@ export interface Platform {
      * of a repeating event that falls in it.
      */
     calendar(start: number, end: number): Promise<PageCalendarItem[]>;
+    /**
+     * Everything `calendar` can ever show, unexpanded and without a range: what
+     * a calendar file is written from.
+     */
+    calendarSource(): Promise<CalendarSourceEntry[]>;
     /** Move, resize, or cancel one occurrence of a repeating event. */
     updateOccurrence(input: OccurrenceUpdateInput): Promise<void>;
     /**
@@ -1114,6 +1151,19 @@ export interface Platform {
     has(hash: string): Promise<boolean>;
     /** Delete an asset */
     delete(hash: string): Promise<void>;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Storage usage
+  // ---------------------------------------------------------------------------
+
+  storage: {
+    /**
+     * Measure what this device stores: the total, the split by kind and by
+     * space, and the largest pages and images. Read-only. It reads the whole
+     * edit log, so call it when someone asks, not in the background.
+     */
+    usage(): Promise<StorageUsage>;
   };
 
   // ---------------------------------------------------------------------------

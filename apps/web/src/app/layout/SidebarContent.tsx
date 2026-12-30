@@ -63,7 +63,11 @@ import { MobileUpdateBanner } from "../components/MobileUpdateBanner";
 import { PeerVersionBanner } from "../components/PeerVersionBanner";
 import { StorageProtectionBanner } from "../components/StorageProtectionBanner";
 import { useConfirmation } from "../components/ConfirmationDialog";
-import { useToast, type ToastHandle } from "../components/Toast";
+import {
+  useToast,
+  useToastBesideCornerButton,
+  type ToastHandle,
+} from "../components/Toast";
 import { useArchivedToast } from "../hooks/useArchivedToast";
 import { movePageAcrossSpaces } from "@/lib/spaceMove";
 import Icons from "../components/uiKit/Icons/Icons";
@@ -916,6 +920,21 @@ export function SidebarContent({
       : null;
   /** A screen is showing over the spaces screen, and has a way back. */
   const pushed = showSettings || !!viewSpace;
+  // Apple phone: the new-page button ends the bottom bar, so a toast takes the
+  // rest of that row, where the search capsule is, instead of covering both.
+  // The bar sits 28px up, or 8px above the home bar where that is taller.
+  const newPageButtonOnScreen =
+    !!isMobile &&
+    open &&
+    !material &&
+    !showSettings &&
+    (!!viewSpace || orderedSpaces.length > 0);
+  useToastBesideCornerButton(
+    newPageButtonOnScreen
+      ? "max(28px, 8px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))"
+      : null,
+    "74px",
+  );
 
   const seenSettingsRequest = React.useRef(settingsRequest);
   React.useEffect(() => {

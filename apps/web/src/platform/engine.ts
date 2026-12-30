@@ -21,6 +21,8 @@ import type {
   PageSearchResult,
   PageCalendarItem,
   OccurrenceUpdateInput,
+  CalendarSourceEntry,
+  CalendarSourceOccurrence,
   PageFrontier,
   PagePathSegment,
   PageVersion,
@@ -71,7 +73,8 @@ import {
 } from "../lib/pageTitle";
 import { appDataSchema } from "../appDataSchema";
 import { collectAssetRefs } from "@tasfer/editor";
-import { AssetPrefetcher } from "./asset-prefetch";
+import { AssetPrefetcher, assetHashFromRef } from "./asset-prefetch";
+import { computeStorageUsage, type StorageUsage } from "./storage-usage";
 import {
   endRuleBefore,
   exceptionPageId,
@@ -4685,6 +4688,77 @@ export class Engine implements Platform {
       return results;
     },
 
+    calendarSource: async (): Promise<CalendarSourceEntry[]> => {
+      // The same pages `calendar` picks, minus the range.
+      const rows = await this.driver.db.query<
+        CalendarRow & { updated_at: string }
+      >(
+        `SELECT p.* FROM pages p
+         LEFT JOIN spaces s ON s.id = p.space_id
+         WHERE p.scheduled_at IS NOT NULL AND p.archived_at IS NULL
+         AND (p.space_id IS NULL OR s.archived_at IS NULL)
+         ORDER BY p.scheduled_at ASC, p.id ASC`,
+      );
+      const overrides = await this.driver.db.query<OccurrenceRow>(
+        "SELECT * FROM page_occurrences ORDER BY page_id, original_start",
+      );
+      // The first by id wins when one occurrence has two notes pages, as in
+      // `calendar`.
+      const notes = await this.driver.db.query<{
+        title: string;
+        recurrence_id: string;
+        recurrence_start: string;
+      }>(
+        `SELECT title, recurrence_id, recurrence_start FROM pages
+         WHERE recurrence_id IS NOT NULL AND recurrence_start IS NOT NULL
+         AND archived_at IS NULL ORDER BY id`,
+      );
+
+      const changes = new Map<string, Map<string, CalendarSourceOccurrence>>();
+      const change = (seriesId: string, originalStart: string) => {
+        const own = changes.get(seriesId) ?? new Map();
+        changes.set(seriesId, own);
+        const occurrence: CalendarSourceOccurrence = own.get(originalStart) ?? {
+          originalStart,
+          scheduledAt: null,
+          duration: null,
+          allDay: null,
+          title: null,
+          cancelled: false,
+          done: false,
+        };
+        own.set(originalStart, occurrence);
+        return occurrence;
+      };
+      for (const o of overrides) {
+        Object.assign(change(o.page_id, o.original_start), {
+          scheduledAt: o.scheduled_at,
+          duration: o.duration,
+          allDay: o.all_day === null ? null : o.all_day === 1,
+          cancelled: o.cancelled === 1,
+          done: o.done === 1,
+        });
+      }
+      for (const n of notes) {
+        change(n.recurrence_id, n.recurrence_start).title ??= n.title;
+      }
+
+      return rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        scheduledAt: r.scheduled_at,
+        duration: r.duration,
+        allDay: r.all_day === 1,
+        recurrence: r.recurrence,
+        task: r.task === 1,
+        done: r.done === 1,
+        updatedAt: r.updated_at,
+        occurrences: [...(changes.get(r.id)?.values() ?? [])].sort((a, b) =>
+          a.originalStart < b.originalStart ? -1 : 1,
+        ),
+      }));
+    },
+
     updateOccurrence: async (input: OccurrenceUpdateInput): Promise<void> => {
       const key = occurrenceKey(input.occurrenceStart);
       const fields: [OccurrenceField, unknown][] = [];
@@ -5358,6 +5432,80 @@ export class Engine implements Platform {
       }
       return ops;
     },
+  };
+
+  // ---------------------------------------------------------------------------
+  // Storage usage — read-only, see storage-usage.ts
+  // ---------------------------------------------------------------------------
+
+  storage = {
+    usage: (): Promise<StorageUsage> =>
+      computeStorageUsage({
+        store: {
+          listSpaceIds: async () =>
+            (
+              await this.driver.db.query<{ id: string }>("SELECT id FROM spaces")
+            ).map((row) => row.id),
+          getSpace: async (id) =>
+            (
+              await this.driver.db.query<{
+                name: string;
+                personal: number;
+                archived_at: string | null;
+              }>("SELECT name, personal, archived_at FROM spaces WHERE id = ?", [
+                id,
+              ])
+            )[0] ?? null,
+          listPageIds: async () =>
+            (
+              await this.driver.db.query<{ id: string }>("SELECT id FROM pages")
+            ).map((row) => row.id),
+          getPage: async (id) =>
+            (
+              await this.driver.db.query<{
+                title: string;
+                color: string | null;
+                space_id: string | null;
+                archived_at: string | null;
+              }>(
+                "SELECT title, color, space_id, archived_at FROM pages WHERE id = ?",
+                [id],
+              )
+            )[0] ?? null,
+          listOpData: async (scopeId) =>
+            (
+              await this.driver.db.query<{ data: Uint8Array }>(
+                "SELECT data FROM ops WHERE scope_id = ? ORDER BY clock, peer_id",
+                [scopeId],
+              )
+            ).map((row) => row.data),
+          listImagesOnPage: async (pageId) => {
+            try {
+              const cached = await this.loadSnapshot(pageId);
+              const blocks =
+                cached && vvEqual(cached.vv, await this.pageClockVV(pageId))
+                  ? cached.blocks
+                  : (await this.rebuildBlocksFromOps(pageId))?.blocks;
+              return blocks
+                ? hashesOf(collectAssetRefs(blocks, appDataSchema))
+                : null;
+            } catch {
+              return null;
+            }
+          },
+          listProfilePictures: async () =>
+            hashesOf(
+              (
+                await this.driver.db.query<{ avatar: string }>(
+                  `SELECT avatar FROM identity WHERE avatar IS NOT NULL
+                   UNION SELECT avatar FROM space_members WHERE avatar IS NOT NULL`,
+                )
+              ).map((row) => row.avatar),
+            ),
+        },
+        fs: this.driver.fs,
+        basePath: this.driver.basePath,
+      }),
   };
 
   // ---------------------------------------------------------------------------
@@ -6778,6 +6926,11 @@ function bodySnippet(bodyText: string | null, query: string): string | null {
   if (start > 0) snippet = "…" + snippet;
   if (end < flat.length) snippet = snippet + "…";
   return snippet;
+}
+
+/** The stored files that asset refs name; a ref to anything else is dropped. */
+function hashesOf(refs: string[]): string[] {
+  return refs.map(assetHashFromRef).filter((hash) => hash !== null);
 }
 
 /**

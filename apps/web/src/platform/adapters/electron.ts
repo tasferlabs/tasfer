@@ -96,6 +96,11 @@ class IpcFsDriver implements FsDriver {
   async exists(path: string): Promise<boolean> {
     return (await this.bridge.invoke("fs:exists", path)) as boolean;
   }
+
+  /** Size of a file in bytes, without reading it. Null if not found. */
+  async size(path: string): Promise<number | null> {
+    return (await this.bridge.invoke("fs:size", path)) as number | null;
+  }
 }
 
 // =============================================================================
