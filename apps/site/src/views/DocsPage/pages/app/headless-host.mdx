@@ -214,6 +214,7 @@ direction.
   { name: "tasfer host status", desc: "Identity, linked devices, spaces and page counts. Reads only — safe while nothing else is running." },
   { name: "tasfer host restart", desc: "Restart the host running on this data directory, in place, and wait until it is back. This is how a running host picks up a build `tasfer update` installed. Run it as the account the host runs as." },
   { name: "tasfer export [file]", desc: "Write every space to a zip — a folder per space, a markdown file per page, images beside them. `--space` narrows it to one." },
+  { name: "tasfer calendar <file>", desc: "Write your calendar, tasks included, to an `.ics` file other apps can read. See [Your calendar in other apps](#calendar)." },
   { name: "tasfer update", desc: "Download the newest release carrying a build for this platform, verify its checksum, and replace this install. `--check` reports without installing." },
 ]} />
 
@@ -231,6 +232,7 @@ it does, with the defaults on this machine.
   { name: "--out", type: "tasfer-export-<date>.zip", desc: "On `tasfer export`, the archive to write. The same thing as the positional argument, and it wins when both are given." },
   { name: "--space", type: "every space", desc: "On `tasfer export`, the one space to export, by name or by id." },
   { name: "--auto-update", type: "off", desc: "On `tasfer host`, install new releases once they have been out for three days, then restart onto them. See [Or let it update itself](#auto-update)." },
+  { name: "--calendar", type: "off", desc: "On `tasfer host`, an `.ics` file to keep up to date with your calendar. See [Your calendar in other apps](#calendar)." },
   { name: "--check", type: "off", desc: "On `tasfer update`, say what is available and exit without downloading it." },
 ]} />
 
@@ -297,6 +299,26 @@ boot. `User=` names the account that owns the data directory the host reads, the
 one you linked it under.
 
 </ForTab>
+
+<h2 id="calendar">Your calendar in other apps</h2>
+
+```bash
+tasfer calendar ~/tasfer.ics          # write it once
+tasfer host --calendar ~/tasfer.ics   # keep it up to date while the host runs
+```
+
+The file holds everything on your calendar, from every space you have not
+archived. Repeating events stay repeating events, and tasks are in it as events:
+their category is `Task`, and one you ticked off starts with ✓. It carries titles
+and times, not what is written on the pages.
+
+With `--calendar`, the host rewrites the file a couple of seconds after
+something changes, here or on another of your devices. It is a plain file on this
+machine, not a web address, so a calendar app that only takes addresses cannot
+follow it. It is also a copy: what another app changes in it does not reach
+Tasfer.
+
+<Callout kind="note" title="All-day events need a time zone.">They use the one you picked in the app's settings. If the app follows each device instead, the host uses its own machine's, so set that to yours if an all-day event lands a day off.</Callout>
 
 <h2 id="backup">Back it up</h2>
 

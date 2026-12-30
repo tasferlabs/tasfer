@@ -21,6 +21,7 @@ const EN = {
   "usage.hostStatus": "Print what this host holds and who it belongs to",
   "usage.hostRestart": "Restart the running host, picking up a new build",
   "usage.export": "Write your spaces to a zip you can keep or import anywhere",
+  "usage.calendar": "Write your calendar to an .ics file other apps can read",
   "usage.update": "Replace this install with the newest published build",
   "usage.options": "Options",
   "usage.optDataDir": "Where the database and assets live",
@@ -33,6 +34,8 @@ const EN = {
   "usage.optSpace": "Export one space instead of all of them",
   "usage.optAutoUpdate":
     "Install new releases once they are 3 days old, then restart onto them",
+  "usage.optCalendar":
+    "Keep an .ics file of your calendar up to date while the host runs",
   "usage.optCheck": "Say what is available without installing it",
   "usage.optHelp": "Show this help",
   "usage.optVersion": "Show the version",
@@ -152,6 +155,20 @@ const EN = {
   "export.unknownSpace":
     "No space here is called {{space}}. `tasfer host status` lists what this host holds.",
   "export.failed": "Could not write {{name}}: {{reason}}",
+
+  // ─── Calendar ─────────────────────────────────────────────────────────────
+  "calendar.name": "Tasfer",
+  "calendar.untitled": "Untitled",
+  "calendar.needFile":
+    "Say where to write the calendar: tasfer calendar <file>",
+  "calendar.done": "Wrote {{path}} — {{entries}}.",
+  "calendar.entryCount_one": "{{count}} event or task",
+  "calendar.entryCount_other": "{{count}} events and tasks",
+  "calendar.keeping": "Calendar file: {{path}}",
+  "calendar.notAFile": "{{path}} is not a file, so nothing was written.",
+  "calendar.notACalendar":
+    "{{path}} already exists and is not a calendar file, so it was left alone. Pick another name, or delete it first.",
+  "calendar.failed": "Could not write {{path}}: {{reason}}",
 
   // ─── Updating ─────────────────────────────────────────────────────────────
   "update.checking": "Checking for a newer tasfer…",

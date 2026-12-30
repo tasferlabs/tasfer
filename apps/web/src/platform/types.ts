@@ -368,6 +368,37 @@ export interface OccurrenceUpdateInput {
 }
 
 /**
+ * One page on the calendar as it is stored: a repeating event once, with its
+ * rule and what was changed about single occurrences, rather than worked out
+ * per date like {@link PageCalendarItem}.
+ */
+export interface CalendarSourceEntry {
+  id: string;
+  title: string;
+  scheduledAt: string;
+  duration: number | null;
+  allDay: boolean;
+  recurrence: string | null;
+  task: boolean;
+  done: boolean;
+  updatedAt: string;
+  /** Changed occurrences of a repeating event, by the start the rule gave them. */
+  occurrences: CalendarSourceOccurrence[];
+}
+
+/** What one occurrence has of its own; null follows the series. */
+export interface CalendarSourceOccurrence {
+  originalStart: string;
+  scheduledAt: string | null;
+  duration: number | null;
+  allDay: boolean | null;
+  /** The title of its own notes page, once it has one. */
+  title: string | null;
+  cancelled: boolean;
+  done: boolean;
+}
+
+/**
  * One offered revert point, derived from the page's operation log by
  * `buildVersionHistory`. Metadata only — the blocks at this point are built on
  * demand by `pages.versionBlocks`, because materializing every entry costs a
@@ -1041,6 +1072,11 @@ export interface Platform {
      * of a repeating event that falls in it.
      */
     calendar(start: number, end: number): Promise<PageCalendarItem[]>;
+    /**
+     * Everything `calendar` can ever show, unexpanded and without a range: what
+     * a calendar file is written from.
+     */
+    calendarSource(): Promise<CalendarSourceEntry[]>;
     /** Move, resize, or cancel one occurrence of a repeating event. */
     updateOccurrence(input: OccurrenceUpdateInput): Promise<void>;
     /**
