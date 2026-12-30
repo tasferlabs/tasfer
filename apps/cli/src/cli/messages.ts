@@ -166,8 +166,8 @@ const EN = {
   "calendar.entryCount_other": "{{count}} events and tasks",
   "calendar.keeping": "Calendar file: {{path}}",
   "calendar.notAFile": "{{path}} is not a file, so nothing was written.",
-  "calendar.notACalendar":
-    "{{path}} already exists and is not a calendar file, so it was left alone. Pick another name, or delete it first.",
+  "calendar.notOurs":
+    "{{path}} already exists and Tasfer did not write it, so it was left alone. Pick another name, or delete it first.",
   "calendar.failed": "Could not write {{path}}: {{reason}}",
 
   // ─── Updating ─────────────────────────────────────────────────────────────

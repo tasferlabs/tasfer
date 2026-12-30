@@ -35,7 +35,9 @@ const SETTLE_MS = 2_000;
 /** How long until a write that failed is tried again. */
 const RETRY_MS = 60_000;
 
-const FILE_START = "BEGIN:VCALENDAR";
+/** In the first lines of every file `buildICalendar` makes. */
+const OUR_MARK = "PRODID:-//Tasfer//";
+const HEAD_BYTES = 256;
 
 /**
  * The zone the person sees their calendar in: the one they picked in the app,
@@ -76,21 +78,26 @@ function realTarget(file: string): string {
   }
 }
 
-/** Refuse to replace anything but a calendar: a mistyped path is not a yes. */
+/**
+ * Refuse to replace anything but a file of ours. Another app's calendar may be
+ * the only copy of what is in it, and a mistyped path is not a yes.
+ */
 function checkTarget(file: string): void {
   const stat = statSync(file, { throwIfNoEntry: false });
   if (!stat) return;
   if (!stat.isFile()) throw new CliError("calendar.notAFile", { path: file });
   if (stat.size === 0) return;
-  const head = Buffer.alloc(FILE_START.length);
+  const head = Buffer.alloc(HEAD_BYTES);
   const fd = openSync(file, "r");
+  let read: number;
   try {
-    readSync(fd, head, 0, head.length, 0);
+    read = readSync(fd, head, 0, head.length, 0);
   } finally {
     closeSync(fd);
   }
-  if (head.toString("latin1").toUpperCase() !== FILE_START) {
-    throw new CliError("calendar.notACalendar", { path: file });
+  const start = head.toString("latin1", 0, read);
+  if (!start.startsWith("BEGIN:VCALENDAR") || !start.includes(OUR_MARK)) {
+    throw new CliError("calendar.notOurs", { path: file });
   }
 }
 
@@ -166,16 +173,16 @@ export interface CalendarFile {
 }
 
 /**
- * Write the file now and after every change. A path that names something else
- * throws, since waiting will not fix it; a write that fails later (a disk that
- * is not mounted, say) is reported once and tried again.
+ * Write the file now and after every change. Never throws: syncing is what the
+ * host is for, and a calendar file it cannot write (a disk that is not mounted,
+ * a path that names something else) must not stop it. The failure is reported
+ * once and tried again.
  */
 export async function keepCalendarFile(
   engine: Engine,
   out: string,
 ): Promise<CalendarFile> {
   const file = resolve(out);
-  checkTarget(realTarget(file));
 
   let timer: NodeJS.Timeout | null = null;
   let due = 0;

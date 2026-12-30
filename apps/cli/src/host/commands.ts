@@ -106,7 +106,8 @@ export async function runHost(
     // sit on the relay talking to nobody. Say so rather than look healthy.
     if (devices.length <= 1 && spaces === 0) console.warn(t("host.notLinked"));
 
-    // Before going online, so a path it cannot use is said right away.
+    // Before going online, so a path it cannot use is said at the top. That is
+    // a warning: the host goes on without the file.
     const calendarFile: CalendarFile | null = calendar
       ? await keepCalendarFile(host.engine, calendar)
       : null;
