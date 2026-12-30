@@ -4,6 +4,7 @@
 - The widgets need the new version from the App Store
 - On Mac, the menu bar has Tasfer's own actions: make, rename, move, import and export pages, format text, insert blocks, change the view and go to the calendar. The search field in the Help menu finds any of them
 - On iPhone, a message such as "Page archived" sits beside the new-page button instead of covering the search bar
+- `tasfer calendar` writes your calendar to an `.ics` file other apps can read, and `tasfer host --calendar` keeps that file up to date
 - Bug fixes and other UI changes
 
 # 2026-12-17
