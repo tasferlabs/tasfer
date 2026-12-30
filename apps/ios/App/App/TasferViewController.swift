@@ -452,6 +452,19 @@ class TasferViewController: CAPBridgeViewController {
                         endFlush: function() {
                             window.webkit.messageHandlers.Lifecycle.postMessage({ action: 'flushComplete' });
                         }
+                    },
+                    widget: {
+                        // Save what is coming up for the home-screen and
+                        // lock-screen widgets to draw from.
+                        setAgenda: function(json) {
+                            window.webkit.messageHandlers.Widget.postMessage({ action: 'setAgenda', json: json });
+                            return Promise.resolve();
+                        },
+                        // The web app can now act on widget taps; native answers
+                        // with 'tasfer:widget-action' window events.
+                        ready: function() {
+                            window.webkit.messageHandlers.Widget.postMessage({ action: 'ready' });
+                        }
                     }
                 };
             })();
@@ -467,6 +480,7 @@ class TasferViewController: CAPBridgeViewController {
         let keyboardToolbarBridge = KeyboardToolbarBridge()
         let lifecycleBridge = LifecycleBridge()
         let nativeUIBridge = NativeUIBridge()
+        let widgetBridge = WidgetBridge()
         clipboardBridge.imagePickerCoordinator = imagePickerCoordinator
 
         userContentController.add(clipboardBridge, name: "IOSBridge")
@@ -476,6 +490,7 @@ class TasferViewController: CAPBridgeViewController {
         userContentController.add(keyboardToolbarBridge, name: "KeyboardCaretMoved")
         userContentController.add(lifecycleBridge, name: "Lifecycle")
         userContentController.add(nativeUIBridge, name: "NativeUI")
+        userContentController.add(widgetBridge, name: "Widget")
 
         // Store references so they aren't deallocated
         self._clipboardBridge = clipboardBridge
@@ -484,6 +499,7 @@ class TasferViewController: CAPBridgeViewController {
         self._keyboardToolbarBridge = keyboardToolbarBridge
         self._lifecycleBridge = lifecycleBridge
         self._nativeUIBridge = nativeUIBridge
+        self._widgetBridge = widgetBridge
 
         // Native context menu (iOS 16+). Registered only where the JS bridge
         // method above is exposed, so iOS 15 never posts to a missing handler.
@@ -532,6 +548,7 @@ class TasferViewController: CAPBridgeViewController {
         lifecycleBridge.webView = webView
         nativeUIBridge.webView = webView
         nativeUIBridge.presentingViewController = self
+        widgetBridge.webView = webView
         if #available(iOS 16.0, *) {
             (self._contextMenuBridge as? ContextMenuBridge)?.webView = webView
         }
@@ -559,6 +576,7 @@ class TasferViewController: CAPBridgeViewController {
     private var _keyboardToolbarBridge: KeyboardToolbarBridge?
     private var _lifecycleBridge: LifecycleBridge?
     private var _nativeUIBridge: NativeUIBridge?
+    private var _widgetBridge: WidgetBridge?
     // Type-erased so the property declaration doesn't reference the
     // iOS 16-only ContextMenuBridge type on a class that also runs on iOS 15.
     private var _contextMenuBridge: AnyObject?

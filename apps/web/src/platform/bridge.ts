@@ -134,6 +134,24 @@ export interface TasferBridge {
   lifecycle?: {
     endFlush(): void;
   };
+
+  /**
+   * Home-screen and lock-screen widgets (see `@/widgets`). Optional — only
+   * shells that ship widgets provide it.
+   */
+  widget?: {
+    /**
+     * Save what is coming up, as the JSON of a `WidgetAgenda`, for the widgets
+     * to draw from while the app is closed.
+     */
+    setAgenda(json: string): Promise<void>;
+    /**
+     * Say the app can now act on widget taps. The shell answers with a
+     * `tasfer:widget-action` window event (its `detail` is the tapped link)
+     * for the tap that launched the app, if one did, and for every tap after.
+     */
+    ready(): void;
+  };
 }
 
 export interface TasferEditorCallbacks {

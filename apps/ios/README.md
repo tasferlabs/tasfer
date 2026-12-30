@@ -51,6 +51,29 @@ build, which builds `apps/web` and copies the output into `App/App/public/`
 (gitignored). To run against a live dev server instead, see the HTTPS dev setup in
 [../../dev-docs/ssl-dev-setup.md](../../dev-docs/ssl-dev-setup.md).
 
+## Widgets
+
+`App/TasferWidgets/` is the widget extension (iOS 17 and later): **Up next** on
+the home screen and lock screen, and **Quick capture**. It is embedded in the
+`App` target, so building `App` builds it too.
+
+A widget cannot open the app's documents. Each time the calendar changes, the
+web app hands the shell a short list of what is coming up
+(`apps/web/src/widgets`), the shell saves it in the shared app-group container,
+and the widgets draw from that list until the app runs again. `App/Shared/` is
+compiled into both targets.
+
+- **App group.** Both targets carry `group.app.tasfer` in their entitlements.
+  The simulator needs nothing more. For a device or a release build the group
+  must exist on the developer account, on both App IDs (`app.tasfer` and
+  `app.tasfer.widgets`); Xcode's automatic signing registers it the first time
+  it can.
+- **Links.** A tapped widget opens the app with a `tasfer://` link
+  (`Shared/WidgetLinks.swift`), which the web app turns into a route.
+- **Strings.** `TasferWidgets/Localizable.xcstrings` is generated from the web
+  locales by `apps/web/scripts/gen-ios-strings.mjs`. Add a string to
+  `WIDGET_STRINGS` there, not to the catalog.
+
 ## Licensing
 
 `apps/*` are AGPL-3.0-or-later and also offered commercially — see
