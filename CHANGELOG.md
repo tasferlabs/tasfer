@@ -3,8 +3,11 @@
 - iPhone and iPad have widgets, on iOS 17 and later. Up next shows what is coming up in your calendar, on the home screen and the lock screen, and Quick capture starts a new page or event
 - The widgets need the new version from the App Store
 - On Mac, the menu bar has Tasfer's own actions: make, rename, move, import and export pages, format text, insert blocks, change the view and go to the calendar. The search field in the Help menu finds any of them
+- Settings has a Storage tab that shows how much room Tasfer takes, by kind or by space, with your largest pages and images
 - On iPhone, a message such as "Page archived" sits beside the new-page button instead of covering the search bar
 - `tasfer calendar` writes your calendar to an `.ics` file other apps can read, and `tasfer host --calendar` keeps that file up to date
+- In a browser, large images you add are saved again, instead of going missing after a reload. Add any that are missing once more
+- On iPhone and iPad, very large edits from your other devices arrive instead of failing to save
 - Bug fixes and other UI changes
 
 # 2026-12-17
