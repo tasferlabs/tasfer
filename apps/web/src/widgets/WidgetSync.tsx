@@ -122,6 +122,8 @@ function WidgetSyncOn({
   useEffect(() => {
     if (!canAct) return;
     const onAction = (event: Event) => {
+      // Tells the shell the link was taken; it keeps one nobody took.
+      event.preventDefault();
       const link = (event as CustomEvent<unknown>).detail;
       if (typeof link === "string") run.current(link);
     };

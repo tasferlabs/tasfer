@@ -46,7 +46,8 @@ struct AgendaMoment {
         self.now = now
         self.hasData = agenda != nil
 
-        var calendar = Calendar.current
+        // Gregorian whatever the phone is set to, as the app's calendar is.
+        var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = agenda.flatMap { TimeZone(identifier: $0.timeZone) } ?? .current
         self.calendar = calendar
         let words = AgendaWords(calendar: calendar, hour12: agenda?.hour12)
@@ -136,7 +137,12 @@ struct AgendaWords {
     init(calendar: Calendar, hour12: Bool?) {
         self.calendar = calendar
         // Western digits in every language, as the app writes them.
-        let locale = Locale(identifier: Locale.current.identifier + "@numbers=latn")
+        // Set through components: the identifier may already carry keywords
+        // (a region override, a calendar), and adding one by hand drops them all.
+        var parts = Locale.Components(locale: .current)
+        parts.numberingSystem = Locale.NumberingSystem("latn")
+        parts.calendar = .gregorian
+        let locale = Locale(components: parts)
 
         func formatter(_ template: String) -> DateFormatter {
             let f = DateFormatter()

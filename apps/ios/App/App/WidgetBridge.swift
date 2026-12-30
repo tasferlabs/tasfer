@@ -80,9 +80,17 @@ class WidgetBridge: NSObject, WKScriptMessageHandler {
             guard let data = try? JSONEncoder().encode(url.absoluteString),
                 let literal = String(data: data, encoding: .utf8)
             else { return }
+            // The page may have reloaded since it said `ready` (iOS ended it in
+            // the background, an update was applied). The listener cancels the
+            // event to say it took the link; if nobody did, keep the link for
+            // the page's next `ready`.
             webView.evaluateJavaScript(
-                "window.dispatchEvent(new CustomEvent('tasfer:widget-action', { detail: \(literal) }));",
-                completionHandler: nil)
+                "!window.dispatchEvent(new CustomEvent('tasfer:widget-action', { detail: \(literal), cancelable: true }));"
+            ) { [weak self] taken, _ in
+                guard let self, (taken as? Bool) != true else { return }
+                self.ready = false
+                WidgetLinks.deliver(url)
+            }
         }
     }
 }
