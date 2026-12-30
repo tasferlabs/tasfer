@@ -114,9 +114,12 @@ const BASE = {
       src: "/icon-mono-512.png",
       sizes: "512x512",
       type: "image/png",
-      purpose: "monochrome",
+      // `status_icon` is a proposed purpose; browsers skip ones they don't know.
+      purpose: "monochrome status_icon",
     },
   ],
+  // Not a standard member; browsers ignore it.
+  run_in_background: true,
 };
 
 // Screenshot images with their localized-label keys. `form_factor: "wide"`
@@ -215,6 +218,7 @@ function main() {
       color_scheme_dark: BASE.color_scheme_dark,
       categories: BASE.categories,
       launch_handler: BASE.launch_handler,
+      run_in_background: BASE.run_in_background,
       icons: BASE.icons.map((icon) => ({ ...icon, src: p(icon.src) })),
       screenshots: SCREENSHOTS.map(({ labelKey, ...shot }) => ({
         ...shot,
