@@ -71,7 +71,7 @@ import {
 } from "../lib/pageTitle";
 import { appDataSchema } from "../appDataSchema";
 import { collectAssetRefs } from "@tasfer/editor";
-import { AssetPrefetcher } from "./asset-prefetch";
+import { AssetPrefetcher, assetHashFromRef } from "./asset-prefetch";
 import { computeStorageUsage, type StorageUsage } from "./storage-usage";
 import {
   endRuleBefore,
@@ -5406,6 +5406,29 @@ export class Engine implements Platform {
                 [scopeId],
               )
             ).map((row) => row.data),
+          listImagesOnPage: async (pageId) => {
+            try {
+              const cached = await this.loadSnapshot(pageId);
+              const blocks =
+                cached && vvEqual(cached.vv, await this.pageClockVV(pageId))
+                  ? cached.blocks
+                  : (await this.rebuildBlocksFromOps(pageId))?.blocks;
+              return blocks
+                ? hashesOf(collectAssetRefs(blocks, appDataSchema))
+                : null;
+            } catch {
+              return null;
+            }
+          },
+          listProfilePictures: async () =>
+            hashesOf(
+              (
+                await this.driver.db.query<{ avatar: string }>(
+                  `SELECT avatar FROM identity WHERE avatar IS NOT NULL
+                   UNION SELECT avatar FROM space_members WHERE avatar IS NOT NULL`,
+                )
+              ).map((row) => row.avatar),
+            ),
         },
         fs: this.driver.fs,
         basePath: this.driver.basePath,
@@ -6830,6 +6853,11 @@ function bodySnippet(bodyText: string | null, query: string): string | null {
   if (start > 0) snippet = "…" + snippet;
   if (end < flat.length) snippet = snippet + "…";
   return snippet;
+}
+
+/** The stored files that asset refs name; a ref to anything else is dropped. */
+function hashesOf(refs: string[]): string[] {
+  return refs.map(assetHashFromRef).filter((hash) => hash !== null);
 }
 
 /**

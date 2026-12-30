@@ -6,9 +6,10 @@
  * they count the edit log and the files the app keeps, not the database's own
  * bookkeeping.
  *
- * A page's size is its edit log (which is also its history) plus the images it
- * uses. An image used on several pages counts in each page's size, but only
- * once in every total.
+ * A page's size is its edit log (which is also its history) plus the images on
+ * it now. An image on several pages counts in each page's size, but only once
+ * in every total. One that was taken off a page still counts in the totals:
+ * the page's history can bring it back, so the file is kept.
  */
 
 import type { FsDriver } from "./driver";
@@ -44,6 +45,13 @@ export interface StorageUsageStore {
    * log, `"space:" + spaceId` for a space's own.
    */
   listOpData(scopeId: string): Promise<Uint8Array[]>;
+  /**
+   * The content hashes of the images on a page as it is now, or null when the
+   * page cannot be read.
+   */
+  listImagesOnPage(pageId: string): Promise<string[] | null>;
+  /** The content hashes of everyone's profile pictures, the person's own too. */
+  listProfilePictures(): Promise<string[]>;
 }
 
 /**
@@ -95,12 +103,20 @@ export interface StorageUsagePage {
   bytes: number;
 }
 
+/**
+ * Where an image belongs: on a page now, only in a page's history, a profile
+ * picture, or nowhere the measurement looks. The last one is not a promise
+ * that nothing needs the file.
+ */
+export type StorageUsageImagePlace = "page" | "history" | "profile" | "unknown";
+
 export interface StorageUsageImage {
   hash: string;
   /** Lower-case file extension, without the dot. */
   ext: string;
   bytes: number;
-  /** A page that uses it, or null when no page does. */
+  place: StorageUsageImagePlace;
+  /** The page it is on, or whose history has it. Null for the other places. */
   pageId: string | null;
   pageTitle: string | null;
   /** Only trashed pages use it. */
@@ -133,6 +149,11 @@ const IMAGE_EXTENSIONS = new Set([
   "png",
   "jpg",
   "jpeg",
+  "jfif",
+  "pjpeg",
+  "pjp",
+  "apng",
+  "jxl",
   "webp",
   "gif",
   "svg",
@@ -158,7 +179,9 @@ interface StoredFile {
   kind: FileKind;
   /** The page whose space this file is counted under. */
   owner: PageEntry | null;
-  usedByLivePage: boolean;
+  /** The owner has it on the page now, and not only in its history. */
+  onOwner: boolean;
+  profile: boolean;
 }
 
 interface PageEntry {
@@ -168,7 +191,10 @@ interface PageEntry {
   spaceId: string | null;
   archived: boolean;
   opBytes: number;
+  /** The stored files on the page now. */
   files: StoredFile[];
+  /** The stored files only its history names. */
+  pastFiles: StoredFile[];
 }
 
 function kindOf(ext: string): FileKind {
@@ -229,14 +255,27 @@ export async function computeStorageUsage({
     const dot = name.lastIndexOf(".");
     const hash = dot === -1 ? name : name.slice(0, dot);
     const ext = dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
+    const kind = kindOf(ext);
+    const twin = files.get(hash);
+    if (twin) {
+      // The same content, stored a second time under another extension.
+      twin.bytes += bytes;
+      if (twin.kind === "other") Object.assign(twin, { ext, kind });
+      continue;
+    }
     files.set(hash, {
       hash,
       ext,
       bytes,
-      kind: kindOf(ext),
+      kind,
       owner: null,
-      usedByLivePage: false,
+      onOwner: false,
+      profile: false,
     });
+  }
+  for (const hash of await store.listProfilePictures()) {
+    const file = files.get(hash);
+    if (file) Object.assign(file, { profile: true, kind: "image" });
   }
   const cache = sum(
     (await listSizes(fs, `${basePath}/snapshots`)).map((file) => file.bytes),
@@ -277,32 +316,53 @@ export async function computeStorageUsage({
       archived: row.archived_at !== null || space?.archived === true,
       opBytes: 0,
       files: [],
+      pastFiles: [],
     };
-    const seen = new Set<string>();
+    const named = new Set<StoredFile>();
     for (const op of await store.listOpData(id)) {
       page.opBytes += op.byteLength;
       if (files.size === 0) continue;
       for (const hash of decoder.decode(op).match(HASH_PATTERN) ?? []) {
         const file = files.get(hash);
-        if (!file || seen.has(hash)) continue;
-        seen.add(hash);
-        page.files.push(file);
+        if (file) named.add(file);
+      }
+    }
+    if (named.size > 0) {
+      const now = await store.listImagesOnPage(id);
+      for (const file of named) {
+        // Pages only store images, whatever extension the file came with.
+        if (file.kind === "other") file.kind = "image";
+        // A page that cannot be read keeps all of them.
+        if (!now || now.includes(file.hash)) page.files.push(file);
+        else page.pastFiles.push(file);
       }
     }
     pages.push(page);
   }
 
-  // Each file is counted under one page: a live one when there is one.
-  for (const page of pages) {
-    for (const file of page.files) {
-      if (!page.archived) file.usedByLivePage = true;
-      if (!file.owner || (file.owner.archived && !page.archived)) {
-        file.owner = page;
-      }
+  // Each file is counted under one page: a live one when there is one, and
+  // among those, one that has it on the page rather than in its history.
+  const claims = pages.flatMap((page) => [
+    ...page.files.map((file) => ({ page, file, onPage: true })),
+    ...page.pastFiles.map((file) => ({ page, file, onPage: false })),
+  ]);
+  const rank = (page: PageEntry | null, onPage: boolean) =>
+    page ? (page.archived ? 0 : 2) + (onPage ? 1 : 0) : -1;
+  for (const { page, file, onPage } of claims) {
+    if (rank(page, onPage) > rank(file.owner, file.onOwner)) {
+      file.owner = page;
+      file.onOwner = onPage;
     }
   }
   const inTrash = (file: StoredFile) =>
-    file.owner !== null && !file.usedByLivePage;
+    file.owner?.archived === true && !file.profile;
+  // A profile picture is shown as one unless it is on a live page as well.
+  const placeOf = (file: StoredFile): StorageUsageImagePlace => {
+    if (file.owner && file.onOwner && !file.owner.archived) return "page";
+    if (file.profile) return "profile";
+    if (!file.owner) return "unknown";
+    return file.onOwner ? "page" : "history";
+  };
 
   const kinds: StorageUsageKinds = {
     images: 0,
@@ -380,16 +440,19 @@ export async function computeStorageUsage({
     .filter((file) => file.kind === "image" && file.bytes > 0)
     .sort((a, b) => b.bytes - a.bytes)
     .slice(0, top)
-    .map(
-      (file): StorageUsageImage => ({
+    .map((file): StorageUsageImage => {
+      const place = placeOf(file);
+      const page = place === "profile" ? null : file.owner;
+      return {
         hash: file.hash,
         ext: file.ext,
         bytes: file.bytes,
-        pageId: file.owner?.id ?? null,
-        pageTitle: file.owner?.title ?? null,
+        place,
+        pageId: page?.id ?? null,
+        pageTitle: page?.title ?? null,
         archived: inTrash(file),
-      }),
-    );
+      };
+    });
 
   return {
     total,

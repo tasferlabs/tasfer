@@ -69,8 +69,13 @@ function fakeStore(
   spaces: SpaceRow[],
   pages: PageRow[],
   ops: Record<string, Uint8Array[]>,
+  /** What each page holds now. A page left out cannot be read. */
+  now: Record<string, string[]> = {},
+  profilePictures: string[] = [],
 ): StorageUsageStore {
   return {
+    listImagesOnPage: async (pageId: string) => now[pageId] ?? null,
+    listProfilePictures: async () => profilePictures,
     listSpaceIds: async () => spaces.map((row) => row.id),
     getSpace: async (id: string) => spaces.find((row) => row.id === id) ?? null,
     listPageIds: async () => pages.map((row) => row.id),
@@ -214,6 +219,7 @@ describe("storage usage", () => {
         hash: HASH_C,
         ext: "jpg",
         bytes: 4000,
+        place: "page",
         pageId: "travel",
         pageTitle: "travel",
         archived: true,
@@ -222,11 +228,88 @@ describe("storage usage", () => {
         hash: HASH_B,
         ext: "webp",
         bytes: 2000,
+        place: "page",
         pageId: "thesis",
         pageTitle: "thesis",
         archived: false,
       },
     ]);
+  });
+
+  it("tells an image on a page from one only its history has", async () => {
+    const usage = await computeStorageUsage({
+      store: fakeStore(
+        [space("home")],
+        [page("a", { space_id: "home" }), page("b", { space_id: "home" })],
+        { a: [op(200, HASH_A, HASH_B)], b: [op(100, HASH_B)] },
+        { a: [], b: [HASH_B] },
+      ),
+      fs: fakeFs({
+        [`tasfer/assets/${HASH_A}.png`]: 1000,
+        [`tasfer/assets/${HASH_B}.png`]: 2000,
+      }),
+      basePath: "tasfer",
+    });
+
+    // A was taken off page a. B was too, but is still on page b.
+    expect(usage.largestImages).toMatchObject([
+      { hash: HASH_B, place: "page", pageId: "b" },
+      { hash: HASH_A, place: "history", pageId: "a" },
+    ]);
+    expect(usage.largestPages).toMatchObject([
+      { id: "b", images: 1, bytes: 2100 },
+      { id: "a", images: 0, bytes: 200 },
+    ]);
+    // The files are still there, so the total has both.
+    expect(usage.total).toBe(3300);
+  });
+
+  it("knows profile pictures, and does not put them in the trash", async () => {
+    const usage = await computeStorageUsage({
+      store: fakeStore(
+        [space("home")],
+        [page("gone", { space_id: "home", archived_at: TRASHED })],
+        { gone: [op(100, HASH_B)] },
+        { gone: [HASH_B] },
+        [HASH_A, HASH_B],
+      ),
+      fs: fakeFs({
+        [`tasfer/assets/${HASH_A}.bin`]: 1000,
+        [`tasfer/assets/${HASH_B}.png`]: 2000,
+        [`tasfer/assets/${HASH_C}.png`]: 500,
+      }),
+      basePath: "tasfer",
+    });
+
+    expect(usage.largestImages).toMatchObject([
+      { hash: HASH_B, place: "profile", pageId: null, archived: false },
+      { hash: HASH_A, place: "profile", pageId: null, archived: false },
+      { hash: HASH_C, place: "unknown", pageId: null },
+    ]);
+    expect(usage.kinds).toMatchObject({ images: 3500, trash: 100, other: 0 });
+  });
+
+  it("counts images whatever extension they came with", async () => {
+    const usage = await computeStorageUsage({
+      store: fakeStore(
+        [space("home")],
+        [page("a", { space_id: "home" })],
+        { a: [op(100, HASH_A, HASH_B)] },
+        { a: [HASH_A, HASH_B] },
+      ),
+      fs: fakeFs({
+        [`tasfer/assets/${HASH_A}.jfif`]: 1000,
+        [`tasfer/assets/${HASH_B}.bin`]: 2000,
+        // The same picture, stored under two extensions.
+        [`tasfer/assets/${HASH_B}.png`]: 2000,
+        [`tasfer/assets/${HASH_C}.bin`]: 7,
+      }),
+      basePath: "tasfer",
+    });
+
+    expect(usage.kinds).toMatchObject({ images: 5000, other: 7 });
+    expect(usage.counts.images).toBe(2);
+    expect(usage.largestImages[0]).toMatchObject({ ext: "png", bytes: 4000 });
   });
 
   it("measures by reading when the driver cannot report a size", async () => {

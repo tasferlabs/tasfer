@@ -261,7 +261,7 @@ export function Storage() {
         <p className={styles.fine}>
           {t(
             "storage.estimateNote",
-            "Sizes are estimates. A page counts its text, its history and the images in it.",
+            "Sizes are estimates, and the app takes a little more room than this. A page counts its text, its history and the images on it now.",
           )}
         </p>
       )}
@@ -380,7 +380,10 @@ function spaceParts(data: StorageUsage, t: T): Part[] {
     parts.push({
       id: "unassigned",
       name: t("storage.notInSpace", "Not in a space"),
-      hint: t("storage.notInSpaceHint", "Spelling dictionaries, the cache and unused files"),
+      hint: t(
+        "storage.notInSpaceHint",
+        "Spelling dictionaries, the cache, profile pictures and other files",
+      ),
       bytes: data.unassigned,
       tone: TONES[3],
     });
@@ -475,9 +478,11 @@ function ImageRow({
   const url = useAssetUrl(image.hash);
   const [pixels, setPixels] = useState<string | null>(null);
   const title =
-    image.pageId === null
-      ? t("storage.imageUnused", "Not used on any page")
-      : image.pageTitle || t("common.untitled", "Untitled");
+    image.place === "profile"
+      ? t("storage.imageProfile", "Profile picture")
+      : image.place === "unknown"
+        ? t("storage.imageNoPage", "Not linked to a page")
+        : image.pageTitle || t("common.untitled", "Untitled");
   return (
     <LargestRow
       to={link && image.pageId && !image.archived ? `/page/${image.pageId}` : null}
@@ -502,6 +507,9 @@ function ImageRow({
       title={title}
       hint={[
         image.archived ? t("storage.archived", "Archived") : null,
+        image.place === "history"
+          ? t("storage.imageInHistory", "Only in the page's history")
+          : null,
         image.ext.toUpperCase(),
         pixels,
       ]
