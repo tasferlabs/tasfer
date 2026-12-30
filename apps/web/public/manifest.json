@@ -25,6 +25,7 @@
       "auto"
     ]
   },
+  "run_in_background": true,
   "icons": [
     {
       "src": "/icon-192.png",
@@ -54,7 +55,7 @@
       "src": "/icon-mono-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "monochrome"
+      "purpose": "monochrome status_icon"
     }
   ],
   "screenshots": [
