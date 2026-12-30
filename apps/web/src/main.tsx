@@ -30,7 +30,7 @@ import { detectAdapter, initPlatform } from "./platform";
 import { createMobileUpdater } from "./platform/mobileUpdate";
 import { MobileUpdateProvider } from "./app/contexts/MobileUpdateContext";
 import { serviceWorkerBridge } from "./serviceWorkerBridge";
-// Dev only: forwards another device's console to the vite terminal (see the module).
+// `npm run dev:host:remote` only: forwards another device's console to the vite terminal.
 import { installRemoteDevConsole } from "./dev/remoteDevConsole";
 
 if (import.meta.env.DEV) installRemoteDevConsole();

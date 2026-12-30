@@ -7,8 +7,6 @@ import { dirname, join, resolve } from "path";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { microfrontends } from "@vercel/microfrontends/experimental/vite";
-// `vite dev` only: another device's console → this terminal and remote-dev-console.log.
-import { remoteDevConsolePlugin } from "./scripts/remote-dev-console-plugin";
 
 // The microfrontends config lives in the default app (apps/site) and there is
 // no root workspace for the plugin to infer it from; point it there explicitly
@@ -53,11 +51,12 @@ function resolveBuildCommit(): string {
 
 const buildCommit = resolveBuildCommit();
 
-// `npm run dev:host` (`vite --host`) serves on the LAN, i.e. a non-localhost
-// origin. Browsers (and the iOS/Android WebView) treat plain-HTTP non-localhost
-// origins as *insecure contexts*, where `navigator.locks`, `crypto.subtle`, and
-// OPFS are all undefined — so the SQLite IndexedDB VFS's Web Locks call throws
-// and surfaces as a bogus "disk I/O error", and identity/crypto/sync fail next.
+// `npm run dev:host` and `npm run dev:host:remote` (`vite --host`) serve on the
+// LAN, i.e. a non-localhost origin. Browsers (and the iOS/Android WebView) treat
+// plain-HTTP non-localhost origins as *insecure contexts*, where
+// `navigator.locks`, `crypto.subtle`, and OPFS are all undefined — so the SQLite
+// IndexedDB VFS's Web Locks call throws and surfaces as a bogus "disk I/O error",
+// and identity/crypto/sync fail next.
 // HTTPS makes the LAN origin a secure context so those APIs exist. localhost is
 // already a secure context, so we only enable TLS when actually hosting.
 //
@@ -137,7 +136,6 @@ const appVersion: string = versionConfig.appVersion;
 
 export default defineConfig({
   plugins: [
-    remoteDevConsolePlugin(),
     microfrontends(isVercelBuild ? { basePath: "/app" } : {}),
     tailwindcss(),
     react({

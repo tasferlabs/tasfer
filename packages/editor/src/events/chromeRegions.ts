@@ -23,6 +23,7 @@ import {
   SCROLLBAR_TOUCH_BUFFER,
   SELECTION_HANDLE_LINE_SLOP,
 } from "../constants";
+import { getBlockTextContent } from "../node-shared";
 import { getOutOfViewIndicatorAtPoint } from "../rendering/renderer";
 import {
   endScrollbarDrag,
@@ -58,6 +59,7 @@ import {
   updateContentSelection,
 } from "../structured-selection";
 import { getEditorStyles } from "../styles";
+import { isTextualBlock } from "../sync/block-registry";
 import {
   getAtomicBlockAtPoint,
   getSelectionHandleAtPoint,
@@ -301,7 +303,8 @@ function returnToLeftRunAtPoint(
  * point counts as on the handle's line until it is past the line by half the
  * line's height ({@link SELECTION_HANDLE_LINE_SLOP} at the least). Changing
  * lines then takes about one line of finger travel in either direction, and
- * the point arrives in the middle of the new line, not on its edge.
+ * the point arrives in the middle of the new line, not on its edge. Past the
+ * first or last line there is no line to change to (see {@link holdOnText}).
  *
  * `y` and the result are in viewport space.
  */
@@ -328,8 +331,51 @@ function stickToHeldLine(
   const top = held.y - viewport.scrollY;
   const bottom = top + held.height;
   const slop = Math.max(held.height / 2, SELECTION_HANDLE_LINE_SLOP);
-  if (y <= top - slop || y >= bottom + slop) return y;
+  if (y <= top - slop || y >= bottom + slop) {
+    return holdOnText(state, y, viewport, visibility);
+  }
   return Math.min(Math.max(y, top + 1), bottom - 1);
+}
+
+/**
+ * `y`, held between the document's first line and its last.
+ *
+ * Above all text a hit-test answers "the start of the text" and below it "the
+ * end", whatever `x` is, so a finger sliding a handle along the first or last
+ * line would lose the handle to that end as soon as it drifted off the line.
+ * Held on the line, the handle keeps following the finger sideways. An end of
+ * the document that is a block without text keeps the raw point. `y` and the
+ * result are in viewport space.
+ */
+function holdOnText(
+  state: EditorState,
+  y: number,
+  viewport: ViewportState,
+  visibility?: VisibleBlockRange,
+): number {
+  const edge = (
+    block: EditorState["view"]["visibleBlocks"][number] | undefined,
+    atEnd: boolean,
+  ) =>
+    block && isTextualBlock(block)
+      ? getCursorDocumentCoords(
+          {
+            blockIndex: block.originalIndex,
+            textIndex: atEnd ? getBlockTextContent(block).length : 0,
+          },
+          state,
+          viewport,
+          undefined,
+          visibility,
+        )
+      : null;
+  const blocks = state.view.visibleBlocks;
+  const first = edge(blocks[0], false);
+  const last = edge(blocks.at(-1), true);
+  let held = y;
+  if (last) held = Math.min(held, last.y - viewport.scrollY + last.height - 1);
+  if (first) held = Math.max(held, first.y - viewport.scrollY + 1);
+  return held;
 }
 
 /**
@@ -502,6 +548,224 @@ function enterSelectedRunAtPoint(
   };
 }
 
+/**
+ * Move the held selection handle to the finger at `p` (viewport space).
+ *
+ * The one resolution of a handle drag: the finger's own moves and the edge
+ * auto-scroll tick, which re-applies the drag every frame while the finger is
+ * near an edge, both go through here. Were the two to resolve the same finger
+ * differently, the handle would jump between their answers on every frame —
+ * and in a short editor the finger is always near an edge.
+ *
+ * `signalBoundary` ticks {@link CURSOR_DRAG_BOUNDARY} when the handle moves.
+ */
+export function dragSelectionHandleToPoint(
+  state: EditorState,
+  p: { x: number; y: number },
+  viewport: ViewportState,
+  session: InteractionSession,
+  visibility?: VisibleBlockRange,
+  { signalBoundary = true }: { signalBoundary?: boolean } = {},
+): EditorState {
+  const signal = () => {
+    if (signalBoundary) state.actionBus.dispatch(CURSOR_DRAG_BOUNDARY);
+  };
+
+  // The point on the held handle's text row: the finger minus where it
+  // grabbed the ball, so every hit-test reads the handle's line, not the
+  // point under the ball — which sits above or below the line, where a
+  // flat hit lands on the paragraph's start or the next block, and a
+  // nested one (rows only) misses.
+  const rowX = p.x - (session.handleDragGrabOffset?.dx ?? 0);
+  const rawRowY = p.y - (session.handleDragGrabOffset?.dy ?? 0);
+  // In flat text the handle stays on its line until the finger has clearly
+  // left it (see stickToHeldLine). A range inside a formula keeps the raw
+  // point: its own move holds it to the formula's box.
+  //
+  // And it stays on the canvas. Past the top or bottom of what is in view a
+  // hit-test answers with the start or end of the nearest line whatever `x`
+  // is, so a finger held past the edge while the text scrolls under it lost
+  // its column on every frame that changed lines. The line at the edge is the
+  // one it is reaching for.
+  const rowY = state.document.selection
+    ? Math.min(
+        Math.max(stickToHeldLine(state, rawRowY, viewport, visibility), 0),
+        viewport.height - 1,
+      )
+    : rawRowY;
+
+  // A handle dragged in over a wholly selected inline formula continues as
+  // a range inside it (see enterSelectedRunAtPoint).
+  // One that left a formula it held a part of and is back over it picks
+  // that part up again (see returnToLeftRunAtPoint).
+  const entered =
+    state.ui.selectionHandleDrag && state.document.selection
+      ? (returnToLeftRunAtPoint(state, rowX, rowY, viewport, visibility) ??
+        enterSelectedRunAtPoint(state, rowX, rowY, viewport, visibility))
+      : null;
+  if (entered) {
+    session.handleDragPrevHit = null;
+    session.handleDragPrevRawFocus = null;
+    signal();
+  }
+
+  // Finger-drag resolution, exactly like the single-caret magnifier drag:
+  // over a formula the focus follows the finger to its nearest caret stop
+  // through stacked constructs, instead of the tap path's leap out to a
+  // construct's boundary in the gap between rows. On a coarse (touch)
+  // pointer that band leap flickers as the finger hovers a row gap, and the
+  // construct snapper below turns that flicker into a selection that jitters
+  // between whole-construct and partial — `drag: true` is what keeps it
+  // steady (see the same fix on the caret drag in touchEvents).
+  //
+  // `prev` is the LAST frame's raw hit — the row-hysteresis anchor. Nearest-
+  // stop alone still dithers between two tightly-stacked rows when the
+  // finger sits on their midline (a fraction's bar); with the caret's rows
+  // ~1em apart every sub-pixel wobble flips the row, the snapper amplifies
+  // each flip into whole-construct-vs-partial, and the loupe bounces. The
+  // anchor must be the raw hit, not the snapped focus: a focus widened to a
+  // construct's edge sits on the OUTER baseline row, which would disarm the
+  // hysteresis exactly where it's needed.
+  const newPosition =
+    state.document.contentSelection || entered
+      ? null
+      : getTextPositionFromViewport(
+          rowX,
+          rowY,
+          state,
+          viewport,
+          undefined,
+          visibility,
+          { drag: true, prev: session.handleDragPrevHit },
+        );
+  if (newPosition) session.handleDragPrevHit = newPosition;
+
+  let next = entered
+    ? entered
+    : state.ui.selectionHandleDrag && state.document.contentSelection
+      ? dragContentHandleToPoint(state, rowX, rowY, viewport, visibility, {
+          signalBoundary,
+        })
+      : state;
+  // The held handle dragged in over a formula the fixed end is not in
+  // stops inside it, taking the part on the fixed end's side.
+  const into =
+    newPosition && state.document.selection && state.ui.selectionHandleDrag
+      ? dragFocusIntoRunAtPoint(
+          state,
+          rowX,
+          rowY,
+          viewport,
+          visibility,
+          "touch",
+        )
+      : null;
+  if (into) {
+    const before = state.document.selection?.inside?.focus;
+    const after = into.document.selection?.inside?.focus;
+    if (!before || !after || !contentPointsEqual(before, after)) {
+      signal();
+    }
+    session.handleDragPrevRawFocus = null;
+    next = into;
+  } else if (
+    newPosition &&
+    state.document.selection &&
+    state.ui.selectionHandleDrag
+  ) {
+    // The dragged handle is always the focus (set up in onStart); the anchor
+    // is the opposite, fixed endpoint.
+    const { focus: prevFocus } = state.document.selection;
+    // A fixed end that stops inside a formula keeps that stop, and its
+    // flat end follows the side the finger is on (see flatEndForInside).
+    const fixedInside = state.document.selection.inside?.anchor;
+    const insideAnchor = fixedInside
+      ? flatEndForInside(state, fixedInside, newPosition)
+      : null;
+    const rawAnchor = insideAnchor ?? state.document.selection.anchor;
+
+    // Snap the raw hit-test focus so the drag never leaves a math construct
+    // half-covered: descending out through a construct escalates level by
+    // level to the whole construct, exactly like a desktop mouse/keyboard
+    // extension (both route focus through this same snapper). A partial
+    // (non-construct) span stays as dragged. The fixed anchor widens outward
+    // too, matching desktop.
+    //
+    // The snapper reads the finger's travel DIRECTION to decide "take the
+    // construct in vs drop it", and that reference must stay stable while the
+    // finger sits inside a construct — otherwise its two failure modes flicker
+    // the whole construct in and out every frame:
+    //   • feeding back the snapped focus (which jumps to the construct's
+    //     edges) flips the sign each frame;
+    //   • even the raw focus dithers between two interior stops when a finger
+    //     hovers the construct it's trying to include/exclude (worst on
+    //     shrink), flipping the sign just the same.
+    // So the reference is the last raw focus that landed at a SETTLED stop —
+    // one the snapper did NOT have to widen. While the finger is interior the
+    // reference is pinned to where it entered, so the take-in/drop decision is
+    // latched until the finger actually crosses out one side.
+    const prevRawFocus = session.handleDragPrevRawFocus ?? undefined;
+    const snapped = snapSelectionToConstructs(
+      state,
+      rawAnchor,
+      newPosition,
+      prevRawFocus,
+    );
+    const anchor = insideAnchor ?? snapped.anchor;
+    const newFocus = snapped.focus;
+    const focusSettled =
+      newFocus.blockIndex === newPosition.blockIndex &&
+      newFocus.textIndex === newPosition.textIndex;
+    if (focusSettled) {
+      session.handleDragPrevRawFocus = newPosition;
+    }
+
+    // Tick a haptic each time the held handle crosses a character or line
+    // boundary, mirroring the caret cursor-drag path in touchEvents — the
+    // host maps CURSOR_DRAG_BOUNDARY to a light tap. Compared against the
+    // snapped focus so it fires with the visible selection, not on interior
+    // stops the snapper collapses over.
+    if (
+      prevFocus.blockIndex !== newFocus.blockIndex ||
+      prevFocus.textIndex !== newFocus.textIndex
+    ) {
+      signal();
+    }
+
+    const isForward =
+      anchor.blockIndex < newFocus.blockIndex ||
+      (anchor.blockIndex === newFocus.blockIndex &&
+        anchor.textIndex <= newFocus.textIndex);
+
+    const isCollapsed =
+      anchor.blockIndex === newFocus.blockIndex &&
+      anchor.textIndex === newFocus.textIndex;
+
+    next = {
+      ...state,
+      document: {
+        ...state.document,
+        selection: {
+          anchor,
+          focus: newFocus,
+          isForward,
+          isCollapsed,
+          lastUpdate: Date.now(),
+          ...(fixedInside && insideAnchor
+            ? { inside: { anchor: fixedInside } }
+            : {}),
+        },
+        cursor: {
+          position: newFocus,
+          lastUpdate: Date.now(),
+        },
+      },
+    };
+  }
+
+  return next;
+}
+
 /** Touch selection handles (anchor/focus) — drag to adjust the selection. */
 const selectionHandleRegion: Region = {
   id: "selection-handle",
@@ -621,204 +885,13 @@ const selectionHandleRegion: Region = {
         stopAutoScroll(session);
       }
 
-      // The point on the held handle's text row: the finger minus where it
-      // grabbed the ball, so every hit-test reads the handle's line, not the
-      // point under the ball — which sits above or below the line, where a
-      // flat hit lands on the paragraph's start or the next block, and a
-      // nested one (rows only) misses.
-      const rowX = p.x - (session.handleDragGrabOffset?.dx ?? 0);
-      const rawRowY = p.y - (session.handleDragGrabOffset?.dy ?? 0);
-      // In flat text the handle stays on its line until the finger has clearly
-      // left it (see stickToHeldLine). A range inside a formula keeps the raw
-      // point: its own move holds it to the formula's box.
-      const rowY = state.document.selection
-        ? stickToHeldLine(state, rawRowY, viewport, ctx.visibility)
-        : rawRowY;
-
-      // A handle dragged in over a wholly selected inline formula continues as
-      // a range inside it (see enterSelectedRunAtPoint).
-      // One that left a formula it held a part of and is back over it picks
-      // that part up again (see returnToLeftRunAtPoint).
-      const entered =
-        state.ui.selectionHandleDrag && state.document.selection
-          ? (returnToLeftRunAtPoint(
-              state,
-              rowX,
-              rowY,
-              viewport,
-              ctx.visibility,
-            ) ??
-            enterSelectedRunAtPoint(
-              state,
-              rowX,
-              rowY,
-              viewport,
-              ctx.visibility,
-            ))
-          : null;
-      if (entered) {
-        session.handleDragPrevHit = null;
-        session.handleDragPrevRawFocus = null;
-        state.actionBus.dispatch(CURSOR_DRAG_BOUNDARY);
-      }
-
-      // Finger-drag resolution, exactly like the single-caret magnifier drag:
-      // over a formula the focus follows the finger to its nearest caret stop
-      // through stacked constructs, instead of the tap path's leap out to a
-      // construct's boundary in the gap between rows. On a coarse (touch)
-      // pointer that band leap flickers as the finger hovers a row gap, and the
-      // construct snapper below turns that flicker into a selection that jitters
-      // between whole-construct and partial — `drag: true` is what keeps it
-      // steady (see the same fix on the caret drag in touchEvents).
-      //
-      // `prev` is the LAST frame's raw hit — the row-hysteresis anchor. Nearest-
-      // stop alone still dithers between two tightly-stacked rows when the
-      // finger sits on their midline (a fraction's bar); with the caret's rows
-      // ~1em apart every sub-pixel wobble flips the row, the snapper amplifies
-      // each flip into whole-construct-vs-partial, and the loupe bounces. The
-      // anchor must be the raw hit, not the snapped focus: a focus widened to a
-      // construct's edge sits on the OUTER baseline row, which would disarm the
-      // hysteresis exactly where it's needed.
-      const newPosition =
-        state.document.contentSelection || entered
-          ? null
-          : getTextPositionFromViewport(
-              rowX,
-              rowY,
-              state,
-              viewport,
-              undefined,
-              ctx.visibility,
-              { drag: true, prev: session.handleDragPrevHit },
-            );
-      if (newPosition) session.handleDragPrevHit = newPosition;
-
-      let next = entered
-        ? entered
-        : state.ui.selectionHandleDrag && state.document.contentSelection
-          ? dragContentHandleToPoint(
-              state,
-              rowX,
-              rowY,
-              viewport,
-              ctx.visibility,
-            )
-          : state;
-      // The held handle dragged in over a formula the fixed end is not in
-      // stops inside it, taking the part on the fixed end's side.
-      const into =
-        newPosition && state.document.selection && state.ui.selectionHandleDrag
-          ? dragFocusIntoRunAtPoint(
-              state,
-              rowX,
-              rowY,
-              viewport,
-              ctx.visibility,
-              "touch",
-            )
-          : null;
-      if (into) {
-        const before = state.document.selection?.inside?.focus;
-        const after = into.document.selection?.inside?.focus;
-        if (!before || !after || !contentPointsEqual(before, after)) {
-          state.actionBus.dispatch(CURSOR_DRAG_BOUNDARY);
-        }
-        session.handleDragPrevRawFocus = null;
-        next = into;
-      } else if (
-        newPosition &&
-        state.document.selection &&
-        state.ui.selectionHandleDrag
-      ) {
-        // The dragged handle is always the focus (set up in onStart); the anchor
-        // is the opposite, fixed endpoint.
-        const { focus: prevFocus } = state.document.selection;
-        // A fixed end that stops inside a formula keeps that stop, and its
-        // flat end follows the side the finger is on (see flatEndForInside).
-        const fixedInside = state.document.selection.inside?.anchor;
-        const insideAnchor = fixedInside
-          ? flatEndForInside(state, fixedInside, newPosition)
-          : null;
-        const rawAnchor = insideAnchor ?? state.document.selection.anchor;
-
-        // Snap the raw hit-test focus so the drag never leaves a math construct
-        // half-covered: descending out through a construct escalates level by
-        // level to the whole construct, exactly like a desktop mouse/keyboard
-        // extension (both route focus through this same snapper). A partial
-        // (non-construct) span stays as dragged. The fixed anchor widens outward
-        // too, matching desktop.
-        //
-        // The snapper reads the finger's travel DIRECTION to decide "take the
-        // construct in vs drop it", and that reference must stay stable while the
-        // finger sits inside a construct — otherwise its two failure modes flicker
-        // the whole construct in and out every frame:
-        //   • feeding back the snapped focus (which jumps to the construct's
-        //     edges) flips the sign each frame;
-        //   • even the raw focus dithers between two interior stops when a finger
-        //     hovers the construct it's trying to include/exclude (worst on
-        //     shrink), flipping the sign just the same.
-        // So the reference is the last raw focus that landed at a SETTLED stop —
-        // one the snapper did NOT have to widen. While the finger is interior the
-        // reference is pinned to where it entered, so the take-in/drop decision is
-        // latched until the finger actually crosses out one side.
-        const prevRawFocus = session.handleDragPrevRawFocus ?? undefined;
-        const snapped = snapSelectionToConstructs(
-          state,
-          rawAnchor,
-          newPosition,
-          prevRawFocus,
-        );
-        const anchor = insideAnchor ?? snapped.anchor;
-        const newFocus = snapped.focus;
-        const focusSettled =
-          newFocus.blockIndex === newPosition.blockIndex &&
-          newFocus.textIndex === newPosition.textIndex;
-        if (focusSettled) {
-          session.handleDragPrevRawFocus = newPosition;
-        }
-
-        // Tick a haptic each time the held handle crosses a character or line
-        // boundary, mirroring the caret cursor-drag path in touchEvents — the
-        // host maps CURSOR_DRAG_BOUNDARY to a light tap. Compared against the
-        // snapped focus so it fires with the visible selection, not on interior
-        // stops the snapper collapses over.
-        if (
-          prevFocus.blockIndex !== newFocus.blockIndex ||
-          prevFocus.textIndex !== newFocus.textIndex
-        ) {
-          state.actionBus.dispatch(CURSOR_DRAG_BOUNDARY);
-        }
-
-        const isForward =
-          anchor.blockIndex < newFocus.blockIndex ||
-          (anchor.blockIndex === newFocus.blockIndex &&
-            anchor.textIndex <= newFocus.textIndex);
-
-        const isCollapsed =
-          anchor.blockIndex === newFocus.blockIndex &&
-          anchor.textIndex === newFocus.textIndex;
-
-        next = {
-          ...state,
-          document: {
-            ...state.document,
-            selection: {
-              anchor,
-              focus: newFocus,
-              isForward,
-              isCollapsed,
-              lastUpdate: Date.now(),
-              ...(fixedInside && insideAnchor
-                ? { inside: { anchor: fixedInside } }
-                : {}),
-            },
-            cursor: {
-              position: newFocus,
-              lastUpdate: Date.now(),
-            },
-          },
-        };
-      }
+      const next = dragSelectionHandleToPoint(
+        state,
+        p,
+        viewport,
+        session,
+        ctx.visibility,
+      );
 
       // The loupe is a dwell affordance (iOS-style): if the finger starts
       // dragging straight away — past the movement threshold before the loupe has

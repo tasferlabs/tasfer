@@ -1,0 +1,236 @@
+/* The calendar's date, as a button, and the month it opens to jump from. Week
+   view picks whole weeks: the week on show is a grey band, and green stays
+   today's alone, as in the day strip behind it. Day view picks days with the
+   marks of every other day grid: the picked day is a grey disc, today is
+   green type. Under each number, dots for what is on that day. */
+
+.trigger,
+.month {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding-inline: 8px 7px;
+  border: none;
+  border-radius: var(--radius-control-sm);
+  background: none;
+  color: var(--foreground);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* The long date gives way before the view switch does. */
+.triggerDate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trigger svg,
+.month svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+}
+
+.month svg {
+  transition: rotate 150ms;
+}
+
+.month[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+@media (hover: hover) {
+  .trigger:hover,
+  .month:hover {
+    background-color: var(--hover);
+  }
+}
+
+.trigger:active:not([data-touch]),
+.trigger[data-pressed],
+.month:active:not([data-touch]),
+.month[data-pressed] {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.trigger[aria-expanded="true"] {
+  background-color: var(--selected);
+}
+
+.trigger:focus-visible,
+.month:focus-visible,
+.week:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* A day's ring hugs its number, clear of the days beside it. */
+.day:focus-visible {
+  outline: none;
+}
+
+.day:focus-visible .date {
+  outline: 3px solid var(--ring);
+}
+
+/* A narrow window: the header shows the month button instead. */
+@media (max-width: 640px) {
+  .trigger {
+    display: none;
+  }
+}
+
+/* ── The popover ── */
+
+.picker {
+  --cell: 40px;
+  --number: 0px;
+  width: calc(var(--number) + 7 * var(--cell));
+}
+
+.picker[data-week-numbers] {
+  --number: 28px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin-bottom: 6px;
+}
+
+.steps {
+  display: flex;
+  gap: 2px;
+}
+
+.dayNames {
+  display: grid;
+  grid-template-columns: repeat(7, var(--cell));
+  align-items: center;
+  height: 22px;
+  margin-inline-start: var(--number);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.number {
+  flex: none;
+  width: var(--number);
+  font-size: 11px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.week,
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, var(--cell));
+  height: 44px;
+}
+
+.week,
+.day {
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--foreground);
+  font-size: var(--chrome-size);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* A day: its number in a disc, and its dots under the disc, where they keep
+   their colours whatever the disc is filled with. */
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 44px;
+}
+
+.date {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+@media (hover: hover) {
+  .week:hover,
+  .day:hover .date {
+    background-color: var(--hover);
+  }
+}
+
+.day:active:not([data-touch]),
+.day[data-pressed] {
+  --press-plain: 0;
+}
+
+.week:active:not([data-touch]),
+.week[data-pressed],
+.day:active:not([data-touch]) .date,
+.day[data-pressed] .date {
+  --press-plain: 0;
+  background-color: var(--pressed);
+}
+
+.week[aria-pressed="true"] {
+  background-color: var(--selected);
+  font-weight: 600;
+}
+
+.outside .date {
+  color: var(--muted-foreground);
+}
+
+.outside .date + * {
+  opacity: 0.5;
+}
+
+.day[aria-pressed="true"] .date {
+  background-color: var(--selected);
+  font-weight: 600;
+}
+
+.day[aria-current="date"] .date,
+.today .date {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* The year list, as tall as the month it replaces. */
+.years > div {
+  max-height: 298px;
+}
+
+/* A tablet: rows as tall as a fingertip. */
+@media (pointer: coarse) {
+  .trigger,
+  .header,
+  .month {
+    height: 44px;
+  }
+}

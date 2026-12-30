@@ -22,9 +22,10 @@ import { useKeyboardMotion } from "@/app/hooks/useKeyboardInset";
 // Detents (snap points), as fractions of the viewport height:
 //   • "peek"  — [compact, full]. Opens compact so the grid behind it stays
 //     visible and interactive; drag the sheet up to snap to full and edit
-//     everything by hand. Used for the new-event draft.
+//     everything by hand. Used for the new-event draft, and for an event opened
+//     from the hour grid.
 //   • "sheet" — [tall]. A single tall detent with a dimmed backdrop (tap to
-//     close). Used for previewing an existing event.
+//     close). Used for an event with no hour grid behind it.
 //
 // Once raised (by dragging up, or by focusing a keyboard field — see below), the
 // sheet STAYS raised; it only collapses on an explicit downward drag. The soft
@@ -116,7 +117,9 @@ function scrollableConsumes(
   return false;
 }
 
-const PEEK_SNAPS = [0.46, 0.92];
+/** How much of the screen a resting `peek` sheet covers, from the bottom. */
+export const PEEK_SHEET_FRACTION = 0.46;
+const PEEK_SNAPS = [PEEK_SHEET_FRACTION, 0.92];
 const SHEET_SNAPS = [0.85];
 
 /**
@@ -152,6 +155,7 @@ export function BottomSheet({
   variant = "sheet",
   dismissible = true,
   trapFocus = false,
+  covered = false,
   className,
   children,
 }: {
@@ -170,6 +174,13 @@ export function BottomSheet({
    * pause, and a `peek` sheet deliberately leaves the page behind it usable.
    */
   trapFocus?: boolean;
+  /**
+   * The phone's page drawer is open over this sheet. A `peek` sheet leaves the
+   * page behind it usable, so the drawer can still be pulled in; it slides over
+   * the sheet, which keeps its state but takes no focus, touches or Escape
+   * until the drawer is gone.
+   */
+  covered?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -266,15 +277,18 @@ export function BottomSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Re-fit the sheet to its detent when the screen size actually changes
-  // (rotation) — not the keyboard, which no longer changes innerHeight. Animated,
-  // not an instant set, so the adjustment is smooth. Skipped mid-drag.
+  // Re-fit the sheet to its detent when the detents change: the screen size
+  // (rotation) — not the keyboard, which no longer changes innerHeight — or the
+  // variant of an open sheet. Animated, not an instant set, so the adjustment
+  // is smooth. Skipped mid-drag.
   React.useEffect(() => {
     if (!draggingRef.current) {
-      animateHeight(resolveHeight(snapIndex));
+      const index = Math.min(snapIndex, snaps.length - 1);
+      setSnapIndex(index);
+      animateHeight(resolveHeight(index));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vh]);
+  }, [snaps]);
 
   // Raise a peek sheet to full once a keyboard-raising field inside it focuses,
   // but a beat LATER (KEYBOARD_RAISE_DELAY) rather than in the focus handler: the
@@ -293,19 +307,21 @@ export function BottomSheet({
     return () => clearTimeout(id);
   }, [inputFocused, isFull, lastIndex]);
 
+  const openRef = React.useRef(open);
+  openRef.current = open;
   const requestClose = React.useCallback(() => {
     if (dismissible) onOpenChange(false);
   }, [dismissible, onOpenChange]);
 
   // Escape closes (desktop / hardware keyboard).
   React.useEffect(() => {
-    if (!open) return;
+    if (!open || covered) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") requestClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, requestClose]);
+  }, [open, covered, requestClose]);
 
   // Sheet drag: resize the sheet, snapping to the nearest detent on release.
   // The grabber starts a drag immediately; anywhere else on the sheet becomes a
@@ -485,6 +501,11 @@ export function BottomSheet({
       (cur < snaps[0] - DISMISS_DRAG || v > DISMISS_FLICK)
     ) {
       requestClose();
+      // The host may ask before closing. While it does, the sheet rests at its
+      // detent again instead of staying where the finger left it.
+      requestAnimationFrame(() => {
+        if (openRef.current) snapTo(0);
+      });
       return;
     }
     snapTo(nearest);
@@ -522,10 +543,19 @@ export function BottomSheet({
             <motion.div
               role="dialog"
               aria-modal={isFull}
+              inert={covered}
+              // The phone's page drawer can be pulled in from this sheet
+              // (see useDrawerSwipe).
+              data-page-sheet={isFull ? undefined : ""}
               // Geometry only — this box paints nothing. What you see is the
               // floating panel inside it, so the detent heights, drag and
               // keyboard maths all keep measuring the same edge-to-edge box.
-              className="chrome-text text-foreground pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex flex-col"
+              // A peek sheet is part of the page, so it sits one layer under
+              // the phone's page drawer (z-50), which slides over both.
+              className={cn(
+                "chrome-text text-foreground pointer-events-auto fixed inset-x-0 bottom-0 flex flex-col",
+                isFull ? "z-50" : "z-40",
+              )}
               ref={sheetRef}
               style={{
                 height,
@@ -580,6 +610,7 @@ export function BottomSheet({
                   body. Its captured events bubble to the root handlers above.
                   36×5 on Apple; Material's is 32×4 with 22px above and below. */}
                 <div
+                  data-drawer-swipe="off"
                   className="shrink-0 cursor-grab touch-none pt-2 pb-1.5 active:cursor-grabbing material:py-[22px]"
                   onPointerDown={onGrabDown}
                 >

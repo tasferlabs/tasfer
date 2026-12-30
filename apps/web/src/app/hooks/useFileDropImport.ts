@@ -1,3 +1,4 @@
+import { isModalSurfaceOpen } from "@/lib/modalSurface";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,14 +35,7 @@ function foregroundOwnsFileDrop(e: React.DragEvent): boolean {
     e.target.closest('[data-file-drop-scope="local"]') !== null;
   if (localTarget) return true;
 
-  // Modal floating surfaces make the background inert through the app's shared
-  // layered-surface contract. This covers dialogs, drawers, sheets, popovers,
-  // menus, and future modal primitives without coupling this hook to any of them.
-  // Keep aria-modal as the fallback for custom surfaces outside Radix.
-  return (
-    document.body.style.pointerEvents === "none" ||
-    document.querySelector('[aria-modal="true"]') !== null
-  );
+  return isModalSurfaceOpen();
 }
 
 /**

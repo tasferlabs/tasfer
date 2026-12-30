@@ -115,7 +115,7 @@ function DestinationCard({ url }: { url: string }) {
         // An address reads left to right in every locale, and monospace keeps
         // look-alike characters (rn/m, l/I) apart at a glance.
         dir="ltr"
-        className="text-muted-foreground max-h-24 overflow-y-auto font-mono text-[13px]/6 break-all text-start mobile:text-[15px]/6"
+        className="text-muted-foreground max-h-24 overflow-y-auto font-mono text-[13px]/6 break-all text-start select-text mobile:text-[15px]/6"
       >
         {prefix}
         <span className="text-foreground font-medium">{target}</span>

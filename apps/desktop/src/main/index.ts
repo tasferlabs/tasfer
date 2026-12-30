@@ -10,7 +10,6 @@ import {
   BrowserWindow,
   Tray,
   Menu,
-  type MenuItemConstructorOptions,
   nativeImage,
   ipcMain,
 } from "electron";
@@ -31,7 +30,12 @@ import { registerCryptoHandlers } from "./handlers/crypto";
 import { registerUpdaterHandlers } from "./handlers/updater";
 import { registerPdfHandlers } from "./handlers/pdf";
 import { registerContextMenuHandlers } from "./handlers/contextMenu";
+import { createAppMenu } from "./handlers/appMenu";
 import { registerThemeHandlers } from "./handlers/theme";
+import {
+  registerOpenAtLoginHandlers,
+  startedAtLogin,
+} from "./handlers/openAtLogin";
 import { applyNavigationPolicy } from "./externalLinks";
 
 let tray: Tray | null = null;
@@ -214,15 +218,21 @@ function t(key: StringKey): string {
   return STRINGS[locale][key] ?? STRINGS[FALLBACK_LOCALE][key];
 }
 
+/** The macOS menu bar. Win/Linux draw their own menu in the renderer. */
+const appMenu = createAppMenu({
+  t,
+  getWindow: () => mainWindow,
+  isInspectorEnabled: () => devToolsEnabled,
+  toggleInspector: () => setDevToolsEnabled(!devToolsEnabled),
+});
+
 /** Adopt a new language: persist, then redraw the OS-drawn menus. */
 function setLocale(tag: string): void {
   const next = normalizeLocale(tag);
   if (next === locale) return;
   locale = next;
   writeSettings({ locale: next });
-  if (process.platform === "darwin") {
-    Menu.setApplicationMenu(buildMacMenu());
-  }
+  if (process.platform === "darwin") appMenu.install();
   // Rebuild rather than relabel: Electron menu items are immutable once built.
   if (tray) tray.setContextMenu(buildTrayMenu());
 }
@@ -289,7 +299,8 @@ app.on("web-contents-created", (_event, contents) => {
   applyNavigationPolicy(contents, isAppUrl);
 });
 
-function createWindow() {
+/** `hidden` starts in the tray, as closing the window leaves it. */
+function createWindow({ hidden = false } = {}) {
   const isMac = process.platform === "darwin";
   const isWindows = process.platform === "win32";
 
@@ -298,6 +309,7 @@ function createWindow() {
     height: 800,
     minWidth: 400,
     minHeight: 300,
+    show: !hidden,
     icon: path.join(resourcesDir, "icon.png"),
     // macOS: hidden inset keeps traffic lights with custom positioning
     // Windows/Linux: fully frameless — window controls rendered in the web app
@@ -335,9 +347,9 @@ function createWindow() {
 
   // Remove native menu bar on Windows/Linux — we render a custom one in the
   // renderer (which reaches the "Show Developer Tools" toggle over IPC). macOS
-  // uses the system menu bar, so install a template carrying the same toggle.
+  // uses the system menu bar, which carries the same toggle (handlers/appMenu).
   if (isMac) {
-    Menu.setApplicationMenu(buildMacMenu());
+    appMenu.install();
   } else {
     Menu.setApplicationMenu(null);
   }
@@ -364,46 +376,6 @@ function createWindow() {
 
   mainWindow = win;
   return win;
-}
-
-/**
- * macOS application menu. Mostly standard roles (so Cmd+Q, Edit, Window, etc.
- * keep working) plus a checkbox "Show Developer Tools" item under View that
- * drives the in-app DevToolbar. Win/Linux don't use this — their renderer menu
- * carries the same item.
- */
-function buildMacMenu(): Menu {
-  const template: MenuItemConstructorOptions[] = [
-    { role: "appMenu" },
-    { role: "fileMenu" },
-    { role: "editMenu" },
-    {
-      label: t("menu.view"),
-      submenu: [
-        { role: "reload" },
-        { role: "forceReload" },
-        { role: "toggleDevTools" },
-        { type: "separator" },
-        {
-          id: "show-dev-tools",
-          // Distinct from Electron's built-in "Toggle Developer Tools" above —
-          // this drives Tasfer's own in-app inspector panel.
-          label: t("menu.showInspector"),
-          type: "checkbox",
-          checked: devToolsEnabled,
-          click: () => setDevToolsEnabled(!devToolsEnabled),
-        },
-        { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { type: "separator" },
-        { role: "togglefullscreen" },
-      ],
-    },
-    { role: "windowMenu" },
-  ];
-  return Menu.buildFromTemplate(template);
 }
 
 /** Tray context menu. Rebuilt on language change — menu items are immutable. */
@@ -487,6 +459,10 @@ if (!gotTheLock) {
 // ── App lifecycle ──────────────────────────────────────────────────────────
 
 app.whenReady().then(() => {
+  // Windows shows a notification only for an app whose user model id matches
+  // its Start-menu shortcut — the appId electron-builder gives the NSIS one.
+  // Without it, event reminders would be dropped silently.
+  if (process.platform === "win32") app.setAppUserModelId("app.tasfer");
   // Set dock icon on macOS in dev only — production uses the .icns from the .app bundle
   if (process.platform === "darwin" && isDev) {
     const dockIcon = nativeImage.createFromPath(
@@ -520,7 +496,9 @@ app.whenReady().then(() => {
   });
   registerPdfHandlers();
   registerContextMenuHandlers();
+  if (process.platform === "darwin") appMenu.registerHandlers();
   registerThemeHandlers();
+  registerOpenAtLoginHandlers();
 
   // In-app language, pushed by the renderer on an explicit picker change, so
   // the OS-drawn macOS menu and tray follow the in-app picker rather than the
@@ -572,9 +550,18 @@ app.whenReady().then(() => {
     mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize();
   });
   ipcMain.handle("app:close", () => mainWindow?.close());
+  // Bring the window back from the tray — a clicked event reminder opens it.
+  ipcMain.handle("app:show", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (process.platform === "darwin") app.dock?.show();
+    mainWindow.show();
+    mainWindow.focus();
+  });
 
+  const hidden = startedAtLogin();
+  if (hidden && process.platform === "darwin") app.dock?.hide();
   createTray();
-  createWindow();
+  createWindow({ hidden });
 
   app.on("activate", () => {
     // macOS: re-create or show window when dock icon clicked

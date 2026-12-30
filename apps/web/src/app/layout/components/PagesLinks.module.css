@@ -71,12 +71,10 @@
   padding-inline: calc(16px + var(--row-indent)) 4px;
   border-radius: var(--radius-control);
   color: var(--foreground);
-  cursor: grab;
+  /* A click opens the page; dragging is the lesser use, so the row reads as a
+     link. The lifted copy shows the grabbing hand while it moves. */
+  cursor: pointer;
   user-select: none;
-}
-
-.link:active {
-  cursor: grabbing;
 }
 
 @media (hover: hover) {

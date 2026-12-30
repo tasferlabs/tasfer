@@ -81,11 +81,10 @@ export const YearPicker = ({
             }}
             className={cn(
               'chrome-text min-h-(--control-h-sm) cursor-pointer rounded-(--radius-button) px-1 tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring mobile:min-h-11',
-              // Same marks as the day grid: the picked year is a green fill,
+              // Same marks as the day grid: the picked year is a grey fill,
               // this year is green type.
-              selectedYearNum === year
-                ? 'bg-primary font-semibold text-primary-foreground'
-                : cn('hover:bg-hover press-fill', year === currentYear && 'font-semibold text-primary')
+              selectedYearNum === year ? 'bg-selected font-semibold' : 'hover:bg-hover press-fill',
+              year === currentYear && 'font-semibold text-primary'
             )}
           >
             {year}

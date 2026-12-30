@@ -4,8 +4,9 @@
  * it from this terminal without remote devtools. The page POSTs batches to
  * `/__remote-dev-console` on the same origin, so it rides the LAN HTTPS cert with
  * no CORS or mixed-content trouble. Each line is printed to this terminal and
- * appended to `apps/web/remote-dev-console.log` (gitignored). `vite dev` only:
- * the plugin does not exist in builds.
+ * appended to `apps/web/remote-dev-console.log` (gitignored). Only
+ * `npm run dev:host:remote` loads it (see `vite.remote.config.ts`); `dev`, `dev:host`
+ * and builds do not have it.
  */
 
 import { appendFileSync } from "fs";
@@ -71,6 +72,10 @@ export function remoteDevConsolePlugin(): Plugin {
   return {
     name: "tasfer:remote-dev-console",
     apply: "serve",
+    // Tells the page that this server collects logs, so it starts sending them.
+    config: () => ({
+      define: { "import.meta.env.REMOTE_DEV_CONSOLE": "true" },
+    }),
     configureServer(server) {
       const logFile = resolve(server.config.root, "remote-dev-console.log");
       server.config.logger.info(

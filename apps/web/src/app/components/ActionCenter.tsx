@@ -49,6 +49,8 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useCreatePage, useSearchPages, type ISearchPage } from "../api/pages.api";
 import { TitlePreview } from "../TitlePreview";
+import { NEW_PAGE_IN_PREFIX } from "../appMenu/model";
+import { useAppMenu } from "../appMenu/useAppMenu";
 import { useActionCenter } from "../contexts/ActionCenterContext";
 import { usePageSettings } from "../contexts/PageSettingsContext";
 import { useSpaces } from "../contexts/SpaceContext";
@@ -909,6 +911,35 @@ export function ActionCenter({
     showWordCount,
     setShowWordCount,
   ]);
+
+  // On a Mac the menu bar offers the same actions, plus a new page in each
+  // space. The palette leaves those out: they would crowd its list.
+  const menuActions = useMemo(
+    () => [
+      ...actions,
+      ...spaces.map((space) => ({
+        id: NEW_PAGE_IN_PREFIX + space.id,
+        label: t("palette.newPageIn", "New Page in {{space}}", {
+          space: space.name || t("common.untitled", "Untitled"),
+          interpolation: { escapeValue: false },
+        }),
+        keepSidebar: false,
+        run: () =>
+          createPage.mutate({ title: "", parentId: null, spaceId: space.id }),
+      })),
+    ],
+    [actions, spaces, createPage, t],
+  );
+  useAppMenu({
+    actions: menuActions,
+    runAction: (id) => {
+      const action = menuActions.find((a) => a.id === id);
+      if (!action) return;
+      if (!action.keepSidebar) onRun?.();
+      action.run();
+    },
+    openSearch: () => setOpen(true),
+  });
 
   // Rank pages and actions for the current query. With a query, every item is
   // scored by text match plus a frecency boost and merged into one ordered

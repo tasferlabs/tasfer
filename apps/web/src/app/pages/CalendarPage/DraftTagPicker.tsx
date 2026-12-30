@@ -259,9 +259,12 @@ function DraftTagRows({
   const toggleRecent = () => recentFold.set(!recentOpen);
 
   // The tree folds the same way, for the opposite habit: someone who files from
-  // the shortcuts (or from search) can put the whole drill-down away.
+  // the shortcuts (or from search) can put the whole drill-down away. Only on a
+  // new page, though: an existing one has no shortcuts, so the tree is all the
+  // picker has to show and it stays open.
   const treeFold = useOwnPref(OWN_PREF_KEYS.calendarParentTreeOpen, true);
-  const treeOpen = treeFold.value;
+  const treeFolds = !excludeId;
+  const treeOpen = !treeFolds || treeFold.value;
   const toggleTree = () => treeFold.set(!treeOpen);
 
   // The shortcut row is offered for a NEW page only. Re-parenting an existing
@@ -600,6 +603,12 @@ function DraftTagRows({
           rowModel.levelIndex !== 0 &&
           style.draftTagRowNested,
       )}
+      // Each level steps in once more than the one above it.
+      style={
+        rowModel.levelIndex
+          ? { ["--tag-depth" as string]: rowModel.levelIndex }
+          : undefined
+      }
     >
       {rowModel.tags.map((tag, colIndex) => {
         const page = tag.page;
@@ -697,7 +706,15 @@ function DraftTagRows({
         .filter((r) => r.recent)
         .map((rowModel) => renderRow(rowModel, rows.indexOf(rowModel)))}
 
-      {treeRows.length > 0 && (
+      {treeRows.length > 0 && !treeFolds && (
+        <span
+          className={cn(style.draftTagRowLabel, style.draftTagRowLabelFixed)}
+        >
+          <FileText size={11} aria-hidden />
+          {t("page.pages", "Pages")}
+        </span>
+      )}
+      {treeRows.length > 0 && treeFolds && (
         <button
           type="button"
           className={cn(

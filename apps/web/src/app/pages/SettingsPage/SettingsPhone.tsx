@@ -8,9 +8,11 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
+import { remindersSupported } from "@/reminders/delivery";
 import { APP_VERSION } from "@/version";
 import { getDisplayName } from "@tasfer/provider-core/cursors";
 import {
+  Bell,
   ChevronRight,
   Clock,
   Database,
@@ -26,6 +28,7 @@ import { Data } from "./DataTab/Data";
 import { DateTime } from "./DateTimeTab/DateTime";
 import { ErrorLog } from "./ErrorLogTab/ErrorLog";
 import { Information } from "./InformationTab/Information";
+import { Notifications } from "./NotificationsTab/Notifications";
 import { Preferences } from "./PreferencesTab/Preferences";
 import { Profile } from "./ProfileTab/Profile";
 import { Spelling } from "./SpellingTab/Spelling";
@@ -38,6 +41,7 @@ type Tab =
   | "preferences"
   | "spelling"
   | "dateTime"
+  | "notifications"
   | "data"
   | "storage"
   | "errorLog"
@@ -47,6 +51,7 @@ const TAB_ICONS: Record<Exclude<Tab, "profile">, React.ElementType> = {
   preferences: Settings2,
   spelling: SpellCheck,
   dateTime: Clock,
+  notifications: Bell,
   data: Share,
   storage: Database,
   errorLog: FileText,
@@ -56,7 +61,7 @@ const TAB_ICONS: Record<Exclude<Tab, "profile">, React.ElementType> = {
 // How the list groups the tabs into cards. The profile sits alone on top as
 // its own row, drawn with the avatar.
 const GROUPS: Exclude<Tab, "profile">[][] = [
-  ["preferences", "spelling", "dateTime"],
+  ["preferences", "spelling", "dateTime", "notifications"],
   ["data", "storage", "errorLog", "information"],
 ];
 
@@ -65,6 +70,7 @@ const CONTENT: Record<Tab, React.FC> = {
   preferences: Preferences,
   spelling: Spelling,
   dateTime: DateTime,
+  notifications: Notifications,
   data: Data,
   storage: Storage,
   errorLog: ErrorLog,
@@ -97,6 +103,7 @@ export default function SettingsPhone() {
     preferences: t("settings.preferences", "Preferences"),
     spelling: t("settings.spelling.title", "Spelling"),
     dateTime: t("settings.dateTime.title", "Date & Time"),
+    notifications: t("reminders.settings.title", "Notifications"),
     data: t("export.title", "Export"),
     storage: t("storage.title", "Storage"),
     errorLog: t("settings.errorLog.title", "Error log"),
@@ -146,6 +153,7 @@ export default function SettingsPhone() {
         {GROUPS.map((group) => (
           <div key={group[0]} className="list-card">
             {group.map((tab) => {
+              if (tab === "notifications" && !remindersSupported()) return null;
               const Icon = TAB_ICONS[tab];
               return (
                 <button

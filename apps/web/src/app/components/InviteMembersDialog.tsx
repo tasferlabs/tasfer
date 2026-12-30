@@ -481,7 +481,7 @@ export function InviteMembersDialog({
           >
             <div className={cn(boxRow, "pe-1.5 mobile:pe-1.5")}>
               <code
-                className="chrome-text-sm min-w-0 flex-1 truncate text-start font-mono"
+                className="chrome-text-sm min-w-0 flex-1 truncate text-start font-mono select-text"
                 dir="ltr"
               >
                 {encodeInvite(invite)}
@@ -651,7 +651,7 @@ export function InviteMembersDialog({
             type="button"
             aria-pressed={i === ttlIndex}
             onClick={() => setTtlIndex(i)}
-            className="group/ttl chrome-text-sm min-w-0 flex-1 truncate rounded-[6px] px-1.5 font-medium text-muted-foreground tabular-nums outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring aria-pressed:bg-foreground/15 aria-pressed:text-foreground mobile:rounded-2xl mobile:text-foreground material:flex material:items-center material:justify-center material:gap-1 material:rounded-none material:px-1 material:ring-inset material:not-first:border-s material:not-first:border-edge material:aria-pressed:bg-tonal material:aria-pressed:text-on-tonal"
+            className="group/ttl chrome-text-sm min-w-0 flex-1 truncate rounded-[6px] px-1.5 font-medium text-muted-foreground tabular-nums outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset aria-pressed:bg-foreground/15 aria-pressed:text-foreground mobile:rounded-2xl mobile:text-foreground material:flex material:items-center material:justify-center material:gap-1 material:rounded-none material:px-1 material:not-first:border-s material:not-first:border-edge material:aria-pressed:bg-tonal material:aria-pressed:text-on-tonal"
           >
             <Check
               aria-hidden

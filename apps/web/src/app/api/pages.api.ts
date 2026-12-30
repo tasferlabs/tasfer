@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useMutation,
   type UseMutationOptions,
   useQuery,
@@ -14,6 +15,7 @@ import type {
   PageSearchResult,
   PageCalendarItem,
   PageVersion,
+  OccurrenceUpdateInput,
 } from "@/platform";
 import type { Block } from "@tasfer/editor";
 
@@ -77,6 +79,7 @@ interface ICreatePage {
   duration?: number;
   allDay?: boolean;
   task?: boolean;
+  recurrence?: string;
 }
 
 export async function createPage(data: ICreatePage): Promise<IPage> {
@@ -104,6 +107,8 @@ interface IUpdatePage {
   duration?: number | null;
   allDay?: boolean | null;
   task?: boolean;
+  done?: boolean;
+  recurrence?: string | null;
 }
 
 export async function updatePage(data: IUpdatePage): Promise<IPage> {
@@ -273,11 +278,47 @@ export async function getCalendarPages(
   return platform.pages.calendar(start, end);
 }
 
-export function useGetCalendarPages(start: number, end: number) {
+export function useGetCalendarPages(
+  start: number,
+  end: number,
+  /** Keep showing the last range's entries while a new range loads. */
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) {
   return useQuery({
     queryKey: ["calendar-pages", { start, end }],
     queryFn: () => getCalendarPages(start, end),
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
+}
+
+// Repeating events — see platform/recurrence.ts.
+export async function updateOccurrence(
+  input: OccurrenceUpdateInput,
+): Promise<void> {
+  return getPlatform().pages.updateOccurrence(input);
+}
+
+export async function forkOccurrence(
+  seriesId: string,
+  occurrenceStart: string,
+): Promise<string> {
+  return getPlatform().pages.forkOccurrence(seriesId, occurrenceStart);
+}
+
+export async function splitSeries(
+  seriesId: string,
+  occurrenceStart: string,
+  reuseId?: string,
+): Promise<string> {
+  return getPlatform().pages.splitSeries(seriesId, occurrenceStart, reuseId);
+}
+
+export async function joinSeries(
+  seriesId: string,
+  laterId: string,
+  recurrence: string | null,
+): Promise<void> {
+  return getPlatform().pages.joinSeries(seriesId, laterId, recurrence);
 }
 
 // Helper to get the query key for a page

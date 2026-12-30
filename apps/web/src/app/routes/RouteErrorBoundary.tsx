@@ -94,7 +94,7 @@ function DevErrorView({ info }: { info: ErrorInfo }) {
         className="flex h-9 shrink-0 items-center gap-2 border-b border-hairline px-3"
       >
         <AlertCircle className="size-3.5 shrink-0 text-destructive" />
-        <span className="min-w-0 truncate font-mono text-[12px] font-medium text-destructive">
+        <span className="min-w-0 truncate font-mono text-[12px] font-medium text-destructive select-text">
           {info.name}
         </span>
         <div className="flex-1" />
@@ -127,14 +127,14 @@ function DevErrorView({ info }: { info: ErrorInfo }) {
 
       {/* Message */}
       <div className="shrink-0 border-b border-hairline px-3 py-2">
-        <p className="font-mono text-[12px] break-words text-foreground">
+        <p className="font-mono text-[12px] break-words text-foreground select-text">
           {info.message}
         </p>
       </div>
 
       {/* Stack trace — the primary content, fills the viewport */}
       <div dir="ltr" className="min-h-0 flex-1 overflow-auto px-3 py-2">
-        <pre className="font-mono text-[11px] leading-[1.6] whitespace-pre-wrap break-words text-muted-foreground">
+        <pre className="font-mono text-[11px] leading-[1.6] whitespace-pre-wrap break-words text-muted-foreground select-text">
           {info.stack || info.message}
         </pre>
       </div>

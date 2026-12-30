@@ -60,6 +60,18 @@ const OWNED_ELSEWHERE =
   '[data-drawer-swipe="off"],[role="slider"],[role="separator"]';
 
 /**
+ * A sheet that is part of the page rather than a layer over it: the drawer can
+ * be pulled in from it as from the page.
+ */
+const PAGE_SHEET = "[data-page-sheet]";
+/**
+ * Text that can be edited or selected. In a sheet a sideways drag on it is the
+ * user selecting, from the screen's edge too.
+ */
+const TEXT_SURFACE =
+  'canvas,input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+
+/**
  * True when something under the finger has its own claim on a sideways drag —
  * an opted-out surface, or a strip that scrolls horizontally. Only consulted
  * away from the edge; an edge drag outranks the answer. Reading the computed
@@ -169,6 +181,7 @@ export default function useDrawerSwipe({
   setOpen,
   isRtl,
   ownsGesture,
+  asksFirst,
   back,
 }: {
   open: boolean;
@@ -187,6 +200,12 @@ export default function useDrawerSwipe({
    */
   ownsGesture?: () => boolean;
   /**
+   * Asked as a drag that would open the drawer lets go: will `setOpen(true)`
+   * put a question to the user first? The drawer then goes back to closed, and
+   * comes in on its own once the open prop says the answer was yes.
+   */
+  asksFirst?: () => boolean;
+  /**
    * Asked as a drag starts on the open drawer, in the direction that would
    * otherwise do nothing: is there a screen to go back from? Null when the
    * drawer is on its first screen.
@@ -197,6 +216,8 @@ export default function useDrawerSwipe({
   // Read through a ref so a new closure per render never re-subscribes.
   const ownsGestureRef = React.useRef(ownsGesture);
   ownsGestureRef.current = ownsGesture;
+  const asksFirstRef = React.useRef(asksFirst);
+  asksFirstRef.current = asksFirst;
   const backRef = React.useRef(back);
   backRef.current = back;
   // A back drag outlives the listeners that started it: letting go flips
@@ -306,6 +327,19 @@ export default function useDrawerSwipe({
         const target = e.target as Node | null;
         if (!target || !drawer.contains(target)) return;
       } else {
+        // Closed, the drawer is pulled in over the page next to it. A menu or
+        // a modal sheet is mounted on <body>, outside the box the two share,
+        // and a drag on it belongs to it. Not every one hides what is behind
+        // it (see the check above), so this asks where the touch landed.
+        // The page's own sheet is mounted there too, and gives way to the
+        // drawer except on its text. The edge zone outranks neither.
+        const target = e.target as Element | null;
+        if (!target) return;
+        if (
+          !drawer.parentElement?.contains(target) &&
+          (!target.closest(PAGE_SHEET) || target.closest(TEXT_SURFACE))
+        )
+          return;
         fromEdge = isRtl
           ? touch.clientX >= window.innerWidth - EDGE_ZONE_PX
           : touch.clientX <= EDGE_ZONE_PX;
@@ -457,6 +491,12 @@ export default function useDrawerSwipe({
           : travelled > COMMIT_FRACTION
             ? !open
             : open;
+
+      if (target && !open && asksFirstRef.current?.()) {
+        applyProgress(0, { width, from: progress });
+        setOpen(true);
+        return;
+      }
 
       applyProgress(target ? 1 : 0, {
         width,
