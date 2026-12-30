@@ -10,7 +10,6 @@ import {
   BrowserWindow,
   Tray,
   Menu,
-  type MenuItemConstructorOptions,
   nativeImage,
   ipcMain,
 } from "electron";
@@ -31,6 +30,7 @@ import { registerCryptoHandlers } from "./handlers/crypto";
 import { registerUpdaterHandlers } from "./handlers/updater";
 import { registerPdfHandlers } from "./handlers/pdf";
 import { registerContextMenuHandlers } from "./handlers/contextMenu";
+import { createAppMenu } from "./handlers/appMenu";
 import { registerThemeHandlers } from "./handlers/theme";
 import {
   registerOpenAtLoginHandlers,
@@ -218,15 +218,21 @@ function t(key: StringKey): string {
   return STRINGS[locale][key] ?? STRINGS[FALLBACK_LOCALE][key];
 }
 
+/** The macOS menu bar. Win/Linux draw their own menu in the renderer. */
+const appMenu = createAppMenu({
+  t,
+  getWindow: () => mainWindow,
+  isInspectorEnabled: () => devToolsEnabled,
+  toggleInspector: () => setDevToolsEnabled(!devToolsEnabled),
+});
+
 /** Adopt a new language: persist, then redraw the OS-drawn menus. */
 function setLocale(tag: string): void {
   const next = normalizeLocale(tag);
   if (next === locale) return;
   locale = next;
   writeSettings({ locale: next });
-  if (process.platform === "darwin") {
-    Menu.setApplicationMenu(buildMacMenu());
-  }
+  if (process.platform === "darwin") appMenu.install();
   // Rebuild rather than relabel: Electron menu items are immutable once built.
   if (tray) tray.setContextMenu(buildTrayMenu());
 }
@@ -341,9 +347,9 @@ function createWindow({ hidden = false } = {}) {
 
   // Remove native menu bar on Windows/Linux — we render a custom one in the
   // renderer (which reaches the "Show Developer Tools" toggle over IPC). macOS
-  // uses the system menu bar, so install a template carrying the same toggle.
+  // uses the system menu bar, which carries the same toggle (handlers/appMenu).
   if (isMac) {
-    Menu.setApplicationMenu(buildMacMenu());
+    appMenu.install();
   } else {
     Menu.setApplicationMenu(null);
   }
@@ -370,46 +376,6 @@ function createWindow({ hidden = false } = {}) {
 
   mainWindow = win;
   return win;
-}
-
-/**
- * macOS application menu. Mostly standard roles (so Cmd+Q, Edit, Window, etc.
- * keep working) plus a checkbox "Show Developer Tools" item under View that
- * drives the in-app DevToolbar. Win/Linux don't use this — their renderer menu
- * carries the same item.
- */
-function buildMacMenu(): Menu {
-  const template: MenuItemConstructorOptions[] = [
-    { role: "appMenu" },
-    { role: "fileMenu" },
-    { role: "editMenu" },
-    {
-      label: t("menu.view"),
-      submenu: [
-        { role: "reload" },
-        { role: "forceReload" },
-        { role: "toggleDevTools" },
-        { type: "separator" },
-        {
-          id: "show-dev-tools",
-          // Distinct from Electron's built-in "Toggle Developer Tools" above —
-          // this drives Tasfer's own in-app inspector panel.
-          label: t("menu.showInspector"),
-          type: "checkbox",
-          checked: devToolsEnabled,
-          click: () => setDevToolsEnabled(!devToolsEnabled),
-        },
-        { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { type: "separator" },
-        { role: "togglefullscreen" },
-      ],
-    },
-    { role: "windowMenu" },
-  ];
-  return Menu.buildFromTemplate(template);
 }
 
 /** Tray context menu. Rebuilt on language change — menu items are immutable. */
@@ -530,6 +496,7 @@ app.whenReady().then(() => {
   });
   registerPdfHandlers();
   registerContextMenuHandlers();
+  if (process.platform === "darwin") appMenu.registerHandlers();
   registerThemeHandlers();
   registerOpenAtLoginHandlers();
 

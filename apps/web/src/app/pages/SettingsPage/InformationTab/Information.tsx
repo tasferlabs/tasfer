@@ -24,7 +24,7 @@ import { formatAbsoluteDateTime } from "@/lib/dateTimePreferences";
 import { useDateTimePrefs } from "@/app/contexts/DateTimePrefsContext";
 import { useMobileUpdate } from "@/app/contexts/MobileUpdateContext";
 import useMobileLayout from "@/app/hooks/useMobileLayout";
-import { SITE_URL } from "@/app/routes/siteUrl";
+import { ISSUES_URL, REPO_URL, siteLink } from "@/lib/projectLinks";
 import { APP_VERSION, BUILD_TIMESTAMP, getBuildDate } from "@/version";
 import { Section, SettingsStack } from "../shared/Section";
 import { NavRowContent, SettingRow } from "../shared/SettingRow";
@@ -35,18 +35,8 @@ import { AppUpdates } from "./AppUpdates";
 // (the classic Android "tap build number" gesture).
 const UNLOCK_TAPS = 7;
 
-const REPO_URL = "https://github.com/tasferlabs/tasfer";
-const ISSUES_URL = `${REPO_URL}/issues`;
 const DISCORD_URL = "https://discord.gg/drfUeSA8bw";
 const AUTHOR_URL = "https://www.hamza.se";
-
-/**
- * A page on the marketing/docs site. The locale segment is hard-coded because
- * the site ships English only (`SUPPORTED_LNGS` in apps/site), so following the
- * app's language would produce a 404 the moment the UI is in Arabic. The
- * trailing slash matches the site's `trailingSlash: true` and saves a redirect.
- */
-const siteLink = (path: string) => `${SITE_URL}/en/${path}/`;
 
 // Where to surface the in-app Tasfer Inspector switch. iOS (Settings bundle) and
 // desktop (app menu) expose OS-level controls instead, so the in-app toggle is
