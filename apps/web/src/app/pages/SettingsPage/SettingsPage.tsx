@@ -1,5 +1,6 @@
 import useMobileLayout from "@/app/hooks/useMobileLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { remindersSupported } from "@/reminders/delivery";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { TopActionBarPortal } from "../../layout/TopActionBarSlot";
@@ -7,6 +8,7 @@ import { Data } from "./DataTab/Data";
 import { DateTime } from "./DateTimeTab/DateTime";
 import { ErrorLog } from "./ErrorLogTab/ErrorLog";
 import { Information } from "./InformationTab/Information";
+import { Notifications } from "./NotificationsTab/Notifications";
 import { Preferences } from "./PreferencesTab/Preferences";
 import { Profile } from "./ProfileTab/Profile";
 import { Spelling } from "./SpellingTab/Spelling";
@@ -17,6 +19,7 @@ const TABS = [
   "preferences",
   "spelling",
   "dateTime",
+  "notifications",
   "data",
   "errorLog",
   "information",
@@ -28,9 +31,12 @@ export default function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { isMobile } = useMobileLayout();
   const tabParam = searchParams.get("tab") || "";
-  const activeTab = (TABS as readonly string[]).includes(tabParam)
-    ? tabParam
-    : DEFAULT_TAB;
+  const canRemind = remindersSupported();
+  const activeTab =
+    (TABS as readonly string[]).includes(tabParam) &&
+    (canRemind || tabParam !== "notifications")
+      ? tabParam
+      : DEFAULT_TAB;
 
   function handleTabChange(value: string) {
     setSearchParams(value === DEFAULT_TAB ? {} : { tab: value }, {
@@ -69,6 +75,11 @@ export default function SettingsPage() {
             <TabsTrigger value="dateTime" className={style.tab}>
               {t("settings.dateTime.title", "Date & Time")}
             </TabsTrigger>
+            {canRemind && (
+              <TabsTrigger value="notifications" className={style.tab}>
+                {t("reminders.settings.title", "Notifications")}
+              </TabsTrigger>
+            )}
             <TabsTrigger value="data" className={style.tab}>
               {t("export.title", "Export")}
             </TabsTrigger>
@@ -91,6 +102,11 @@ export default function SettingsPage() {
           <TabsContent value={"dateTime"}>
             <DateTime />
           </TabsContent>
+          {canRemind && (
+            <TabsContent value={"notifications"}>
+              <Notifications />
+            </TabsContent>
+          )}
           <TabsContent value={"data"}>
             <Data />
           </TabsContent>

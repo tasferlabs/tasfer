@@ -20,6 +20,7 @@ import {
   getCursorDocumentCoords,
   isCursorBlinking,
   isNodeSelection,
+  selectionHandleKnobY,
   selectionHighlightEdge,
 } from "../selection";
 import { selectionInsideParts } from "../selection-inside";
@@ -2157,6 +2158,7 @@ export function renderSelectionHandles(
       handlePositions.anchor.height,
       handlePositions.anchor.isTop,
       handleStyles,
+      viewport.height,
     );
   }
 
@@ -2169,6 +2171,7 @@ export function renderSelectionHandles(
       handlePositions.focus.height,
       handlePositions.focus.isTop,
       handleStyles,
+      viewport.height,
     );
   }
 }
@@ -2181,6 +2184,7 @@ export function renderSelectionHandles(
  * @param lineHeight Height of the text line
  * @param isTop If true, circle is at top (above stem); if false, circle is at bottom
  * @param styles Handle styles
+ * @param viewportHeight Canvas height, which keeps the knob inside the canvas
  */
 function renderSelectionHandle(
   ctx: CanvasRenderingContext2D,
@@ -2194,45 +2198,27 @@ function renderSelectionHandle(
     stemHeight: number;
     stemWidth: number;
   },
+  viewportHeight: number,
 ) {
-  const { size, color, stemHeight, stemWidth } = styles;
-  const radius = size / 2;
+  const { size, color, stemWidth } = styles;
+  const knobY = selectionHandleKnobY(
+    { y, height: lineHeight, isTop },
+    styles,
+    viewportHeight,
+  );
 
   ctx.save();
   ctx.fillStyle = color;
 
-  if (isTop) {
-    // Handle at top of selection: circle above, stem spanning down the line.
-    // Circle center is above the line.
-    const circleY = y - stemHeight - radius;
+  // The stem: a vertical bar from the knob across the full text height, so the
+  // edge marker spans the line rather than only tipping it.
+  const stemTop = isTop ? knobY : y;
+  const stemBottom = isTop ? y + lineHeight : knobY;
+  ctx.fillRect(x - stemWidth / 2, stemTop, stemWidth, stemBottom - stemTop);
 
-    // Draw the stem: a vertical bar from the circle down the full text height,
-    // so the edge marker spans the line rather than only tipping it.
-    ctx.fillRect(
-      x - stemWidth / 2,
-      y - stemHeight,
-      stemWidth,
-      stemHeight + lineHeight,
-    );
-
-    // Draw the circle
-    ctx.beginPath();
-    ctx.arc(x, circleY, radius, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    // Handle at bottom of selection: stem spanning up the line, circle below.
-    // Circle center is below the line.
-    const circleY = y + lineHeight + stemHeight + radius;
-
-    // Draw the stem: a vertical bar from the top of the line down to the
-    // circle, spanning the full text height.
-    ctx.fillRect(x - stemWidth / 2, y, stemWidth, lineHeight + stemHeight);
-
-    // Draw the circle
-    ctx.beginPath();
-    ctx.arc(x, circleY, radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.beginPath();
+  ctx.arc(x, knobY, size / 2, 0, Math.PI * 2);
+  ctx.fill();
 
   ctx.restore();
 }

@@ -17,6 +17,7 @@ export const DEFAULT_HOUR_HEIGHT = 60;
 export const MIN_HOUR_HEIGHT = 20;
 export const MAX_HOUR_HEIGHT = 180;
 export const TOTAL_HOURS = 24;
+export const MINUTES_PER_DAY = TOTAL_HOURS * 60;
 // Time snaps to 15-minute lines at every zoom level. Zooming out only shrinks
 // the pixels per step, never the granularity, so an event can still be placed
 // or resized to the quarter-hour when the day is scaled down.
@@ -44,7 +45,7 @@ export function minCreateMinutes(hourHeight: number): number {
 export const KEYBOARD_CREATE_START_MINUTES = 9 * 60;
 export const KEYBOARD_CREATE_MINUTES = 60;
 
-export type ViewMode = "day" | "week";
+export type ViewMode = "day" | "week" | "agenda";
 
 export interface CalendarInterval {
   id: string;
@@ -173,6 +174,50 @@ export function getWeekRange(date: Date): { start: number; end: number } {
   return { start: first.getTime(), end: last.getTime() };
 }
 
+/**
+ * The number of the week `date` falls in, counted the way the week start asks
+ * for. A Monday week is the ISO one: week 1 is the week with the year's first
+ * Thursday. A Sunday or Saturday week counts from the week 1 January is in, as
+ * calendars in those regions do. Either way the last days of December can
+ * already be in week 1.
+ */
+export function getWeekNumber(date: Date): number {
+  const { start } = getWeekRange(date);
+  // The day that decides which year the week belongs to: its Thursday for an
+  // ISO week, its last day otherwise.
+  const anchor = new Date(start);
+  anchor.setDate(anchor.getDate() + (getWeekStart() === 1 ? 3 : 6));
+  const yearStart = new Date(anchor.getFullYear(), 0, 1);
+  const dayOfYear = Math.round(
+    (anchor.getTime() - yearStart.getTime()) / 86_400_000,
+  );
+  return Math.floor(dayOfYear / 7) + 1;
+}
+
+/**
+ * The month grid behind the week picker: six weeks from the one `month` starts
+ * in. Always six, so the picker keeps its height from month to month.
+ */
+export function getMonthWeeks(month: Date): Date[][] {
+  return Array.from({ length: 6 }, (_, i) =>
+    getWeekDays(new Date(month.getFullYear(), month.getMonth(), 1 + i * 7)),
+  );
+}
+
+/**
+ * How much wider the open day of a week is than each of the other six. It takes
+ * that width from them, so the week always fits the window.
+ */
+export const OPEN_DAY_GROW = 2.2;
+
+/** The week's columns as grid tracks, with the open day (if any) wider. */
+export function weekTracks(count: number, openIndex: number): string {
+  return Array.from(
+    { length: count },
+    (_, i) => `minmax(0, ${i === openIndex ? OPEN_DAY_GROW : 1}fr)`,
+  ).join(" ");
+}
+
 export function getWeekDays(date: Date): Date[] {
   const { start } = getWeekRange(date);
   const first = new Date(start);
@@ -230,16 +275,28 @@ export function formatEventTime(
   return formatTime(startMin);
 }
 
+/**
+ * Format a time-of-day range. Either end may fall outside the day (negative,
+ * or past midnight) when an event crosses midnight; both are shown as plain
+ * times then, since `formatRange` would spell out the two dates.
+ */
 export function formatTimeRange(startMinutes: number, endMinutes: number): string {
-  const start = new Date();
-  start.setHours(Math.floor(startMinutes / 60), startMinutes % 60, 0, 0);
-  const end = new Date();
-  end.setHours(Math.floor(endMinutes / 60), endMinutes % 60, 0, 0);
+  const toDate = (minutes: number) => {
+    const m = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+    const date = new Date();
+    date.setHours(Math.floor(m / 60), m % 60, 0, 0);
+    return date;
+  };
   const formatter = createDateTimeFormatter({
     hour: "numeric",
     minute: "2-digit",
   });
-  return formatter.formatRange(start, end);
+  const start = toDate(startMinutes);
+  const end = toDate(endMinutes);
+  if (startMinutes >= 0 && endMinutes <= MINUTES_PER_DAY) {
+    return formatter.formatRange(start, end);
+  }
+  return `${formatter.format(start)} – ${formatter.format(end)}`;
 }
 
 export function clampHourHeight(px: number): number {
@@ -276,6 +333,229 @@ export function snapStartMin(startMin: number): number {
 export function pageToStartMin(page: ICalendarPage): number {
   const d = zonedWallDate(page.scheduledAt);
   return d.getHours() * 60 + d.getMinutes();
+}
+
+// ── Events across midnight ──
+//
+// An event that runs past midnight is drawn as one piece per day it covers.
+// Every grid computation works in minutes from the start of the day being
+// drawn, so the piece on the second day starts at a negative minute.
+
+/** Whole days from `b` to `a`, by calendar date (23- and 25-hour days count as one). */
+function daysBetween(a: Date, b: Date): number {
+  const ua = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const ub = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((ua - ub) / 86_400_000);
+}
+
+/**
+ * Where an event starts, in minutes from the start of `day`. Negative when it
+ * started on an earlier day.
+ */
+export function pageStartMinOnDay(page: ICalendarPage, day: Date): number {
+  const start = zonedWallDate(page.scheduledAt);
+  return (
+    daysBetween(start, day) * MINUTES_PER_DAY +
+    start.getHours() * 60 +
+    start.getMinutes()
+  );
+}
+
+/**
+ * The part of an event that falls on one day, given its start in minutes from
+ * that day's start. Null when the event doesn't touch the day.
+ */
+export function clipToDay(
+  startMinutes: number,
+  duration: number,
+): { startMinutes: number; endMinutes: number } | null {
+  const start = Math.max(0, startMinutes);
+  const end = Math.min(MINUTES_PER_DAY, startMinutes + duration);
+  return end > start ? { startMinutes: start, endMinutes: end } : null;
+}
+
+/**
+ * Keys (see `dayKey`) of every day an event covers. An event that ends exactly
+ * at midnight doesn't reach into the next day.
+ */
+export function eventDayKeys(scheduledAt: string, duration: number): string[] {
+  const start = zonedWallDate(scheduledAt);
+  const startMin = start.getHours() * 60 + start.getMinutes();
+  const dayCount = Math.max(1, Math.ceil((startMin + duration) / MINUTES_PER_DAY));
+  return Array.from({ length: dayCount }, (_, i) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    return dayKey(d);
+  });
+}
+
+/**
+ * Where a dragged event may start, in minutes from the start of the day it is
+ * dropped on. An event that starts on this day stays on it, as before. The
+ * piece of an event that started the day before may keep starting there, as
+ * long as one snap step of it stays on this day.
+ */
+export function clampDragStartMin(
+  oldStartMin: number,
+  newStartMin: number,
+  duration: number,
+): number {
+  const min = oldStartMin < 0 ? SNAP_MINUTES - duration : 0;
+  return Math.max(min, Math.min(newStartMin, MINUTES_PER_DAY - SNAP_MINUTES));
+}
+
+/**
+ * How far a finger has to travel towards an edge it was pressed in before the
+ * day starts to scroll, so a hand that only shakes a little scrolls nothing.
+ */
+export const EDGE_PRESS_SLOP = 8;
+
+/**
+ * How fast the day scrolls, in pixels a frame, while something is dragged with
+ * the pointer at `y`: up (negative) near `top`, down near `bottom`, faster the
+ * deeper into the edge. A press that starts inside an edge has not asked to
+ * scroll yet, so there the speed grows from where the finger went down
+ * (`pressY`) instead, and holding still moves nothing.
+ */
+export function edgeScrollSpeed(
+  y: number,
+  pressY: number,
+  top: number,
+  bottom: number,
+  edgeSize: number,
+  maxSpeed: number,
+): number {
+  const topEdge = top + edgeSize;
+  const bottomEdge = bottom - edgeSize;
+  const topFrom = pressY < topEdge ? pressY - EDGE_PRESS_SLOP : topEdge;
+  const bottomFrom =
+    pressY > bottomEdge ? pressY + EDGE_PRESS_SLOP : bottomEdge;
+  if (y < topFrom) return -maxSpeed * Math.min(1, (topFrom - y) / edgeSize);
+  if (y > bottomFrom) return maxSpeed * Math.min(1, (y - bottomFrom) / edgeSize);
+  return 0;
+}
+
+/**
+ * The longest a grid resize can make an event: to the end of the day its
+ * bottom edge is dragged on, and never past a day, which is also the longest
+ * duration the event drawer offers.
+ */
+export function maxResizeMinutes(startMinutesOnDay: number): number {
+  return Math.min(MINUTES_PER_DAY - startMinutesOnDay, MINUTES_PER_DAY);
+}
+
+/** Which edge of an event a resize drags. */
+export type ResizeEdge = "start" | "end";
+
+/**
+ * An event's start (in minutes from the start of the day it is drawn on) and
+ * length after one of its edges was dragged by `deltaMinutes`.
+ *
+ * The end moves in whole snap steps and the start stays. The start lands on
+ * the snap grid and the end stays: it can't pass the end, leave the day, or
+ * make the event longer than a day.
+ */
+export function resizeEvent(
+  edge: ResizeEdge,
+  startMinutes: number,
+  duration: number,
+  deltaMinutes: number,
+): { startMinutes: number; duration: number } {
+  const steps = Math.round(deltaMinutes / SNAP_MINUTES);
+  if (steps === 0) return { startMinutes, duration };
+  if (edge === "end") {
+    return {
+      startMinutes,
+      duration: Math.min(
+        Math.max(MIN_DRAG_MINUTES, duration + steps * SNAP_MINUTES),
+        maxResizeMinutes(startMinutes),
+      ),
+    };
+  }
+  const end = startMinutes + duration;
+  const start = Math.max(
+    0,
+    end - MINUTES_PER_DAY,
+    Math.min(snapStartMin(startMinutes + deltaMinutes), end - MIN_DRAG_MINUTES),
+  );
+  return { startMinutes: start, duration: end - start };
+}
+
+export function dayKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+// ── All-day events ──
+//
+// An all-day event is stored as the start of its first day in the display
+// zone, with a duration of whole days. Its days are read the same way the
+// reminders read them: the stored instant seen in the display zone.
+
+/** The stored start of an all-day event on `day`. */
+export function allDayStartIso(day: Date): string {
+  const start = new Date(day);
+  start.setHours(0, 0, 0, 0);
+  return wallDateToUtcIso(start);
+}
+
+/**
+ * How many days an all-day event covers. Rounded rather than counted from its
+ * start minute, so one stored in another zone (and so not starting at this
+ * zone's midnight) still covers one day, not two.
+ */
+export function allDayDayCount(duration: number | null): number {
+  return Math.max(1, Math.round((duration || MINUTES_PER_DAY) / MINUTES_PER_DAY));
+}
+
+/** One all-day event placed in the all-day row. Columns are indexes into the row's days. */
+export interface AllDaySpan {
+  page: ICalendarPage;
+  startCol: number;
+  /** Exclusive. */
+  endCol: number;
+  lane: number;
+  continuesBefore: boolean;
+  continuesAfter: boolean;
+}
+
+/**
+ * Place all-day events across the row's `days`: each spans the columns of the
+ * days it covers, clipped to the row, and stacks in the first lane free there.
+ */
+export function layoutAllDayRow(
+  pages: readonly ICalendarPage[],
+  days: readonly Date[],
+): AllDaySpan[] {
+  if (days.length === 0) return [];
+  const spans: Omit<AllDaySpan, "lane">[] = [];
+  for (const page of pages) {
+    const first = daysBetween(zonedWallDate(page.scheduledAt), days[0]);
+    const last = first + allDayDayCount(page.duration);
+    const startCol = Math.max(0, first);
+    const endCol = Math.min(days.length, last);
+    if (endCol <= startCol) continue;
+    spans.push({
+      page,
+      startCol,
+      endCol,
+      continuesBefore: first < 0,
+      continuesAfter: last > days.length,
+    });
+  }
+  // Earlier first, then longer, so long spans keep the top lanes.
+  spans.sort(
+    (a, b) =>
+      a.startCol - b.startCol ||
+      b.endCol - b.startCol - (a.endCol - a.startCol) ||
+      a.page.id.localeCompare(b.page.id),
+  );
+  const laneEnds: number[] = [];
+  return spans.map((span) => {
+    let lane = laneEnds.findIndex((end) => end <= span.startCol);
+    if (lane === -1) lane = laneEnds.length;
+    laneEnds[lane] = span.endCol;
+    return { ...span, lane };
+  });
 }
 
 export function layoutCalendarIntervals(
@@ -370,4 +650,183 @@ export function formatMonthShort(date: Date): string {
 /** The month's whole name ("December"): the title of the Material top bar. */
 export function formatMonthLong(date: Date): string {
   return formatDatePreferred(date, { month: "long" });
+}
+
+/** A month of any year ("December 2026"). */
+export function formatMonthYear(date: Date): string {
+  return formatDatePreferred(date, { month: "long", year: "numeric" });
+}
+
+// ── Agenda ──
+//
+// The agenda lists what is coming from now on, one stack per day, and leaves
+// out the hours and days with nothing in them.
+
+/** How many days ahead the agenda shows at first, and per "Show more". */
+export const AGENDA_STEP_DAYS = 30;
+/**
+ * When those days hold fewer entries than this, the agenda reaches further
+ * ahead until it has this many; "Show more" adds as many again.
+ */
+export const AGENDA_STEP_ENTRIES = 8;
+/**
+ * How far ahead the agenda reads at first, and how much further each time
+ * everything it has read is on show. Reading past what it shows is how it
+ * fills a quiet month and knows whether anything is left.
+ */
+export const AGENDA_READ_DAYS = 365;
+/** The agenda stops reading further ahead here, whatever is left. */
+export const AGENDA_MAX_READ_DAYS = 5 * AGENDA_READ_DAYS;
+/** Two entries at least this far apart get the time between them spelled out. */
+export const AGENDA_GAP_MINUTES = 60;
+
+/** One line of a day's stack in the agenda. */
+export type AgendaRow =
+  | { kind: "now" }
+  | { kind: "gap"; minutes: number }
+  | {
+      kind: "event";
+      page: ICalendarPage;
+      /** The first entry still to start: the one drawn larger. */
+      next: boolean;
+      /** Minutes until it starts; null once it has. */
+      startsInMinutes: number | null;
+      /**
+       * While it runs, how far along it is and how long is left. Null for an
+       * entry still to start, an all-day one, and a task already ticked off.
+       */
+      running: { progress: number; minutesLeft: number } | null;
+    };
+
+export interface AgendaDay {
+  day: Date;
+  rows: AgendaRow[];
+}
+
+/**
+ * Entries that have not ended yet, grouped by the day they show under. Today
+ * always comes first, with the "now" line between what has begun and what is
+ * still to start; one that began on an earlier day shows under today.
+ * While an entry is running its card marks the moment instead, so today has
+ * no "now" line then.
+ * `now` is a wall date in the display zone.
+ */
+export function buildAgenda(pages: ICalendarPage[], now: Date): AgendaDay[] {
+  const nowMs = now.getTime();
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+
+  interface Item {
+    page: ICalendarPage;
+    startMs: number;
+    endMs: number;
+    allDay: boolean;
+  }
+  const byDay = new Map<string, { day: Date; items: Item[] }>();
+  byDay.set(dayKey(today), { day: today, items: [] });
+
+  for (const page of pages) {
+    const start = zonedWallDate(page.scheduledAt);
+    const allDay = !!page.allDay;
+    let startMs = start.getTime();
+    let endMs: number;
+    if (allDay) {
+      const first = new Date(start);
+      first.setHours(0, 0, 0, 0);
+      const last = new Date(first);
+      last.setDate(first.getDate() + allDayDayCount(page.duration));
+      startMs = first.getTime();
+      endMs = last.getTime();
+    } else {
+      endMs = startMs + (page.duration || 60) * 60_000;
+    }
+    if (endMs <= nowMs) continue;
+    const day = new Date(Math.max(startMs, today.getTime()));
+    day.setHours(0, 0, 0, 0);
+    const key = dayKey(day);
+    let group = byDay.get(key);
+    if (!group) byDay.set(key, (group = { day, items: [] }));
+    group.items.push({ page, startMs, endMs, allDay });
+  }
+
+  const groups = [...byDay.values()].sort(
+    (a, b) => a.day.getTime() - b.day.getTime(),
+  );
+  let nextFound = false;
+  return groups.map(({ day, items }) => {
+    items.sort(
+      (a, b) =>
+        Number(b.allDay) - Number(a.allDay) ||
+        a.startMs - b.startMs ||
+        a.endMs - b.endMs ||
+        a.page.order - b.page.order,
+    );
+    const isToday = day.getTime() === today.getTime();
+    const rows: AgendaRow[] = [];
+    const runs = (item: Item) =>
+      !item.allDay &&
+      item.startMs <= nowMs &&
+      !(item.page.task && item.page.done);
+    let nowPlaced = !isToday || items.some(runs);
+    // The end of the latest running or upcoming entry so far, to measure the
+    // gap from.
+    let lastEnd: number | null = null;
+    for (const item of items) {
+      const upcoming = !item.allDay && item.startMs > nowMs;
+      const running = runs(item);
+      if (upcoming && !nowPlaced) {
+        rows.push({ kind: "now" });
+        nowPlaced = true;
+      }
+      if (upcoming && lastEnd !== null) {
+        const minutes = Math.round((item.startMs - lastEnd) / 60_000);
+        if (minutes >= AGENDA_GAP_MINUTES) rows.push({ kind: "gap", minutes });
+      }
+      const isNext =
+        upcoming && !nextFound && !(item.page.task && item.page.done);
+      if (isNext) nextFound = true;
+      rows.push({
+        kind: "event",
+        page: item.page,
+        next: isNext,
+        startsInMinutes: upcoming
+          ? Math.max(1, Math.ceil((item.startMs - nowMs) / 60_000))
+          : null,
+        running: running
+          ? {
+              progress: (nowMs - item.startMs) / (item.endMs - item.startMs),
+              minutesLeft: Math.max(1, Math.ceil((item.endMs - nowMs) / 60_000)),
+            }
+          : null,
+      });
+      if (upcoming || running) lastEnd = Math.max(lastEnd ?? 0, item.endMs);
+    }
+    if (!nowPlaced) rows.push({ kind: "now" });
+    return { day, rows };
+  });
+}
+
+/**
+ * The part of an agenda to show after `steps` rounds of "Show more" (1 at
+ * first): the next `steps` × {@link AGENDA_STEP_DAYS} days, and past them as
+ * many further days as it takes to reach `steps` × {@link AGENDA_STEP_ENTRIES}
+ * entries. `more` says whether any day was left out.
+ */
+export function trimAgenda(
+  days: AgendaDay[],
+  now: Date,
+  steps: number,
+): { days: AgendaDay[]; more: boolean } {
+  const horizon = new Date(now);
+  horizon.setHours(0, 0, 0, 0);
+  horizon.setDate(horizon.getDate() + steps * AGENDA_STEP_DAYS);
+  const wanted = steps * AGENDA_STEP_ENTRIES;
+  let entries = 0;
+  let shown = 0;
+  for (const { day, rows } of days) {
+    if (day.getTime() >= horizon.getTime() && entries >= wanted) break;
+    entries += rows.filter((r) => r.kind === "event").length;
+    shown++;
+  }
+  return { days: days.slice(0, shown), more: shown < days.length };
 }

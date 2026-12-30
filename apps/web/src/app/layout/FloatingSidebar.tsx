@@ -9,6 +9,7 @@ import { SidebarContent } from "./SidebarContent";
 export function FloatingSidebar({
   open,
   setOpen,
+  asksFirst,
   onAddSpace,
   onSpaceSettings,
   onInviteMembers,
@@ -17,6 +18,8 @@ export function FloatingSidebar({
 }: {
   open: boolean;
   setOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Will opening put a question to the user first? */
+  asksFirst: () => boolean;
   onAddSpace: () => void;
   onSpaceSettings: (spaceId: string) => void;
   onInviteMembers: (spaceId: string) => void;
@@ -45,6 +48,7 @@ export function FloatingSidebar({
     // a sideways drag on any of those is the user adjusting a selection, not
     // reaching for the drawer.
     ownsGesture: () => editor?.host.ownsPointerGesture() ?? false,
+    asksFirst,
     back: () => backRef.current,
   });
 

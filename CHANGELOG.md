@@ -1,3 +1,20 @@
+# 2026-12-17
+
+- Events and tasks can repeat: every day, week, month or year, or on your own rule. Change only one, the ones from there on, or all of them
+- Get a reminder before an event, on the web, desktop and phones. Reminders are private to you, even in a shared space, and events with a time remind you 10 minutes before unless you change it in Settings → Notifications
+- Phone reminders need the new version from the store; in a browser, they arrive only while Tasfer is open in a tab
+- Open at login, on Mac and Windows, starts Tasfer quietly in the background so reminders arrive without opening it first
+- A new Agenda view lists what is coming up, with the time left on what is happening now and the first lines of its notes
+- Tick a task off right on the calendar, with a sound or vibration you pick in Settings
+- All-day events sit in a row above the hours, and an event that runs past midnight shows on every day it covers
+- The calendar has a small month to jump to a date, with dots on busy days, and can show week numbers
+- On desktop, the week opens the day you pick wider than the rest; on phones, swipe to move between weeks
+- The event panel is rebuilt around the title, and asks before you lose a new event you have started filling in
+- Drag on the calendar to make an event in Day and Week
+- On touch screens, selection handles follow your finger past the first and last lines, and stay whole at the edge of the page
+- Update each of your devices: an older version shows a repeating event only once, and does not show ticked tasks
+- Bug fixes and other UI changes
+
 # 2026-12-13
 
 - Tasfer has a new look: new type and colours, a new logo and app icon, and a redesigned sidebar, top bar, editor page, calendar, timeline, settings, dialogs and onboarding

@@ -6,9 +6,9 @@
  * Forwards to the dev server, which prints to the terminal and appends to
  * `remote-dev-console.log`:
  * - every `console.*` call,
- * - uncaught errors and unhandled promise rejections,
+ * - uncaught errors and unhandled promise rejections.
  *
- * Vite dev only
+ * Only on under `npm run dev:host:remote`; `dev` and `dev:host` send nothing.
  */
 
 const ROUTE = "/__remote-dev-console";
@@ -23,9 +23,7 @@ type Entry = {
 };
 
 function enabled(): boolean {
-  return (
-    import.meta.env.DEV && import.meta.env.VITE_REMOTE_DEV_CONSOLE !== "false"
-  );
+  return import.meta.env.DEV && import.meta.env.REMOTE_DEV_CONSOLE === true;
 }
 
 function stringify(value: unknown): string {

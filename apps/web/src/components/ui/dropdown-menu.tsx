@@ -12,20 +12,15 @@ import { anchorOf, mergeRefs, useNativeMenu } from "@/native/useNativeMenu"
 // padding, grey 24px icons 12px from the label, rules with 8px margins, and
 // the check of a checked row in the icon's place at the start.
 
-// Closes the menu from inside its content. Only set where the system draws
-// the menu (see useNativeMenu); everywhere else Radix keeps its own state.
-const NativeCloseContext = React.createContext<(() => void) | null>(null)
+// The menu's open state, for the parts that open or close it themselves: the
+// trigger (a finger opens it on the tap, see DropdownMenuTrigger) and the
+// content where the system draws the menu (see useNativeMenu).
+const MenuStateContext = React.createContext<{
+  open: boolean
+  setOpen: (open: boolean) => void
+} | null>(null)
 
 function DropdownMenu({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  if (hasNativeMenus()) return <NativeDropdownMenu {...props} />
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
-}
-
-// The same root, with the open state held here so the content can close the
-// menu once the system menu has been answered.
-function NativeDropdownMenu({
   open: openProp,
   defaultOpen,
   onOpenChange,
@@ -33,6 +28,7 @@ function NativeDropdownMenu({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
   const [inner, setInner] = React.useState(defaultOpen ?? false)
   const controlled = openProp !== undefined
+  const open = controlled ? openProp : inner
   const setOpen = React.useCallback(
     (next: boolean) => {
       if (!controlled) setInner(next)
@@ -40,16 +36,16 @@ function NativeDropdownMenu({
     },
     [controlled, onOpenChange]
   )
-  const close = React.useCallback(() => setOpen(false), [setOpen])
+  const state = React.useMemo(() => ({ open, setOpen }), [open, setOpen])
   return (
-    <NativeCloseContext.Provider value={close}>
+    <MenuStateContext.Provider value={state}>
       <DropdownMenuPrimitive.Root
         data-slot="dropdown-menu"
         {...props}
-        open={controlled ? openProp : inner}
+        open={open}
         onOpenChange={setOpen}
       />
-    </NativeCloseContext.Provider>
+    </MenuStateContext.Provider>
   )
 }
 
@@ -68,13 +64,34 @@ function DropdownMenuPortal({
   )
 }
 
+// Radix opens a menu the moment it is pressed. With a finger that is too
+// early: a swipe that starts on the trigger would open the menu instead of
+// scrolling. So a finger opens it on the tap, which the browser only reports
+// when the touch did not become a scroll. (Radix's Select does the same.) A
+// mouse still opens it on the press, and the keyboard is untouched.
 function DropdownMenuTrigger({
+  onPointerDown,
+  onClick,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
+  const menu = React.useContext(MenuStateContext)
+  const touchedRef = React.useRef(false)
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
       {...props}
+      onPointerDown={(e) => {
+        onPointerDown?.(e)
+        touchedRef.current = e.pointerType === "touch" || e.pointerType === "pen"
+        // Radix skips its own opening when the press is already handled.
+        if (touchedRef.current) e.preventDefault()
+      }}
+      onClick={(e) => {
+        onClick?.(e)
+        if (!touchedRef.current) return
+        touchedRef.current = false
+        if (!props.disabled) menu?.setOpen(!menu.open)
+      }}
     />
   )
 }
@@ -90,8 +107,8 @@ function DropdownMenuContent({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   // In the iOS app the system draws this menu: the content mounts hidden and
   // is only read. Everywhere else `hidden` is false and nothing changes.
-  const closeMenu = React.useContext(NativeCloseContext)
-  const native = useNativeMenu(triggerAnchor, () => closeMenu?.())
+  const menu = React.useContext(MenuStateContext)
+  const native = useNativeMenu(triggerAnchor, () => menu?.setOpen(false))
   const contentRef = React.useMemo(
     () => mergeRefs(ref, native.ref),
     [ref, native.ref]

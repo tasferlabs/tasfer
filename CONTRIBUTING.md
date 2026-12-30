@@ -23,13 +23,13 @@ Open an issue with the **feature request** template. Describe the problem you're
 ### Submitting Changes
 
 1. **Fork** the repository
-2. **Create a branch** from `dev` (`git checkout -b my-change dev`)
+2. **Create a branch** from `main` (`git checkout -b my-change main`)
 3. **Make your changes**: keep commits focused and atomic
 4. **Test your changes** locally across platforms if applicable
-5. **Push** to your fork and open a **Pull Request** against `dev`
+5. **Push** to your fork and open a **Pull Request** against `main`
 
-`dev` is the default branch, where all work lands. `main` only moves when `dev`
-is merged into it for a release.
+`main` is the default branch, where all work lands. Merging does not ship
+anything: releases are started by hand from `main`.
 
 ### Pull Request Guidelines
 
@@ -72,8 +72,10 @@ from their own directories.
 
 The mobile WebViews (and any non-localhost browser) need a **secure context** for
 `crypto.subtle`, OPFS, and Web Locks, so the LAN dev server must be served over
-HTTPS with a locally trusted mkcert certificate. Generating the cert and trusting
-it on each device (including the per-device iOS Simulator step) is documented in
+HTTPS with a locally trusted mkcert certificate. Use `npm run dev:host` to serve
+on the LAN, or `npm run dev:host:remote` to also get the device's logs in your
+terminal. Generating the cert and trusting it on each device (including the
+per-device iOS Simulator step) is documented in
 [dev-docs/ssl-dev-setup.md](dev-docs/ssl-dev-setup.md).
 
 Building the native iOS app (macOS + Xcode only) also needs a one-time signing

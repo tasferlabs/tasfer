@@ -1,0 +1,19 @@
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  height: 5px;
+}
+
+/* A page's colour is picked for a block or a swatch; at 5px on white it needs
+   a little more ink. */
+.dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: color-mix(in oklab, var(--dot) 80%, var(--foreground));
+}
+
+:global(.dark) .dots i {
+  background-color: var(--dot);
+}

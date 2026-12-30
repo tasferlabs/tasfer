@@ -6,13 +6,14 @@
  * stored endpoints so the dragged end is always the focus.
  */
 import { CURSOR_DRAG_BOUNDARY } from "../action-bus";
-import { getCursorDocumentCoords } from "../selection";
+import { getCursorDocumentCoords, selectionHandleKnobY } from "../selection";
 import { loadPage } from "../serlization/loadPage";
 import type { EditorState, ViewportState } from "../state-types";
 import { createInitialState } from "../state-utils";
 import { getEditorStyles } from "../styles";
 import { hitTestAllRegions } from "./blockRegions";
 import { createChromeRegionRegistry } from "./chromeRegions";
+import { handleEvents } from "./events";
 import {
   createInteractionSession,
   type InteractionSession,
@@ -247,5 +248,79 @@ describe("touch selection-handle drag", () => {
     expect(sel.anchor.blockIndex).toBe(5);
     expect(sel.focus.blockIndex).toBe(5);
     expect(sel.isCollapsed).toBe(true);
+  });
+});
+
+describe("selection-handle drag in an editor too short to leave the edge zone", () => {
+  // Every point of a short editor is near an edge, so the auto-scroll tick
+  // re-applies the drag on every frame. It has to land where the finger's own
+  // move did, or the handle jumps between the two.
+  it("holds the handle on its line on the frames between finger moves", () => {
+    const start = withForwardSelection(2, 4);
+    const { session, state: held } = grabHandle(start, "focus");
+    const line = getCursorDocumentCoords(
+      { blockIndex: 4, textIndex: 0 },
+      held,
+      viewport,
+      getEditorStyles(held),
+    )!;
+    // Just past the block's bottom: off the line, not yet a line away.
+    const next = getCursorDocumentCoords(
+      { blockIndex: 5, textIndex: 0 },
+      held,
+      viewport,
+      getEditorStyles(held),
+    )!;
+    const offset = session.handleDragGrabOffset!;
+    const slop = Math.max(line.height / 2, 12);
+    const rowY = line.y + line.height + slop - 1;
+    const finger = { x: line.x + 2 + offset.dx, y: rowY + offset.dy };
+    const short = { ...viewport, height: Math.ceil(finger.y) + 10 };
+
+    const moved = routeCapturedMove(finger, {
+      state: held,
+      viewport: short,
+      documentHeight: short.height,
+      session,
+      updateViewport: undefined,
+    } as never)!.state;
+    expect(rowY).toBeGreaterThan(next.y);
+    expect(session.autoScroll.isActive).toBe(true);
+    expect(moved.document.selection!.focus.blockIndex).toBe(4);
+
+    const ticked = handleEvents(
+      moved,
+      short,
+      { start: 0, end: 7, startY: getEditorStyles(moved).canvas.paddingTop },
+      [],
+      short.height,
+      { left: 0, top: 0 },
+      session,
+    ).state;
+    expect(ticked.document.selection!.focus).toEqual(
+      moved.document.selection!.focus,
+    );
+  });
+});
+
+describe("selection-handle knob near the canvas edge", () => {
+  const handles = { size: 12, stemHeight: 8 };
+  const knobY = (y: number, isTop: boolean) =>
+    selectionHandleKnobY({ y, height: 20, isTop }, handles, 200);
+
+  it("stands a full stem off a line with room around it", () => {
+    expect(knobY(100, true)).toBe(86);
+    expect(knobY(100, false)).toBe(134);
+  });
+
+  it("slides toward the line so the whole knob stays on the canvas", () => {
+    // 14px above the first line, 14px below the last one.
+    expect(knobY(14, true) - 6).toBeGreaterThanOrEqual(0);
+    expect(knobY(166, false) + 6).toBeLessThanOrEqual(200);
+  });
+
+  it("leaves with a line scrolled past the edge", () => {
+    expect(knobY(-40, true)).toBe(-40);
+    expect(knobY(230, false)).toBe(250);
   });
 });

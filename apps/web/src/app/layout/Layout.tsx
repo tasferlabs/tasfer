@@ -24,6 +24,7 @@ import { SidebarPanelProvider } from "../contexts/SidebarPanelContext";
 import { OwnPrefsProvider } from "../contexts/OwnPrefsContext";
 import { DateTimePrefsProvider } from "../contexts/DateTimePrefsContext";
 import { SpellProvider } from "@/spell/SpellProvider";
+import { RemindersProvider } from "@/reminders/RemindersContext";
 import { useGetArchivedSpaces } from "../api/spaces.api";
 import { SpaceProvider, useSpaces } from "../contexts/SpaceContext";
 import { SyncActivityProvider } from "../contexts/SyncActivityContext";
@@ -32,7 +33,10 @@ import { TreeExpandProvider } from "../contexts/TreeExpandContext";
 import { useFileDropImport } from "../hooks/useFileDropImport";
 import { useP2PPageEventsWithQueryClient } from "../hooks/useP2PPageEvents";
 import useLocalStorage from "../hooks/useLocalStorage";
-import type { SidebarOutletContext } from "../hooks/useSidebar";
+import type {
+  DrawerGuard,
+  SidebarOutletContext,
+} from "../hooks/useSidebar";
 import useMobileLayout from "../hooks/useMobileLayout";
 import { useDevToolsEnabled } from "@/lib/devTools";
 import { isApplePlatform } from "@tasfer/editor";
@@ -86,7 +90,9 @@ export default function Layout() {
                                 <ExportDialogProvider>
                                   <PeerVersionProvider>
                                     <ActionCenterProvider>
-                                      <LayoutInner />
+                                      <RemindersProvider>
+                                        <LayoutInner />
+                                      </RemindersProvider>
                                     </ActionCenterProvider>
                                   </PeerVersionProvider>
                                 </ExportDialogProvider>
@@ -143,14 +149,49 @@ function LayoutInner() {
   const isPageRoute =
     location.pathname === "/page" || location.pathname.startsWith("/page/");
 
+  // The page under the phone's drawer can ask to be consulted before it opens:
+  // the calendar does while a new page has something filled in. Every way of
+  // opening the drawer goes through here.
+  const drawerGuard = React.useRef<DrawerGuard | null>(null);
+  const setDrawerGuard = React.useCallback((guard: DrawerGuard | null) => {
+    drawerGuard.current = guard;
+  }, []);
+  const drawerAsksFirst = React.useCallback(() => !!drawerGuard.current, []);
+  const whenDrawerMayOpen = React.useCallback(
+    (proceed: () => void) => {
+      const guard = floatingOpen ? null : drawerGuard.current;
+      if (!guard) {
+        proceed();
+        return;
+      }
+      void guard().then((mayOpen) => {
+        if (mayOpen) proceed();
+      });
+    },
+    [floatingOpen],
+  );
+  const setDrawerOpen = React.useCallback<
+    React.Dispatch<React.SetStateAction<boolean>>
+  >(
+    (next) => {
+      if (next === false) setFloatingOpen(false);
+      else whenDrawerMayOpen(() => setFloatingOpen(next));
+    },
+    [whenDrawerMayOpen, setFloatingOpen],
+  );
+
   // A phone has no Settings page: Settings is a screen in the drawer. Anything
   // that asks for it there (the command palette, a saved link, a window made
   // narrow while Settings was open) is answered by opening the drawer on it.
   const [settingsRequest, setSettingsRequest] = React.useState(0);
-  const openPhoneSettings = React.useCallback(() => {
-    setSettingsRequest((n) => n + 1);
-    setFloatingOpen(true);
-  }, [setFloatingOpen]);
+  const openPhoneSettings = React.useCallback(
+    () =>
+      whenDrawerMayOpen(() => {
+        setSettingsRequest((n) => n + 1);
+        setFloatingOpen(true);
+      }),
+    [whenDrawerMayOpen, setFloatingOpen],
+  );
   // Same for the sheet that asks where a new page goes: it belongs to the
   // drawer, and the command palette asks for it from here.
   const [newPageRequest, setNewPageRequest] = React.useState(0);
@@ -223,13 +264,26 @@ function LayoutInner() {
   // stays as it is: a click already says where focus goes.
   const { editor } = useActiveEditor();
   const sidebarOpen = isMobile ? !!floatingOpen : !!resizableOpen;
+  const closeDrawer = React.useCallback(
+    () => setFloatingOpen(false),
+    [setFloatingOpen],
+  );
   const sidebarOutletContext = React.useMemo<SidebarOutletContext>(
     () => ({
       sidebarOpen,
       openSidebar: () =>
-        (isMobile ? setFloatingOpen : setResizableOpen)(true),
+        (isMobile ? setDrawerOpen : setResizableOpen)(true),
+      closeDrawer,
+      setDrawerGuard,
     }),
-    [sidebarOpen, isMobile, setFloatingOpen, setResizableOpen],
+    [
+      sidebarOpen,
+      isMobile,
+      setDrawerOpen,
+      setResizableOpen,
+      closeDrawer,
+      setDrawerGuard,
+    ],
   );
   const focusTreeOnOpen = React.useRef(false);
   React.useEffect(() => {
@@ -238,7 +292,7 @@ function LayoutInner() {
       const isCmd = isApplePlatform() ? e.metaKey : e.ctrlKey;
       if (!isCmd || e.shiftKey || e.altKey || e.code !== "Semicolon") return;
       e.preventDefault();
-      const setOpen = isMobile ? setFloatingOpen : setResizableOpen;
+      const setOpen = isMobile ? setDrawerOpen : setResizableOpen;
       if (sidebarOpen) {
         setOpen(false);
         const active = document.activeElement;
@@ -261,7 +315,7 @@ function LayoutInner() {
     isMobile,
     sidebarOpen,
     editor,
-    setFloatingOpen,
+    setDrawerOpen,
     setResizableOpen,
   ]);
 
@@ -337,17 +391,7 @@ function LayoutInner() {
   return (
     <>
       <div className={style.appContainer} {...fileDrop.dropZoneProps}>
-        {isMobile ? (
-          <FloatingSidebar
-            open={!!floatingOpen}
-            setOpen={setFloatingOpen}
-            onAddSpace={() => setShowAddSpace(true)}
-            onSpaceSettings={setGroupSettingsId}
-            onInviteMembers={setInviteMembersId}
-            settingsRequest={settingsRequest}
-            newPageRequest={newPageRequest}
-          />
-        ) : (
+        {!isMobile && (
           <ResizableSidebar
             open={!!resizableOpen}
             setOpen={setResizableOpen}
@@ -370,7 +414,7 @@ function LayoutInner() {
         >
           <TopActionBar
             open={isMobile ? !!floatingOpen : !!resizableOpen}
-            setOpen={isMobile ? setFloatingOpen : setResizableOpen}
+            setOpen={isMobile ? setDrawerOpen : setResizableOpen}
           />
           <div className="flex-1 min-h-0 w-full">
             {/* Same reason the shell is skipped during onboarding: without a
@@ -382,6 +426,24 @@ function LayoutInner() {
             )}
           </div>
         </div>
+
+        {/* After the page, not before: while the drawer is open the page is
+            inert, and Chromium makes inert content a no-drag area. Placed
+            earlier, the page would win and the desktop app's window could not
+            be dragged or zoomed from the drawer's top bar. It floats over the
+            page either way. */}
+        {isMobile && (
+          <FloatingSidebar
+            open={!!floatingOpen}
+            setOpen={setDrawerOpen}
+            asksFirst={drawerAsksFirst}
+            onAddSpace={() => setShowAddSpace(true)}
+            onSpaceSettings={setGroupSettingsId}
+            onInviteMembers={setInviteMembersId}
+            settingsRequest={settingsRequest}
+            newPageRequest={newPageRequest}
+          />
+        )}
       </div>
       <AddSpaceDialog open={showAddSpace} onOpenChange={setShowAddSpace} />
       {/* Settings has its own; this one is for the command palette, which can

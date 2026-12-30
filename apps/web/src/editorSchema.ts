@@ -21,6 +21,7 @@ import {
   type SchemaDefinitionOf,
   StrikeMark,
   StrongMark,
+  type TasferEditor,
   TextNode,
 } from "@tasfer/editor";
 import type { NodeOverlay } from "@tasfer/editor/internal";
@@ -438,4 +439,6 @@ export const appSchema = new Schema(
 /** Public editor types specialized to the feature set this app installed. */
 export type AppSchemaDefinition = SchemaDefinitionOf<typeof appSchema>;
 export type AppEditor = Editor<AppSchemaDefinition>;
+/** The editor with the `doc` it shows, as a mounted page hands it out. */
+export type AppTasferEditor = TasferEditor<AppSchemaDefinition>;
 export type AppMountedEditor = MountedEditor<AppSchemaDefinition>;

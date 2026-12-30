@@ -25,7 +25,8 @@ Curved grey panels floating on the page colour. The app's own chrome is quiet an
 
 - Use tokens by name (`bg-background`, `text-muted-foreground`, `var(--primary)`). Do not add new hex values.
 - Panels, hover and selection are the text colour mixed faintly into the background: about 5% for a panel, 6% for hover, 10% for the selected row.
-- Green (`--primary`) is for the main action of a screen, the caret and focus ring, a "synced" dot, the selected day, and the two cases below. Never as decoration or as a generic accent.
+- Green (`--primary`) is for the main action of a screen, the caret and focus ring, a "synced" dot, today's date, and the two cases below. Never as decoration or as a generic accent.
+- In a calendar or date picker, today is a green number with nothing behind it, and the selected day is a grey circle (`--selected`). Today when selected is the green number on the grey circle.
 - Row icons: on phone, the icon at the start of a list row is green, and so is a check mark at its end. On desktop, row icons are grey (`--muted-foreground`). The shared `list-row` does this by itself, so do not set an icon colour on a row. A chevron at the end of a row is always faint grey.
 - Menu icons on phone are the text colour. In the small menu above the keyboard (block type) they are green. On desktop, menu icons are grey.
 - Avatars that show initials are tinted: the initials in the person's colour on a faint wash of it, or in green when the person has no colour (`avatar-tint`).

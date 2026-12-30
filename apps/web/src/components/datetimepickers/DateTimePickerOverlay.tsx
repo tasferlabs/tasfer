@@ -598,14 +598,13 @@ export function DateTimePickerOverlay({
                             "h-full w-full cursor-pointer rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring",
                             !phoneGrid && "aspect-square",
                             isShort ? "text-sm" : "chrome-text",
-                            // The picked day is a green disc; today is green
+                            // The picked day is a grey disc; today is green
                             // type. Nothing else in the grid is green.
                             // Material: medium weight, and today also wears
                             // a thin green ring.
                             active &&
-                              "bg-primary font-semibold text-primary-foreground material:font-medium",
+                              "bg-selected font-semibold material:font-medium",
                             today &&
-                              !active &&
                               "font-semibold text-primary material:font-medium material:text-accent-text material:shadow-[inset_0_0_0_1px_var(--primary)]",
                             disabledByChoice &&
                               "text-muted-foreground opacity-50 cursor-not-allowed",

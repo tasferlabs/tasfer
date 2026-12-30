@@ -1,4 +1,5 @@
-- A new look across the app, with a new icon.
-- Menus, alerts and date pickers are now the iPhone's own.
-- Search runs actions too: for the open page, spaces, import and export.
+- Events and tasks can repeat, and remind you before they start.
+- A new Agenda view shows what is coming up.
+- Tick tasks off right on the calendar.
+- Swipe between weeks, and jump to a date from a small month.
 - Bug fixes and improvements.

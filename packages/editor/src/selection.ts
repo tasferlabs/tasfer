@@ -1410,6 +1410,34 @@ export function isPointAboveContent(
 }
 
 /**
+ * Gap kept between a selection handle's knob and the canvas edge. Wide enough
+ * that a knob near a corner also clears a host's rounded card.
+ */
+const HANDLE_KNOB_EDGE_INSET = 4;
+
+/**
+ * Viewport y of a selection handle's knob centre. The knob stands a stem away
+ * from its line. A line close to the canvas edge has no room for that, so the
+ * knob slides back toward the line to stay whole, but never past the line's own
+ * edge: a line scrolled out of view takes its knob with it. Painting and
+ * hit-testing both use this, so the knob is grabbed where it is drawn.
+ */
+export function selectionHandleKnobY(
+  line: { y: number; height: number; isTop: boolean },
+  handles: { size: number; stemHeight: number },
+  viewportHeight: number,
+): number {
+  const radius = handles.size / 2;
+  const reach = handles.stemHeight + radius;
+  const inset = radius + HANDLE_KNOB_EDGE_INSET;
+  if (line.isTop) {
+    return Math.max(line.y - reach, Math.min(inset, line.y));
+  }
+  const bottom = line.y + line.height;
+  return Math.min(bottom + reach, Math.max(viewportHeight - inset, bottom));
+}
+
+/**
  * Get selection handle positions for mobile selection dragging.
  * Returns coordinates for both anchor and focus handles.
  * The anchor handle appears at the start of selection, focus at the end.

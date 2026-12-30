@@ -5,7 +5,7 @@
   "description": "Tasfer marketing site + documentation (Next.js, static export)",
   "scripts": {
     "dev": "npm run api && next dev -p 4100",
-    "build": "npm run api && npm run og && npm run llms && next build --webpack",
+    "build": "npm run api && npm run llms && next build --webpack",
     "start": "next start -p 4100",
     "og": "node scripts/generate-og.mjs",
     "llms": "node scripts/generate-llms.mjs",
@@ -40,6 +40,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.1.6",
     "@types/react-dom": "^19.1.6",
+    "playwright-core": "1.65.0",
     "remark-mdx": "^3.1.1",
     "remark-parse": "^11.0.0",
     "remark-stringify": "^11.0.0",
