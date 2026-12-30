@@ -1,3 +1,11 @@
+# 2026-12-30
+
+- iPhone and iPad have widgets, on iOS 17 and later. Up next shows what is coming up in your calendar, on the home screen and the lock screen, and Quick capture starts a new page or event
+- The widgets need the new version from the App Store
+- On Mac, the menu bar has Tasfer's own actions: make, rename, move, import and export pages, format text, insert blocks, change the view and go to the calendar. The search field in the Help menu finds any of them
+- On iPhone, a message such as "Page archived" sits beside the new-page button instead of covering the search bar
+- Bug fixes and other UI changes
+
 # 2026-12-17
 
 - Events and tasks can repeat: every day, week, month or year, or on your own rule. Change only one, the ones from there on, or all of them
