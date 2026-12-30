@@ -15,6 +15,7 @@ import {
   Bell,
   ChevronRight,
   Clock,
+  Database,
   FileText,
   Info,
   Settings2,
@@ -31,6 +32,7 @@ import { Notifications } from "./NotificationsTab/Notifications";
 import { Preferences } from "./PreferencesTab/Preferences";
 import { Profile } from "./ProfileTab/Profile";
 import { Spelling } from "./SpellingTab/Spelling";
+import { Storage } from "./StorageTab/Storage";
 import rows from "./shared/rows.module.css";
 import style from "./SettingsPage.module.css";
 
@@ -41,6 +43,7 @@ type Tab =
   | "dateTime"
   | "notifications"
   | "data"
+  | "storage"
   | "errorLog"
   | "information";
 
@@ -50,6 +53,7 @@ const TAB_ICONS: Record<Exclude<Tab, "profile">, React.ElementType> = {
   dateTime: Clock,
   notifications: Bell,
   data: Share,
+  storage: Database,
   errorLog: FileText,
   information: Info,
 };
@@ -58,7 +62,7 @@ const TAB_ICONS: Record<Exclude<Tab, "profile">, React.ElementType> = {
 // its own row, drawn with the avatar.
 const GROUPS: Exclude<Tab, "profile">[][] = [
   ["preferences", "spelling", "dateTime", "notifications"],
-  ["data", "errorLog", "information"],
+  ["data", "storage", "errorLog", "information"],
 ];
 
 const CONTENT: Record<Tab, React.FC> = {
@@ -68,6 +72,7 @@ const CONTENT: Record<Tab, React.FC> = {
   dateTime: DateTime,
   notifications: Notifications,
   data: Data,
+  storage: Storage,
   errorLog: ErrorLog,
   information: Information,
 };
@@ -100,6 +105,7 @@ export default function SettingsPhone() {
     dateTime: t("settings.dateTime.title", "Date & Time"),
     notifications: t("reminders.settings.title", "Notifications"),
     data: t("export.title", "Export"),
+    storage: t("storage.title", "Storage"),
     errorLog: t("settings.errorLog.title", "Error log"),
     information: t("settings.information.title", "About"),
   };
