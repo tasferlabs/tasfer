@@ -7,7 +7,10 @@ that expose device features to the web layer.
 
 ## Prerequisites
 
-- **macOS with Xcode 15+** — iOS builds cannot be produced on Windows or Linux.
+- **macOS with Xcode 27.3 or later** — the version the releases are built with.
+  An older one can leave out the iPhone Duo's fold without an error, and from
+  April 2027 the App Store only takes apps built with Xcode 27 or later. iOS
+  builds cannot be produced on Windows or Linux.
 - An Apple Developer account (free is enough to run on your own device; a paid
   membership is required for TestFlight / the App Store).
 
