@@ -140,7 +140,11 @@
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  border-radius: var(--panel-corner);
+  /* Only the side along the screen's edge follows its curve; toward the page
+     the panel is as round as in a desktop window. */
+  border-radius: var(--radius-panel);
+  border-start-start-radius: var(--panel-corner);
+  border-end-start-radius: var(--panel-corner);
   background-color: var(--panel);
   box-shadow: inset 0 0 0 1px var(--hairline);
   /* for touch dragging to work */
@@ -187,7 +191,7 @@
 .appSidebar .appSidebarResizer::after {
   content: "";
   position: absolute;
-  inset-block: var(--panel-corner);
+  inset-block: var(--radius-panel);
   inset-inline-start: calc(50% - 1px);
   width: 2px;
   border-radius: 1px;
@@ -636,7 +640,7 @@
 }
 
 .appSidebar .appSidebarScrollArea > :global([data-slot="scroll-area-scrollbar"]) {
-  height: calc(100% - 0.7 * var(--panel-corner));
+  height: calc(100% - 0.7 * var(--radius-panel));
 }
 
 /* A space's header row: the collapse handle, then its buttons. */
