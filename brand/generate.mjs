@@ -147,6 +147,11 @@ async function main() {
   await png(icon(64, 0.94), at("apps", "site", "public", "favicon.png"));
   await png(icon(192), at("apps", "web", "public", "icon-192.png"));
   await png(icon(512), at("apps", "web", "public", "icon-512.png"));
+  // Monochrome manifest icon: only its shape is used, the host tints it.
+  await png(
+    iconSvg({ size: 512, fill: "#ffffff", glyph: 0.72 }),
+    at("apps", "web", "public", "icon-mono-512.png"),
+  );
 
   // Desktop (Electron).
   const res = at("apps", "desktop", "resources");
