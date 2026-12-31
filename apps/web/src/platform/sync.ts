@@ -1651,6 +1651,22 @@ export class Replicator {
     return this.pairingSessions.has(secret);
   }
 
+  /**
+   * Whether this device had its code accepted and is still waiting for the
+   * account to arrive. Both sides trust each other by then, so ending the
+   * session here would leave a linked device with nothing on it.
+   */
+  isAwaitingEnrolment(secret: string): boolean {
+    const session = this.pairingSessions.get(secret);
+    return (
+      session !== undefined &&
+      session.mode === "device" &&
+      session.role === "acceptor" &&
+      !session.completed &&
+      session.completedPeers.size > 0
+    );
+  }
+
   /** Cancel the pairing session for one invite secret, or all of them. */
   async cancelPairing(secret?: string): Promise<void> {
     const sessions =
