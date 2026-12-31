@@ -132,7 +132,9 @@ interface EngineReplicator {
 // from the op log (see `rematerializeSpaceFields`).
 // v3 — the same again, for the calendar fields a build before it kept in its
 // log without applying: done, the repeat rule and single-occurrence changes.
-const SCHEMA_VERSION = 3;
+// v4 — add the space members the op log names but the table is missing (see
+// `restoreLoggedMembers`).
+const SCHEMA_VERSION = 4;
 
 /** Whether clock `a` beats `b` under the space LWW rule (see `lwwCheck`). */
 function clockWins(a: HLC, b: HLC): boolean {
@@ -884,7 +886,65 @@ export class Engine implements Platform {
       // rule and the changes to single occurrences. A build before it kept
       // those in its log without applying them.
       { version: 3, run: () => this.rematerializeSpaceFields() },
+      // Until v4 a reload in the middle of a sync could save a member without
+      // applying it, and nothing applied it later.
+      { version: 4, run: () => this.restoreLoggedMembers() },
     ];
+  }
+
+  /**
+   * Add every member the op log names that the table does not have, with the
+   * latest name and picture the log holds. Rows that exist are left alone, so
+   * it is safe to re-run.
+   */
+  private async restoreLoggedMembers(): Promise<void> {
+    const scopes = await this.driver.db.query<{ scope_id: string }>(
+      "SELECT DISTINCT scope_id FROM ops WHERE scope_id LIKE 'space:%'",
+    );
+    for (const s of scopes) {
+      const spaceId = s.scope_id.slice(6);
+      const added = new Map<string, string>();
+      const names = new Map<string, string>();
+      const avatars = new Map<string, string | null>();
+      // The log comes back in clock order, so the last value seen is the
+      // winning one.
+      for (const op of await this.getSpaceOps(spaceId)) {
+        if (op.op === "member_add") {
+          added.set(op.publicKey, op.name);
+        } else if (op.op === "member_set") {
+          if (op.field === "name" && typeof op.value === "string") {
+            names.set(op.publicKey, op.value);
+          } else if (op.field === "avatar") {
+            avatars.set(
+              op.publicKey,
+              typeof op.value === "string" ? op.value : null,
+            );
+          }
+        }
+      }
+      if (added.size === 0) continue;
+      const now = new Date().toISOString();
+      // Every statement on the handle the transaction hands us — see
+      // migrateInitBlockIdentity.
+      await this.driver.db.transaction(async (db) => {
+        for (const [publicKey, addedName] of added) {
+          const name = names.get(publicKey) ?? addedName;
+          await db.mutate(
+            `INSERT INTO space_members (space_id, public_key, name, avatar, added_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(space_id, public_key) DO NOTHING`,
+            [spaceId, publicKey, name, avatars.get(publicKey) ?? null, now],
+          );
+          // Trusted only when this device has no record of the peer: one the
+          // person revoked stays revoked.
+          await db.mutate(
+            `INSERT INTO peers (public_key, name, trusted) VALUES (?, ?, 1)
+             ON CONFLICT(public_key) DO NOTHING`,
+            [publicKey, name],
+          );
+        }
+      });
+    }
   }
 
   /**
@@ -5605,8 +5665,16 @@ export class Engine implements Platform {
     const avatarRefs: string[] = [];
     let certsArrived = false;
     for (const op of ops) {
-      await this.storeSpaceOp(op);
-      await this.applySpaceOp(op);
+      // Apply first, save second. A saved op counts as received and no peer
+      // sends it again, so a reload between the two must leave it unsaved: the
+      // next sync then brings it back, and applying it twice is harmless. An op
+      // that fails to apply is still saved, or it would block every op after it
+      // from the same author.
+      try {
+        await this.applySpaceOp(op);
+      } finally {
+        await this.storeSpaceOp(op);
+      }
 
       // A member_add in a space we belong to is how we learn about a co-member
       // nobody introduced us to. Connect to them directly rather than routing
