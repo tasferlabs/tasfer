@@ -1758,7 +1758,10 @@ function PageEditor({
     y: number;
     hasSelection: boolean;
     hoveredItemId?: string | null;
+    openedByTouch: boolean;
   } | null>(null);
+  /** Whether the last press on the page was a finger: it decides the menu's side. */
+  const lastPressWasTouchRef = useRef(false);
 
   // Spelling: the layer's handle (context-menu builder + footer), and the
   // spelling group at the top of the open web menu. The group starts with a
@@ -3050,6 +3053,7 @@ function PageEditor({
             y: vy,
             hasSelection,
             hoveredItemId: null,
+            openedByTouch: lastPressWasTouchRef.current,
           });
           return true;
         },
@@ -4345,6 +4349,9 @@ function PageEditor({
           wrapperRef.current = el;
           containerRef.current = el;
         }}
+        onPointerDownCapture={(event) => {
+          lastPressWasTouchRef.current = event.pointerType === "touch";
+        }}
         // `data-vaul-no-drag` is toggled on this element by scroll position (see
         // the SCROLL handler): absent at the top so a downward drag closes a host
         // drawer, present once scrolled so the swipe scrolls the canvas instead.
@@ -4442,6 +4449,7 @@ function PageEditor({
             collisionBoundary={mountedRef.current?.portalContainer}
             container={mountedRef.current?.portalContainer}
             hoveredItemId={contextMenuState.hoveredItemId}
+            openedByTouch={contextMenuState.openedByTouch}
           />
         )}
 
