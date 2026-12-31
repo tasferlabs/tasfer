@@ -40,7 +40,7 @@ export function DeviceShots() {
               me={me}
               label={t(
                 "home.lp.stage.macAlt",
-                "Tasfer in a Mac window: a sidebar of pages and the note Lisbon, in May",
+                "Tasfer in a Mac window: a sidebar of pages and the note Malmö, in May",
               )}
             >
               {line}
@@ -58,7 +58,7 @@ export function DeviceShots() {
               me={me}
               label={t(
                 "docs.shots.webAlt",
-                "Tasfer in a browser: a sidebar of pages and the note Lisbon, in May",
+                "Tasfer in a browser: a sidebar of pages and the note Malmö, in May",
               )}
             >
               {line}
@@ -74,7 +74,7 @@ export function DeviceShots() {
             <PhoneMock
               label={t(
                 "download.shot.phoneAlt",
-                "Tasfer on an iPhone showing the note Lisbon, in May",
+                "Tasfer on an iPhone showing the note Malmö, in May",
               )}
             >
               {line}
@@ -90,7 +90,7 @@ export function DeviceShots() {
             <AndroidPhoneMock
               label={t(
                 "docs.shots.androidAlt",
-                "Tasfer on an Android phone showing the note Lisbon, in May",
+                "Tasfer on an Android phone showing the note Malmö, in May",
               )}
             >
               {line}

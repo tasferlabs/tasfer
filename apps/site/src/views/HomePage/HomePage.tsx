@@ -311,11 +311,11 @@ function HeroStage({ os }: { os: Os }) {
               os === "mac"
                 ? t(
                     "home.lp.stage.macAlt",
-                    "Tasfer in a Mac window: a sidebar of pages and the note Lisbon, in May",
+                    "Tasfer in a Mac window: a sidebar of pages and the note Malmö, in May",
                   )
                 : t(
                     "home.lp.stage.winAlt",
-                    "Tasfer in a Windows window: a sidebar of pages and the note Lisbon, in May",
+                    "Tasfer in a Windows window: a sidebar of pages and the note Malmö, in May",
                   )
             }
           >
@@ -410,11 +410,11 @@ function FinaleStage({ os }: { os: Os }) {
             os === "mac"
               ? t(
                   "home.lp.finale.macAlt",
-                  "Tasfer in a Mac window, in its light theme: the note Lisbon, in May, with a packing list",
+                  "Tasfer in a Mac window, in its light theme: the note Malmö, in May, with a packing list",
                 )
               : t(
                   "home.lp.finale.winAlt",
-                  "Tasfer in a Windows window, in its light theme: the note Lisbon, in May, with a packing list",
+                  "Tasfer in a Windows window, in its light theme: the note Malmö, in May, with a packing list",
                 )
           }
         >
@@ -739,7 +739,7 @@ function Pill({
 
 function useTiles(): Tile[] {
   const { t } = useTranslation();
-  const noteTitle = t("home.lp.tile.local.noteTitle", "Lisbon, in May");
+  const noteTitle = t("home.lp.tile.local.noteTitle", "Malmö, in May");
   const zero = t("home.lp.tile.landlords.zero", "Zero");
 
   return [

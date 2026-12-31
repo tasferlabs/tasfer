@@ -94,7 +94,7 @@ const SIDEBAR_PAGES = [
   { title: "Lecture notes", color: "#3B82F6" },
   { title: "Problem set 4", color: "#8B5CF6" },
   { title: "Reading list", color: "#F97316" },
-  { title: "Trip to Lisbon", color: "#14B8A6" },
+  { title: "Trip to Malmö", color: "#14B8A6" },
   { title: "Ideas", color: "#EAB308" },
 ];
 const FPS = 60;
@@ -224,7 +224,7 @@ class Director {
     for (const ch of query) await this.key(ch);
     await this.pause(900);
     const picked = this.app.locator(
-      "[data-radix-popper-content-wrapper] button.bg-accent",
+      "[data-radix-popper-content-wrapper] button.bg-selected",
     );
     for (let tries = 0; ; tries++) {
       const label = (await picked.innerText()).trim();
@@ -447,7 +447,7 @@ async function onboard(page, name, space) {
   await page.goto(BASE, { waitUntil: "load" });
   await page.waitForSelector("#loading", { state: "detached" });
   await page.locator(".ob-btn-primary:visible").first().click();
-  await page.locator(".ob-input:visible").first().fill(name);
+  await page.getByPlaceholder("Your name").fill(name);
   await page.locator(".ob-btn-primary:visible").first().click();
   if (space) await page.getByPlaceholder("Personal").fill(space);
   await page.getByRole("button", { name: /^Create (new )?space$/ }).click();
@@ -483,12 +483,12 @@ async function shareOnePage([host, ...guests], sidebar) {
       await sleep(400);
     }
     await invite.getByRole("button", { name: "Create invite" }).click();
-    await invite.getByRole("button", { name: "Invite Code", exact: true }).click();
+    await invite.getByRole("tab", { name: "Invite Code", exact: true }).click();
     const code = (await invite.locator("code").innerText()).trim();
 
     await guest.getByRole("button", { name: "Add space" }).first().click();
     const join = guest.getByRole("dialog");
-    await join.getByText("Join space", { exact: true }).first().click();
+    await join.getByRole("button", { name: "Invite code" }).click();
     await join.getByPlaceholder("Paste code here...").fill(code);
     await join.getByRole("button", { name: "Join space" }).click();
     await join
