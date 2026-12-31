@@ -22,6 +22,8 @@
 require "dotenv"
 require "fileutils"
 require "json"
+require "shellwords"
+require "tmpdir"
 Dotenv.load(File.expand_path(".env", __dir__))
 
 default_platform(:ios)
@@ -375,10 +377,42 @@ def apple_team_id
   value
 end
 
+# The parts of the iOS app that carry entitlements, by path inside App.app.
+IOS_ENTITLEMENTS = {
+  "PlugIns/TasferWidgets.appex" => "apps/ios/App/TasferWidgets/TasferWidgets.entitlements",
+  "." => "apps/ios/App/App/App.entitlements",
+}.freeze
+
+# Build and archive without a certificate, then sign for the store on export.
+#
+# Letting Xcode sign the archive makes it ask Apple for a development
+# certificate. A CI runner starts with an empty keychain, so every release
+# created another one until the account hit Apple's limit and the build failed.
+# The store never sees that signature: export replaces it.
 def archive_ios
   stamp_ios_version!
   team_id = apple_team_id
-  xcargs = "-allowProvisioningUpdates DEVELOPMENT_TEAM=#{team_id}"
+  root = File.expand_path("..", __dir__)
+  archive = File.join(root, "build/ios/App.xcarchive")
+  build_app(
+    project: APP_PROJECT,
+    scheme: APP_SCHEME,
+    archive_path: archive,
+    clean: true,
+    skip_package_ipa: true,
+    xcargs: "DEVELOPMENT_TEAM=#{team_id} CODE_SIGNING_ALLOWED=NO",
+  )
+
+  # Export takes the entitlements from the archive's signature, so give it one
+  # that needs no certificate. Inside out: a signature seals what it contains.
+  app = File.join(archive, "Products/Applications/App.app")
+  Dir[File.join(app, "Frameworks/*")].each { |lib| sh("codesign", "--force", "--sign", "-", lib) }
+  IOS_ENTITLEMENTS.each do |part, entitlements|
+    sh("codesign", "--force", "--sign", "-", "--generate-entitlement-der",
+       "--entitlements", File.join(root, entitlements), File.expand_path(part, app))
+  end
+
+  xcargs = "-allowProvisioningUpdates"
   # On CI there is no signed-in Xcode account or local certificate, so use
   # Xcode cloud-managed signing: authenticate xcodebuild with the ASC API key
   # and let it fetch/create the distribution cert + profile. setup_ci gives the
@@ -392,12 +426,34 @@ def archive_ios
   build_app(
     project: APP_PROJECT,
     scheme: APP_SCHEME,
+    archive_path: archive,
+    skip_build_archive: true,
     export_method: "app-store",
     export_team_id: team_id,
     output_directory: "build/ios",
-    clean: true,
     xcargs: xcargs,
   )
+  verify_ios_signature!(lane_context[SharedValues::IPA_OUTPUT_PATH])
+end
+
+# Stop before the upload if export lost an entitlement: without the app group
+# the widgets show nothing, and nothing else would report it.
+def verify_ios_signature!(ipa)
+  Dir.mktmpdir do |dir|
+    sh("unzip", "-q", ipa, "-d", dir)
+    app = File.join(dir, "Payload/App.app")
+    IOS_ENTITLEMENTS.each_key do |part|
+      path = File.expand_path(part, app)
+      signer = sh("codesign -dvv #{path.shellescape} 2>&1")
+      granted = sh("codesign -d --entitlements - --xml #{path.shellescape} 2>/dev/null")
+      unless signer.include?("TeamIdentifier=#{apple_team_id}")
+        UI.user_error!("#{File.basename(path)} is not signed for the App Store")
+      end
+      unless granted.include?("group.app.tasfer")
+        UI.user_error!("#{File.basename(path)} lost its app group when it was signed")
+      end
+    end
+  end
 end
 
 platform :ios do
