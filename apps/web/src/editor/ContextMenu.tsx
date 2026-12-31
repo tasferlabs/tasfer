@@ -44,6 +44,8 @@ interface ContextMenuProps {
   collisionBoundary?: HTMLElement | null;
   container?: HTMLElement | null;
   hoveredItemId?: string | null;
+  /** Opens above the point, clear of the finger, instead of down from it. */
+  openedByTouch?: boolean;
 }
 
 interface SubmenuProps {
@@ -194,6 +196,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   collisionBoundary,
   container,
   hoveredItemId,
+  openedByTouch = false,
 }) => {
   // Keyboard highlight. Focus deliberately stays on the editor's hidden input —
   // the menu's actions (copy, formatting) act on the live editor selection — so
@@ -401,9 +404,9 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
         <Popover.Content
           ref={panelRef}
           className={cn(PANEL_CLASS, "z-50")}
-          side="top"
+          side={openedByTouch ? "top" : "bottom"}
           align="start"
-          sideOffset={5}
+          sideOffset={openedByTouch ? 5 : 1}
           collisionBoundary={collisionBoundary}
           collisionPadding={10}
           onOpenAutoFocus={(e) => e.preventDefault()}
