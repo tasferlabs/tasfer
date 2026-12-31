@@ -120,4 +120,19 @@ describe("WebRtcTopic signaling reconnect", () => {
     const [first, second] = await joins;
     expect(first).toBe(second);
   });
+
+  it("connects again when a topic is joined after it was destroyed", async () => {
+    const driver = createWebRtcNetworkDriver("wss://signaling.example", { relayOnly: true });
+    driver.setLocalId("peer-local");
+    driver.registerTopicKey(TOPIC, new Uint8Array(32).fill(7));
+
+    const topic = Uint8Array.from({ length: 32 }, () => 0xaa);
+    const joined = driver.join(topic);
+    await waitForSockets(1);
+    await vi.advanceTimersByTimeAsync(12_000);
+    await (await joined).destroy();
+
+    void driver.join(topic);
+    await waitForSockets(2);
+  });
 });
