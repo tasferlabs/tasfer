@@ -54,6 +54,7 @@ import {
 } from "../pairing";
 import { SheetHeader } from "./PageDialogShell";
 import { QRScannerView } from "./QRScannerView";
+import { useToast } from "./Toast";
 
 interface LinkDeviceDialogProps {
   open: boolean;
@@ -108,7 +109,10 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
   const restartRef = useRef<(() => void) | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryCount = useRef(0);
+  /** Goes up each time the dialog closes, so a link knows its screen is gone. */
+  const openingRef = useRef(0);
 
+  const { toast } = useToast();
   const { mutate: createLink, isPending: isCreating } = useCreateDeviceLink();
   const { mutate: acceptLink } = useAcceptDeviceLink();
 
@@ -133,12 +137,15 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
       retryCount.current = 0;
     }
     return () => {
+      openingRef.current += 1;
       if (retryTimer.current) clearTimeout(retryTimer.current);
       retryTimer.current = null;
       restartRef.current = null;
       const pending = activeInviteRef.current;
       if (pending) {
         activeInviteRef.current = null;
+        // Leaves a device whose code was accepted alone: that link goes on in
+        // the background, and `pairCallbacks` says how it ended.
         void cancelPairing(pending);
       }
     };
@@ -206,9 +213,16 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
     [clearRetry, failWith],
   );
 
-  const pairCallbacks = useCallback(
-    (): PairCallbacks => ({
+  const pairCallbacks = useCallback((): PairCallbacks => {
+    const opening = openingRef.current;
+    // Once closed, the dialog may be showing another attempt, so nothing from
+    // this one may touch its screens.
+    const closed = () => openingRef.current !== opening;
+    let accepted = false;
+
+    return {
       onConnected: () => {
+        if (closed()) return;
         // Reaching a peer proves the transport, so a later failure starts from
         // a clean budget rather than one spent getting here.
         retryCount.current = 0;
@@ -220,14 +234,18 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
           current === "enrolling" || current === "done" ? current : "connecting",
         );
       },
-      onReconnecting: () => setReconnecting(true),
-      onPeerIdentity: (peer: { name: string }) => setPeerName(peer.name),
+      onReconnecting: () => {
+        if (!closed()) setReconnecting(true);
+      },
+      onPeerIdentity: (peer: { name: string }) => {
+        if (!closed()) setPeerName(peer.name);
+      },
       onComplete: (peer: { name: string }) => {
+        accepted = true;
+        if (closed()) return;
         setPeerName((current) => current || peer.name);
         // The handshake proves the code; the side accepting one is not linked
-        // until the enrolment payload lands. Calling it done here would offer a
-        // Done button that cancels the session still owed that payload, and the
-        // device would keep neither the identity nor the spaces.
+        // until the enrolment payload lands, so it is too early to say done.
         if (flowRef.current === "enter") {
           setStep("enrolling");
           return;
@@ -236,20 +254,28 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
         refreshEverything();
       },
       onEnrolled: () => {
+        refreshEverything();
+        if (closed()) {
+          toast.success(t("device.doneTitle", "Linked"));
+          return;
+        }
         clearRetry();
         setStep("done");
-        refreshEverything();
       },
       onError: (code) => {
+        if (closed()) {
+          // Before the code was accepted, closing was a plain cancel.
+          if (accepted) toast.error(pairErrorMessage(t, code));
+          return;
+        }
         if (isTransientPairError(code)) {
           retryAttempt(code);
           return;
         }
         failWith(code);
       },
-    }),
-    [clearRetry, failWith, refreshEverything, retryAttempt],
-  );
+    };
+  }, [clearRetry, failWith, refreshEverything, retryAttempt, t, toast]);
 
   function handleShow() {
     flowRef.current = "show";
@@ -688,10 +714,18 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
         <p className="chrome-text-sm text-muted-foreground">{waitSubtitle}</p>
       </div>
       {/* A wait with no way out is the worst of the failure modes: nothing here
-          finishes on its own if the other device never comes back. */}
-      <Button variant="secondary" onClick={goBack}>
-        {t("common.cancel", "Cancel")}
-      </Button>
+          finishes on its own if the other device never comes back. Once the
+          code is accepted there is nothing left to cancel, so the way out only
+          closes the screen and linking goes on without it. */}
+      {step === "enrolling" ? (
+        <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          {t("common.close", "Close")}
+        </Button>
+      ) : (
+        <Button variant="secondary" onClick={goBack}>
+          {t("common.cancel", "Cancel")}
+        </Button>
+      )}
     </div>
   );
 

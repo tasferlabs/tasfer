@@ -185,6 +185,43 @@ describe("Replicator — pairing recovery", () => {
     expect(applyDeviceLink).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the account only between the accepted code and its arrival", async () => {
+    const { peer, replicator } = makeReplicator();
+    await replicator.startPairing({
+      invite: {
+        secret: SECRET,
+        spaceId: "__device__",
+        expiresAt: Date.now() + 60_000,
+      },
+      role: "acceptor",
+      mode: "device",
+      localPublicKey: LOCAL_PUBLIC_KEY,
+      localName: "Phone",
+      privateKey: "priv",
+      callbacks: {},
+      applyDeviceLink: vi.fn(async () => {}),
+    });
+    // Nobody has answered yet: closing the screen is a plain cancel.
+    expect(replicator.isAwaitingEnrolment(SECRET)).toBe(false);
+
+    peer.receive(hello);
+    await vi.waitFor(() =>
+      expect(replicator.isAwaitingEnrolment(SECRET)).toBe(true),
+    );
+
+    peer.receive({ type: "device-link", ...PAYLOAD });
+    await vi.waitFor(() =>
+      expect(replicator.isAwaitingEnrolment(SECRET)).toBe(false),
+    );
+  });
+
+  it("never holds a code open on the side that shows it", async () => {
+    const { peer, replicator } = await startInitiator(60_000);
+    peer.receive(hello);
+    await vi.waitFor(() => expect(peer.ofType("device-link").length).toBe(1));
+    expect(replicator.isAwaitingEnrolment(SECRET)).toBe(false);
+  });
+
   it("joins a peer's topic once when several callers connect at the same time", async () => {
     const { network, host, replicator } = makeReplicator();
     // Slow enough for the second caller to arrive while the first still joins.

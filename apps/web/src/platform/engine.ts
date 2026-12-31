@@ -120,6 +120,7 @@ interface EngineReplicator {
   }): Promise<void>;
   cancelPairing(secret?: string): Promise<void>;
   isPairingActive(secret: string): boolean;
+  isAwaitingEnrolment(secret: string): boolean;
 }
 
 // =============================================================================
@@ -2923,6 +2924,9 @@ export class Engine implements Platform {
     ): Promise<void> => this._acceptInvite(invite, callbacks),
 
     cancel: async (invite: SpaceInvite): Promise<void> => {
+      // Past this point linking finishes in the background, whatever became of
+      // the screen that started it. The code's expiry still ends it.
+      if (this.replicator?.isAwaitingEnrolment(invite.secret)) return;
       this.inviteObservers.delete(invite.secret);
       if (this.replicator) await this.replicator.cancelPairing(invite.secret);
     },
