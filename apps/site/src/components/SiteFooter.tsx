@@ -8,7 +8,7 @@ import { DISCORD_URL } from "@/lib/seo";
 
 /**
  * The site footer, shared by every page built on the mosaic system: one box
- * with the brand and the four site-wide links. Render it inside a `.lp`
+ * with the brand and the five site-wide links. Render it inside a `.lp`
  * wrapper, after the page's own boxes; its styles (`.foot`) live in the mosaic
  * section of styles/globals.css.
  *
@@ -47,6 +47,7 @@ export function SiteFooter({ brandLink = true }: { brandLink?: boolean }) {
             {t("site.footer.discord", "Discord")}
           </a>
           <Link to="/privacy">{t("site.footer.privacy", "Privacy")}</Link>
+          <Link to="/terms">{t("site.footer.terms", "Terms")}</Link>
         </nav>
       </div>
     </footer>
