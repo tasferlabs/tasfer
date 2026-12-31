@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import "./PrivacyPage.css";
 
 /** Last substantive revision of this policy. Formatted in the active locale. */
-const LAST_UPDATED = "2026-03-25";
+const LAST_UPDATED = "2026-12-31";
 
 /** The privacy policy, on the mosaic system (`.lp` in styles/globals.css): a
  *  head box with the way home and the title, the policy in an outlined
@@ -60,7 +60,7 @@ export default function PrivacyPage() {
             <p>
               {t(
                 "privacy.noCollectionDesc",
-                "Tasfer runs entirely on your device. We have no servers that receive, process, or store your content. Your documents never leave your machine unless you choose to sync with a peer.",
+                "Tasfer runs on your device, and your notes are stored there. It sends them only when you sync, and they are encrypted on the way. We keep no copy and can't read them.",
               )}
             </p>
           </li>
@@ -72,7 +72,7 @@ export default function PrivacyPage() {
             <p>
               {t(
                 "privacy.p2pSyncDesc",
-                "When you collaborate, data flows directly between devices over encrypted WebRTC connections. Our signaling relay only helps peers find each other — it never sees your content.",
+                "Your devices connect directly to each other whenever they can. Our sync server helps them find each other. When they can't connect directly, it passes the encrypted data between them, notes included. It never gets the keys, so it can't read your notes, and it doesn't store them.",
               )}
             </p>
           </li>
@@ -92,11 +92,11 @@ export default function PrivacyPage() {
             <span className="pv-num" aria-hidden="true">
               04
             </span>
-            <h2>{t("privacy.noThirdParty", "No third parties")}</h2>
+            <h2>{t("privacy.noThirdParty", "No ads or data sales")}</h2>
             <p>
               {t(
                 "privacy.noThirdPartyDesc",
-                "There is no data to share because there is no data to collect. No advertising, no partnerships, no data brokers.",
+                "We show no ads, work with no data brokers and never sell your data.",
               )}
             </p>
           </li>
@@ -109,6 +109,20 @@ export default function PrivacyPage() {
               {t(
                 "privacy.openSourceDesc",
                 "Don't take our word for it. The entire codebase is open source — you can verify every claim on this page yourself.",
+              )}
+            </p>
+          </li>
+          {/* Last, so 01–05 keep matching the numbered preview image
+              (scripts/generate-og.mjs). */}
+          <li className="pv-item" id="ip-address">
+            <span className="pv-num" aria-hidden="true">
+              06
+            </span>
+            <h2>{t("privacy.ipAddress", "Who can see your IP address")}</h2>
+            <p>
+              {t(
+                "privacy.ipAddressDesc",
+                "Any service you connect to online can see your IP address. Cloudflare runs our sync server, so it can see yours when you sync, but not what you write. Google can see it if Tasfer uses Google's server to help your devices connect. The devices you sync with can see it too. So can Cloudflare and Vercel when you use our website or the web app, GitHub when Tasfer checks for updates, and jsDelivr or unpkg when you download a spelling dictionary. We don't save IP addresses ourselves.",
               )}
             </p>
           </li>
