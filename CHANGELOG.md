@@ -2,7 +2,17 @@
 
 - Security fixes in the parts Tasfer is built on. On iPhone and Android, a link you tap can no longer open a harmful page inside the app
 - The phone fix needs the new version from the store
+- Tasfer fits the iPhone Duo. Held open sideways, a note keeps its text off the fold, and closing or opening the phone no longer hides lines behind the keyboard. This needs the new version from the App Store
 - Linking a new device no longer makes the two drop each other, and after a cancel you can enter the same code again
+- Linking goes on when you close its screen, and a message says when it is done
+- When two devices have different names, linking asks which one to keep. Update both devices first
+- Inviting or linking someone again starts their sync again if you had paused it
+- A change to a space that was cut off halfway is finished the next time Tasfer opens, and members who went missing that way come back
+- Moving or deleting by word takes one press, also past spaces, punctuation and formulas
+- On the web, the right-click menu opens at the pointer
+- On iPhone, the round handles for moving the caret and the selection stay when a mouse or trackpad is connected
+- In a browser, "Protect your notes" shows iPhone and iPad users the App Store app, and the steps that match their version of Safari
+- The `tasfer` CLI installs with Homebrew, `tasfer update --auto on` keeps it up to date, and it connects directly to your devices again
 - An open note uses less battery when nothing is happening
 - Bug fixes and other UI changes
 
