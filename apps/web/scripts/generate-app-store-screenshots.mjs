@@ -22,14 +22,22 @@ const webRoot = join(repo, "apps", "web");
 const { chromium } = createRequire(
   join(webRoot, "skills", "run-web", "package.json"),
 )("playwright");
-const sourceDir = join(repo, "fastlane", "screenshots", "source");
+// `--duo` draws the iPhone Duo pictures instead. Their screens are captured in
+// the simulator, because the Duo's sizes and status bar exist only there.
+const duo = process.argv.includes("--duo");
+const screenshotsDir = join(
+  repo,
+  "fastlane",
+  duo ? "screenshots-duo" : "screenshots",
+);
+const sourceDir = join(screenshotsDir, "source");
 const pwaOutputDir = join(webRoot, "public", "screenshots");
-const outputDir = join(repo, "fastlane", "screenshots", "en-US");
+const outputDir = join(screenshotsDir, "en-US");
 const seedScript = join(webRoot, "scripts", "seed-shoot.mjs");
 const fontDir = join(webRoot, "node_modules", "@fontsource");
 const rawDir = "/tmp/tasfer-app-store-raw";
 const baseUrl = process.env.URL || "http://127.0.0.1:4000";
-const skipCapture = process.argv.includes("--skip-capture");
+const skipCapture = duo || process.argv.includes("--skip-capture");
 
 const pwaOutputs = {
   "01-notes-stay-yours.png": "pwa-mobile-light.png",
@@ -81,15 +89,24 @@ if (!skipCapture) {
 const dataUrl = async (path, type) =>
   `data:${type};base64,${(await readFile(path)).toString("base64")}`;
 
-const sourceNames = {
-  lightRoadmap: "mobile-light-roadmap.png",
-  lightMeetings: "mobile-light-meetings.png",
-  darkPhysics: "mobile-dark-physics.png",
-  darkRoadmap: "mobile-dark-roadmap.png",
-  sidebar: "mobile-sidebar.png",
-  desktopLight: "desktop-light-roadmap.png",
-  desktopDark: "desktop-dark-physics.png",
-};
+const sourceNames = duo
+  ? {
+      openNotes: "open-light-roadmap.png",
+      openWeek: "open-light-week.png",
+      openMath: "open-dark-physics.png",
+      closedNotes: "closed-light-roadmap.png",
+      closedMath: "closed-dark-physics.png",
+      closedSpaces: "closed-light-spaces.png",
+    }
+  : {
+      lightRoadmap: "mobile-light-roadmap.png",
+      lightMeetings: "mobile-light-meetings.png",
+      darkPhysics: "mobile-dark-physics.png",
+      darkRoadmap: "mobile-dark-roadmap.png",
+      sidebar: "mobile-sidebar.png",
+      desktopLight: "desktop-light-roadmap.png",
+      desktopDark: "desktop-dark-physics.png",
+    };
 const sources = Object.fromEntries(
   await Promise.all(
     Object.entries(sourceNames).map(async ([name, file]) => [
@@ -310,6 +327,129 @@ const ipadHtml = (shot, theme) => `<!doctype html><html><head><meta charset="utf
   <div class="win"><img src="${sources[shot.source]}" alt=""></div>
 </body></html>`;
 
+// The iPhone Duo in the same metal as the iPhone above. --u is one point of the
+// app on its screen; the screen's corners are the ones iOS reports for it.
+const duoCss = (theme) => `
+  .duo {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    padding: calc(4 * var(--u));
+    background: linear-gradient(135deg, #ededf0 0, #9a9ba0 22%, #d8d9dd 48%, #85868b 76%, #d0d1d5 100%);
+    box-shadow:
+      0 0 0 1px #4b4c50,
+      0 60px 140px rgb(0 0 0 / ${theme.drop});
+  }
+  .duo .bezel { padding: calc(8 * var(--u)); background: #000; }
+  .duo .screen {
+    position: relative;
+    width: calc(var(--w) * var(--u));
+    height: calc(var(--h) * var(--u));
+    overflow: hidden;
+  }
+  .duo img { display: block; width: 100%; height: 100%; }
+`;
+
+// Closed: the left edge is the spine, so its corners are almost square.
+const duoClosedHtml = (shot, theme) => `<!doctype html><html><head><meta charset="utf-8"><style>
+  ${baseCss(theme, 1398, 2034)}
+  ${duoCss(theme)}
+  .copy { position: absolute; left: 110px; right: 110px; top: 88px; }
+  h1 { margin-top: 32px; font-size: 92px; }
+  .duo {
+    --w: 466; --h: 678; --u: 2.1px;
+    top: 432px;
+    border-radius: calc(16 * var(--u)) calc(71 * var(--u)) calc(71 * var(--u)) calc(16 * var(--u));
+  }
+  .bezel { border-radius: calc(12 * var(--u)) calc(67 * var(--u)) calc(67 * var(--u)) calc(12 * var(--u)); }
+  .screen { border-radius: calc(8 * var(--u)) calc(59 * var(--u)) calc(59 * var(--u)) calc(8 * var(--u)); }
+</style></head><body>
+  <div class="dots"></div>
+  <div class="copy">
+    <div class="eyebrow">${escapeHtml(shot.eyebrow)}</div>
+    <h1>${shot.title.map(escapeHtml).join("<br>")}</h1>
+  </div>
+  <div class="duo"><div class="bezel"><div class="screen">
+    <img src="${sources[shot.source]}" alt="">
+  </div></div></div>
+</body></html>`;
+
+// Open, held sideways, with a trace of the crease down the middle.
+const duoOpenHtml = (shot, theme) => `<!doctype html><html><head><meta charset="utf-8"><style>
+  ${baseCss(theme, 2853, 2007)}
+  ${duoCss(theme)}
+  .copy { position: absolute; left: 0; right: 0; top: 88px; text-align: center; }
+  h1 { margin-top: 36px; }
+  .duo { --w: 951; --h: 669; --u: 2.26px; top: 352px; border-radius: calc(67 * var(--u)); }
+  .bezel { border-radius: calc(63 * var(--u)); }
+  .screen { border-radius: calc(55 * var(--u)); }
+  .screen::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 50%;
+    width: calc(26 * var(--u));
+    translate: -50% 0;
+    background: linear-gradient(90deg, transparent, rgb(128 128 128 / 0.13) 46%, rgb(255 255 255 / 0.06) 54%, transparent);
+  }
+</style></head><body>
+  <div class="dots"></div>
+  <div class="copy">
+    <div class="eyebrow">${escapeHtml(shot.eyebrow)}</div>
+    <h1>${escapeHtml(shot.title)}</h1>
+  </div>
+  <div class="duo"><div class="bezel"><div class="screen">
+    <img src="${sources[shot.source]}" alt="">
+  </div></div></div>
+</body></html>`;
+
+const duoOpenShots = [
+  {
+    file: "open-01-notes-stay-yours.png",
+    source: "openNotes",
+    theme: "light",
+    eyebrow: "Private by design",
+    title: "Notes that stay yours.",
+  },
+  {
+    file: "open-02-see-the-whole-week.png",
+    source: "openWeek",
+    theme: "light",
+    eyebrow: "One calm canvas",
+    title: "See the whole week.",
+  },
+  {
+    file: "open-03-beautiful-math.png",
+    source: "openMath",
+    theme: "dark",
+    eyebrow: "Math, without friction",
+    title: "Beautiful math, inline.",
+  },
+];
+
+const duoClosedShots = [
+  {
+    file: "closed-01-notes-stay-yours.png",
+    source: "closedNotes",
+    theme: "light",
+    eyebrow: "Tasfer",
+    title: ["Notes that", "stay yours."],
+  },
+  {
+    file: "closed-02-every-page-in-reach.png",
+    source: "closedSpaces",
+    theme: "light",
+    eyebrow: "Stay organised",
+    title: ["Every page.", "In reach."],
+  },
+  {
+    file: "closed-03-beautiful-math.png",
+    source: "closedMath",
+    theme: "dark",
+    eyebrow: "Math, without friction",
+    title: ["Beautiful math,", "inline."],
+  },
+];
+
 const shots = [
   {
     file: "01-notes-stay-yours.png",
@@ -409,8 +549,15 @@ async function render(shot, html, width, height) {
 }
 
 try {
-  for (const shot of shots) await render(shot, phoneHtml, 1290, 2796);
-  for (const shot of ipadShots) await render(shot, ipadHtml, 2732, 2048);
+  if (duo) {
+    for (const shot of duoOpenShots)
+      await render(shot, duoOpenHtml, 2853, 2007);
+    for (const shot of duoClosedShots)
+      await render(shot, duoClosedHtml, 1398, 2034);
+  } else {
+    for (const shot of shots) await render(shot, phoneHtml, 1290, 2796);
+    for (const shot of ipadShots) await render(shot, ipadHtml, 2732, 2048);
+  }
 } finally {
   await browser.close();
 }
