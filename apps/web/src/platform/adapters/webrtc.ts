@@ -1783,6 +1783,11 @@ class WebRtcNetworkDriver implements NetworkDriver, TurnCredentialManager {
     invariant(rawKey, `NetworkDriver: registerTopicKey() must be called before join(${hex.slice(0, 8)}…)`);
     const encKey = await deriveAesKey(rawKey, `tasfer-signal:${hex}`);
 
+    // Another join() may have built this topic while the key was derived. Two
+    // sockets under one peerId evict each other on the server, over and over.
+    const joined = this.topics.get(hex);
+    if (joined) return joined;
+
     // TURN credentials are requested once the topic's socket opens (see
     // socketOpened); `peers` handling gates on the response so first
     // connections are built relay-capable.

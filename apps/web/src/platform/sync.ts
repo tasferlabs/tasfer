@@ -718,6 +718,9 @@ export class Replicator {
     { topic: NetworkTopic; remotePubKey: string }
   >();
 
+  /** Joins still in flight, keyed by topic hex. See {@link connectToPeer}. */
+  private connecting = new Map<string, Promise<void>>();
+
   /** Connected peers, keyed by public key */
   private peers = new Map<string, PeerConnection>();
 
@@ -1614,14 +1617,26 @@ export class Replicator {
         session.callbacks.onReconnecting?.();
       });
 
-      peer.onMessage(async (data) => {
+      // One message at a time. Each side sends both a hello and an ack, so
+      // handling them at once would run the handshake twice, and an enrolment
+      // payload sent twice would be adopted twice at the same time.
+      let queue: Promise<void> = Promise.resolve();
+      peer.onMessage((data) => {
         const msg = decode(data);
-        if (!msg || session.completed) return;
-        if (msg.type === "pair-hello" || msg.type === "pair-ack") {
-          await this.handlePairingMessage(peer, msg, session);
-        } else if (msg.type === "device-link") {
-          await this.handleDeviceLink(msg, session);
-        }
+        if (!msg) return;
+        queue = queue
+          .then(async () => {
+            if (session.completed) return;
+            if (msg.type === "pair-hello" || msg.type === "pair-ack") {
+              await this.handlePairingMessage(peer, msg, session);
+            } else if (msg.type === "device-link") {
+              await this.handleDeviceLink(msg, session);
+            }
+          })
+          .catch((e) => {
+            const detail = e instanceof Error ? e.message : String(e);
+            console.error(`[Sync] pairing message failed: ${detail}`);
+          });
       });
 
       this.sendPairHello(peer, session);
@@ -1679,6 +1694,21 @@ export class Replicator {
     const topicHex = await computePeerTopic(this.localPublicKey, remotePubKey);
 
     if (this.topics.has(topicHex)) return;
+    // Linking a device reaches here from several places at once, and joining
+    // takes a network round trip. Later callers share the first one's join.
+    const pending = this.connecting.get(topicHex);
+    if (pending) return pending;
+    const connect = this.joinPeerTopic(topicHex, remotePubKey).finally(() => {
+      this.connecting.delete(topicHex);
+    });
+    this.connecting.set(topicHex, connect);
+    return connect;
+  }
+
+  private async joinPeerTopic(
+    topicHex: string,
+    remotePubKey: string,
+  ): Promise<void> {
     console.log(
       `[Sync] joining topic=${topicHex} for peer=${remotePubKey.slice(0, 8)}`,
     );
@@ -2603,9 +2633,14 @@ export class Replicator {
     // Already paired (multi-peer mode): the handshake does not repeat, but a
     // device that dropped before its enrolment payload landed says hello again
     // on reconnect, and it is the only thing it is still waiting for. Sent
-    // after the proof check above, never on the peer's word alone.
+    // after the proof check above, never on the peer's word alone. An ack only
+    // answers our own hello and asks for nothing, so it gets no second copy.
     if (alreadyPaired) {
-      if (session.mode === "device" && session.role === "initiator") {
+      if (
+        msg.type === "pair-hello" &&
+        session.mode === "device" &&
+        session.role === "initiator"
+      ) {
         await this.sendDeviceLink(peer, msg.publicKey, session);
         session.callbacks.onHandover?.();
       }
