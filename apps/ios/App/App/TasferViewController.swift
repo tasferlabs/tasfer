@@ -55,6 +55,53 @@ class TasferViewController: CAPBridgeViewController {
             })
     }
 
+    /// The inset last posted to the web app.
+    private var postedKeyboardInset: CGFloat = 0
+
+    /// The pending check of that inset; a newer notification replaces it.
+    private var keyboardInsetCheck: DispatchWorkItem?
+
+    /// Look at the keyboard again once it has stopped moving, and correct the
+    /// posted inset if it is not what is really covered.
+    ///
+    /// Opening or closing an iPhone Duo moves the keyboard to the other screen,
+    /// shown or not, and announces frames that belong to the size being left: a
+    /// hidden keyboard then measures as one covering part of the page, and
+    /// nothing would ever close it again, and a shown one measures as only its
+    /// toolbar. The layout guide follows the real keyboard; without one it rests
+    /// on the bottom safe area.
+    private func scheduleKeyboardInsetCheck(after duration: Double) {
+        keyboardInsetCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in self?.checkKeyboardInset() }
+        keyboardInsetCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.3, execute: check)
+    }
+
+    private func checkKeyboardInset() {
+        guard let webView = webView else { return }
+        var inset: CGFloat = 0
+        let bar = webView.tasferKeyboardAccessory
+        if webView.tasferAccessoryEnabled, bar.window != nil {
+            // Typing in a note: the guide leaves out the toolbar above the
+            // keyboard, so measure from the toolbar itself.
+            let top = bar.convert(bar.bounds, to: webView as UICoordinateSpace).minY
+            inset = webView.bounds.maxY - top
+            guard inset > 0, inset < webView.bounds.height else { return }
+        } else {
+            // A field with the plain keyboard keeps what the notifications said.
+            // Focus says nothing here: it stays on a note whose keyboard is
+            // closed.
+            let covered = view.bounds.maxY - view.keyboardLayoutGuide.layoutFrame.minY
+            guard covered <= view.safeAreaInsets.bottom + 0.5 else { return }
+        }
+        guard abs(inset - postedKeyboardInset) > 1 else { return }
+        postedKeyboardInset = inset
+        webView.evaluateJavaScript(
+            "window.postMessage({ type: 'keyboard-height-changed', "
+                + "height: \(Int(inset.rounded())), isOpen: \(inset > 0) }, '*')",
+            completionHandler: nil)
+    }
+
     private func postKeyboardInset(from note: Notification, closing: Bool) {
         guard let webView = webView else { return }
 
@@ -71,6 +118,11 @@ class TasferViewController: CAPBridgeViewController {
             let frameInWebView = webView.convert(endFrame, from: nil)
             inset = max(0, webView.bounds.maxY - frameInWebView.minY)
         }
+
+        postedKeyboardInset = inset
+        scheduleKeyboardInsetCheck(
+            after: (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey]
+                as? NSNumber)?.doubleValue ?? 0)
 
         let isOpen = inset > 0
         let js =
