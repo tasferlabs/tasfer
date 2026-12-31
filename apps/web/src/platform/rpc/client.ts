@@ -90,7 +90,9 @@ export function createPlatformClient(
         break;
       }
       case "cb": {
-        cbTables.get(msg.handle)?.[msg.key]?.(...msg.args);
+        const cb = cbTables.get(msg.handle)?.[msg.key];
+        if (msg.replyId === undefined) cb?.(...msg.args);
+        else void replyToCallback(msg.replyId, async () => cb?.(...msg.args));
         break;
       }
       case "staleBuild": {
@@ -104,6 +106,19 @@ export function createPlatformClient(
     }
   };
   port.start?.();
+
+  async function replyToCallback(
+    replyId: number,
+    run: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      const result = await run();
+      port.postMessage({ t: "cbReturn", replyId, ok: true, result });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      port.postMessage({ t: "cbReturn", replyId, ok: false, error });
+    }
+  }
 
   function call(
     ns: string,

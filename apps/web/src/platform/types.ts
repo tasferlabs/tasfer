@@ -685,7 +685,29 @@ export interface PairCallbacks {
    * finish: flush before shutting it down.
    */
   onHandover?: () => void;
+  /**
+   * Device linking, accepting side: the two devices go by different names, and
+   * a linked person has one. Asked before this device answers the code, so
+   * nothing has been shared or merged yet and cancelling leaves both devices as
+   * they were. Left out, the name of the device that showed the code wins.
+   */
+  onChooseName?: (choice: LinkNameChoice) => Promise<"theirs" | "mine">;
   onError?: (error: PairError) => void;
+}
+
+/** A person's display name and photo, as one device holds them. */
+export interface LinkProfile {
+  name: string;
+  /** Content hash of the photo; null without one. */
+  avatar: string | null;
+}
+
+/** The two profiles a device link has to settle between. */
+export interface LinkNameChoice {
+  /** On the device that showed the code. */
+  theirs: LinkProfile;
+  /** On this device. */
+  mine: LinkProfile;
 }
 
 // =============================================================================

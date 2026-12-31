@@ -47,6 +47,12 @@ export function servePlatform(
   const subUnsubs = new Map<number, () => void>();
   /** Live callbackMethod handles; bounds proxied-callback fires. */
   const cbHandles = new Set<number>();
+  /** Callbacks the engine is waiting on the client to answer. */
+  const cbReplies = new Map<
+    number,
+    { resolve: (v: unknown) => void; reject: (e: Error) => void }
+  >();
+  let nextReplyId = 1;
 
   port.onmessage = (e: MessageEvent) => {
     const msg = e.data as ClientToServer;
@@ -67,6 +73,13 @@ export function servePlatform(
       case "releaseCb":
         cbHandles.delete(msg.handle);
         break;
+      case "cbReturn": {
+        const reply = cbReplies.get(msg.replyId);
+        cbReplies.delete(msg.replyId);
+        if (msg.ok) reply?.resolve(msg.result);
+        else reply?.reject(new Error(msg.error ?? "RPC error"));
+        break;
+      }
       case "close":
         teardown();
         hooks?.onClose?.();
@@ -99,7 +112,11 @@ export function servePlatform(
       if (desc?.kind === "callbackMethod" && msg.cbHandle != null) {
         cbHandles.add(msg.cbHandle);
         args = msg.args.slice();
-        args[desc.cbArg!] = buildCallbackObject(msg.cbHandle, msg.cbKeys ?? []);
+        args[desc.cbArg!] = buildCallbackObject(
+          msg.cbHandle,
+          msg.cbKeys ?? [],
+          desc.cbReplies ?? [],
+        );
       }
 
       const result = await target.apply(ns[msg.ns], args);
@@ -147,9 +164,23 @@ export function servePlatform(
   function buildCallbackObject(
     handle: number,
     keys: string[],
+    replyKeys: string[],
   ): Record<string, AnyFn> {
     const obj: Record<string, AnyFn> = {};
     for (const key of keys) {
+      if (replyKeys.includes(key)) {
+        obj[key] = (...args: unknown[]) =>
+          new Promise((resolve, reject) => {
+            if (!cbHandles.has(handle)) {
+              reject(new Error("The caller is gone"));
+              return;
+            }
+            const replyId = nextReplyId++;
+            cbReplies.set(replyId, { resolve, reject });
+            port.postMessage({ t: "cb", handle, key, args, replyId });
+          });
+        continue;
+      }
       obj[key] = (...args: unknown[]) => {
         if (cbHandles.has(handle)) {
           port.postMessage({ t: "cb", handle, key, args });
@@ -169,6 +200,11 @@ export function servePlatform(
     }
     subUnsubs.clear();
     cbHandles.clear();
+    // Nobody is left to answer. The engine must not take silence for a choice.
+    for (const reply of cbReplies.values()) {
+      reply.reject(new Error("The caller is gone"));
+    }
+    cbReplies.clear();
   }
 
   return teardown;

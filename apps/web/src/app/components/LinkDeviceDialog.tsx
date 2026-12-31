@@ -52,6 +52,7 @@ import {
   pairErrorMessage,
   pairRetryDelay,
 } from "../pairing";
+import { LinkNameDialog, useLinkNameQuestion } from "./LinkNameDialog";
 import { SheetHeader } from "./PageDialogShell";
 import { QRScannerView } from "./QRScannerView";
 import { useToast } from "./Toast";
@@ -113,6 +114,12 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
   const openingRef = useRef(0);
 
   const { toast } = useToast();
+  const {
+    question: nameQuestion,
+    ask: askName,
+    answer: answerName,
+    dismiss: dismissName,
+  } = useLinkNameQuestion();
   const { mutate: createLink, isPending: isCreating } = useCreateDeviceLink();
   const { mutate: acceptLink } = useAcceptDeviceLink();
 
@@ -141,6 +148,7 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
       if (retryTimer.current) clearTimeout(retryTimer.current);
       retryTimer.current = null;
       restartRef.current = null;
+      dismissName();
       const pending = activeInviteRef.current;
       if (pending) {
         activeInviteRef.current = null;
@@ -181,10 +189,11 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
       if (stepRef.current === "done") return;
       clearRetry();
       setReconnecting(false);
+      dismissName();
       setStep(flowRef.current);
       setErrorMsg(pairErrorMessage(t, code));
     },
-    [clearRetry, t],
+    [clearRetry, dismissName, t],
   );
 
   /**
@@ -339,7 +348,10 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
     // dialog would sit on the spinner for good.
     const attempt = () => {
       acceptLink(
-        { invite: decoded, callbacks: pairCallbacks() },
+        {
+          invite: decoded,
+          callbacks: { ...pairCallbacks(), onChooseName: askName(decoded) },
+        },
         { onError: () => retryAttempt("network") },
       );
     };
@@ -773,6 +785,16 @@ export function LinkDeviceDialog({ open, onOpenChange }: LinkDeviceDialogProps) 
       {step === "done" && doneStep}
     </>
   );
+
+  if (open && nameQuestion) {
+    return (
+      <LinkNameDialog
+        question={nameQuestion}
+        onAnswer={answerName}
+        onCancel={() => void handleOpenChange(false)}
+      />
+    );
+  }
 
   if (isMobile) {
     return (
