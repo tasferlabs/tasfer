@@ -2,6 +2,7 @@
 
 import { Link } from "@/components/Link";
 import BrandMark from "@/components/BrandMark";
+import { Operator } from "@/components/Operator";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useTranslation } from "react-i18next";
 import "../PrivacyPage/PrivacyPage.css";
@@ -127,6 +128,7 @@ export default function TermsPage() {
               </li>
             ))}
           </ol>
+          <Operator />
           <p className="pv-contact">
             {t(
               "terms.contact",

@@ -2,6 +2,7 @@
 
 import { Link } from "@/components/Link";
 import BrandMark from "@/components/BrandMark";
+import { Operator } from "@/components/Operator";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useTranslation } from "react-i18next";
 import { ANDROID_TEST_OPEN } from "@/lib/androidTest";
@@ -143,6 +144,7 @@ export default function PrivacyPage() {
             </li>
           )}
           </ol>
+          <Operator />
           <p className="pv-contact">
             {t("privacy.contact", "Questions? Reach out at")}{" "}
             <a href="mailto:hi@tasfer.app">hi@tasfer.app</a>

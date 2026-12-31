@@ -690,6 +690,8 @@
   "terms.changes": "Changes to these terms",
   "terms.changesDesc": "If we change these terms, we update this page and its date. We also announce important changes in Tasfer's release notes.",
   "terms.contact": "Questions, complaints or a legal request? Write to us in English at",
+  "legal.operator": "Tasfer is run by {{name}}, a sole trader in Sweden. That is who “we” means on this page.",
+  "legal.address": "Address",
   "terms.metadata.title": "Terms of use",
   "terms.metadata.description": "The few rules for using Tasfer: your notes are yours, keep a backup, and use the sync server fairly.",
   "settings.appearanceKw": "appearance",
