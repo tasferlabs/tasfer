@@ -26,7 +26,7 @@ fastlane/test_output
 # Store-native release-note copies are generated from fastlane/release_notes/.
 # The permanent App Store listing under fastlane/metadata/ is version-controlled.
 fastlane/metadata/*/release_notes.txt
-fastlane/metadata/android/
+fastlane/metadata/android/*/changelogs/
 build/ios/
 fastlane/screenshots/source/*.png
 

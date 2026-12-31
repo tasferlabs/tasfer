@@ -10,6 +10,13 @@
 #     assets/capacitor.plugins.json, which are loaded by name) are kept by the
 #     consumer rules @capacitor/android ships.
 
+# Capacitor reads a plugin's permissions from its @CapacitorPlugin annotation at
+# run time. Its own rules keep the plugins but not the annotation types, so R8
+# drops them, and the first permission check (reminders make one at launch)
+# crashes the app. Only a release build shows it.
+-keep @interface com.getcapacitor.annotation.** { *; }
+-keep @interface com.getcapacitor.PluginMethod { *; }
+
 # PdfRenderer subclasses PrintDocumentAdapter's result callbacks through a shim
 # declared in the framework's own android.print package, because their
 # constructors are package-private. That hierarchy is unusual enough that it is

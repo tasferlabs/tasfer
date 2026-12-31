@@ -1,0 +1,25 @@
+Write, plan and work together without handing your documents to a cloud service.
+
+Tasfer is a local-first editor for notes, tasks, structured writing and mathematics, with a calendar built in. Your documents stay on your device and work offline. There is no account and nothing to sign up for.
+
+WRITE YOUR WAY
+• Paragraphs, headings, lists, tasks, tables, code, images and links
+• Bold, italic, strikethrough and inline code
+• LaTeX equations, inline or on their own line
+• Right-to-left and mixed-direction text that behaves as it should
+
+PLAN YOUR DAYS
+• Events and tasks on a calendar, one-off or repeating
+• An agenda of what is coming up
+• Reminders before an event, private to you even in a shared space
+
+PRIVATE BY DESIGN
+• Documents are stored on your device
+• No analytics, no ads, no trackers
+• No account and no central document server
+• Import and export your work whenever you choose
+
+WORK TOGETHER DIRECTLY
+Pair the devices you trust and edit together over encrypted peer-to-peer connections. A small relay helps devices find each other. It cannot read the contents of your documents and does not store them.
+
+Tasfer is open source, so you can check how it handles your data instead of taking our word for it.

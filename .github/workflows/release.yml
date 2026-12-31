@@ -46,6 +46,12 @@ name: Release
 # review (RELEASE_CONFIRM=yes below). "beta" goes to TestFlight / Play open
 # testing. "closed" is Play closed testing.
 #
+# Google Play: use "closed" until Google grants the app production access;
+# "release" fails before that. When fastlane/release_notes/android/ has files,
+# Play gets those notes instead of the shared ones, so update or delete them
+# too. Play takes each version once: 0.4.0 went up by hand, so the first
+# release from here needs a higher appVersion.
+#
 # App Store screenshots: tick it only when fastlane/screenshots changed, and
 # only with iOS = release. They go up before the build, and a doubled slot
 # stops the iOS job before anything is submitted.
@@ -106,16 +112,15 @@ on:
         description: "npm: log what npm does, including the OIDC exchange"
         type: boolean
         default: false
-      # Android is off — uncomment these with the `android` job.
-      # android:
-      #   description: "Google Play: closed = closed testing; beta = open testing; release = submit for review"
-      #   type: choice
-      #   options: [none, closed, beta, release]
-      #   default: none
-      # play_closed_track:
-      #   description: "Play closed-testing track name (android = closed only; blank = alpha)"
-      #   type: string
-      #   default: ""
+      android:
+        description: "Google Play: closed = closed testing; beta = open testing; release = submit for review"
+        type: choice
+        options: [none, closed, beta, release]
+        default: none
+      play_closed_track:
+        description: "Play closed-testing track name (android = closed only; blank = alpha)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -798,68 +803,91 @@ jobs:
           gh release upload "$tag" "$out/mobile-bundle.json" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
-  # Android is off. Uncomment this job together with the `android` and
-  # `play_closed_track` inputs.
-  # android:
-  #   needs: main-only
-  #   if: inputs.android != 'none'
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #
-  #     - uses: actions/setup-node@v7
-  #       with:
-  #         node-version-file: .node-version
-  #         cache: npm
-  #         cache-dependency-path: |
-  #           apps/web/package-lock.json
-  #           packages/*/package-lock.json
-  #
-  #     - uses: actions/setup-java@v5
-  #       with:
-  #         distribution: temurin
-  #         java-version: 21
-  #
-  #     - uses: ruby/setup-ruby@v1
-  #       with:
-  #         bundler-cache: true
-  #
-  #     # web's postinstall also installs the source-aliased packages/*;
-  #     # the Gradle preBuild task then builds + syncs the web bundle itself.
-  #     - name: Install web dependencies
-  #       working-directory: apps/web
-  #       run: npm ci
-  #
-  #     # capacitor-cordova-android-plugins is gitignored and must exist before
-  #     # Gradle configuration; the in-build sync only runs `cap copy`. The empty
-  #     # assets/public placeholder stops `cap update` from running a full copy,
-  #     # which would need the web bundle the Gradle build hasn't built yet.
-  #     - name: Generate Capacitor Android project
-  #       working-directory: apps/web
-  #       run: |
-  #         mkdir -p ../android/app/src/main/assets/public
-  #         npx cap update android
-  #
-  #     - name: Write signing keys
-  #       env:
-  #         ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-  #         ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-  #         ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-  #         ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-  #         PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
-  #       run: |
-  #         printf '%s' "$ANDROID_KEYSTORE" | base64 -d > apps/android/app/upload-keystore.jks
-  #         cat > apps/android/keystore.properties <<EOF
-  #         storeFile=app/upload-keystore.jks
-  #         storePassword=$ANDROID_KEYSTORE_PASSWORD
-  #         keyAlias=$ANDROID_KEY_ALIAS
-  #         keyPassword=$ANDROID_KEY_PASSWORD
-  #         EOF
-  #         printf '%s' "$PLAY_JSON_KEY" > "$RUNNER_TEMP/play-key.json"
-  #
-  #     - name: Build and upload
-  #       env:
-  #         PLAY_JSON_KEY_PATH: ${{ runner.temp }}/play-key.json
-  #         PLAY_CLOSED_TRACK: ${{ inputs.play_closed_track }}
-  #         RELEASE_CONFIRM: yes
-  #       run: bundle exec fastlane android ${{ inputs.android }}
+  # Setup and the secrets it needs: fastlane/metadata/README.md.
+  android:
+    needs: main-only
+    if: inputs.android != 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # First, so a missing secret stops the job in seconds, not after a build
+      # that came out unsigned.
+      - name: Check the signing and Play secrets
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
+        run: |
+          for name in ANDROID_KEYSTORE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD PLAY_JSON_KEY; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::$name is missing from GitHub Actions repository secrets"
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            packages/*/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      # web's postinstall also installs the source-aliased packages/*;
+      # the Gradle preBuild task then builds + syncs the web bundle itself.
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      # capacitor-cordova-android-plugins is gitignored and must exist before
+      # Gradle configuration; the in-build sync only runs `cap copy`. The empty
+      # assets/public placeholder stops `cap update` from running a full copy,
+      # which would need the web bundle the Gradle build hasn't built yet.
+      - name: Generate Capacitor Android project
+        working-directory: apps/web
+        run: |
+          mkdir -p ../android/app/src/main/assets/public
+          npx cap update android
+
+      - name: Write signing keys
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE" | base64 -d > apps/android/app/upload-keystore.jks
+          # A wrong password or alias would otherwise fail only when signing,
+          # at the end of the build.
+          if ! keytool -list -keystore apps/android/app/upload-keystore.jks \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
+            echo "::error::The Android upload key does not open with ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS"
+            exit 1
+          fi
+          cat > apps/android/keystore.properties <<EOF
+          storeFile=app/upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+          printf '%s' "$PLAY_JSON_KEY" > "$RUNNER_TEMP/play-key.json"
+
+      - name: Build and upload
+        env:
+          PLAY_JSON_KEY_PATH: ${{ runner.temp }}/play-key.json
+          PLAY_CLOSED_TRACK: ${{ inputs.play_closed_track }}
+          RELEASE_CONFIRM: yes
+        run: bundle exec fastlane android ${{ inputs.android }}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resources the app looks up by name at run time. Resource shrinking cannot
+     see those lookups and drops them from release builds.
+     ic_stat_tasfer: the reminder icon, named in apps/web/capacitor.config.js. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_tasfer" />
