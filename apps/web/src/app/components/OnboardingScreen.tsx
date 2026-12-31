@@ -40,6 +40,7 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 import useMobileLayout from "../hooks/useMobileLayout";
 import { decodeInvite, isDeviceLink, isInviteExpired } from "../inviteCode";
+import { LinkNameDialog, useLinkNameQuestion } from "./LinkNameDialog";
 import {
   MAX_PAIR_RETRIES,
   isTransientPairError,
@@ -343,6 +344,12 @@ function LinkExistingStep({
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryCount = useRef(0);
 
+  const {
+    question: nameQuestion,
+    ask: askName,
+    answer: answerName,
+    dismiss: dismissName,
+  } = useLinkNameQuestion();
   const { mutate: acceptDeviceLink } = useAcceptDeviceLink();
 
   function failLink(code: string) {
@@ -352,6 +359,7 @@ function LinkExistingStep({
     if (retryTimer.current) clearTimeout(retryTimer.current);
     retryTimer.current = null;
     setReconnecting(false);
+    dismissName();
     setStatus("error");
     setErrorMsg(pairErrorMessage(t, code));
   }
@@ -386,6 +394,7 @@ function LinkExistingStep({
             setReconnecting(false);
           },
           onReconnecting: () => setReconnecting(true),
+          onChooseName: askName(invite),
           onComplete: () => {
             activeInviteRef.current = null;
             setReconnecting(false);
@@ -456,6 +465,14 @@ function LinkExistingStep({
     };
   }, []);
 
+  function cancelLink() {
+    cancelActiveLink();
+    dismissName();
+    setReconnecting(false);
+    setStatus("input");
+    setErrorMsg("");
+  }
+
   function handleScan(data: string) {
     setCamera(false);
     setCode(data.trim());
@@ -485,16 +502,18 @@ function LinkExistingStep({
           <Button
             variant="secondary"
             className="ob-btn-status"
-            onClick={() => {
-              cancelActiveLink();
-              setReconnecting(false);
-              setStatus("input");
-              setErrorMsg("");
-            }}
+            onClick={cancelLink}
           >
             {t("common.cancel", "Cancel")}
           </Button>
         </div>
+        {nameQuestion && (
+          <LinkNameDialog
+            question={nameQuestion}
+            onAnswer={answerName}
+            onCancel={cancelLink}
+          />
+        )}
       </div>
     );
   }

@@ -222,6 +222,79 @@ describe("Replicator — pairing recovery", () => {
     expect(replicator.isAwaitingEnrolment(SECRET)).toBe(false);
   });
 
+  /** The device entering the code, with the name question still open. */
+  async function startAcceptor() {
+    const { peer, replicator } = makeReplicator();
+    let settle: (profile: { name: string; avatar: string | null } | null) => void =
+      () => {};
+    const settleProfile = vi.fn(
+      () =>
+        new Promise<{ name: string; avatar: string | null } | null>(
+          (resolve) => (settle = resolve),
+        ),
+    );
+    const onComplete = vi.fn();
+    await replicator.startPairing({
+      invite: {
+        secret: SECRET,
+        spaceId: "__device__",
+        expiresAt: Date.now() + 60_000,
+      },
+      role: "acceptor",
+      mode: "device",
+      localPublicKey: LOCAL_PUBLIC_KEY,
+      localName: "Phone",
+      privateKey: "priv",
+      callbacks: { onComplete },
+      settleProfile,
+    });
+    return {
+      peer,
+      replicator,
+      settleProfile,
+      onComplete,
+      settle: (p: Parameters<typeof settle>[0]) => settle(p),
+    };
+  }
+
+  it("tells the other device nothing until the name is settled", async () => {
+    const { peer, settleProfile, onComplete, settle } = await startAcceptor();
+    peer.receive(hello);
+    await vi.waitFor(() => expect(settleProfile).toHaveBeenCalled());
+    // A hello or an ack is what the other device enrols on.
+    expect(peer.sent).toEqual([]);
+    expect(onComplete).not.toHaveBeenCalled();
+
+    settle({ name: "Mine", avatar: null });
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
+    // One message, or the account would be sent twice.
+    expect(peer.sent.map((m) => m.type)).toEqual(["pair-hello"]);
+    expect(peer.sent[0].profile).toEqual({ name: "Mine", avatar: null });
+  });
+
+  it("leaves both devices alone when linking is cancelled at the name", async () => {
+    const { peer, replicator, settleProfile, onComplete, settle } =
+      await startAcceptor();
+    peer.receive(hello);
+    await vi.waitFor(() => expect(settleProfile).toHaveBeenCalled());
+    // Still a plain cancel: linking must not carry on in the background.
+    expect(replicator.isAwaitingEnrolment(SECRET)).toBe(false);
+    await replicator.cancelPairing(SECRET);
+    settle(null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(peer.sent).toEqual([]);
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("hands the kept profile to the device that enrols", async () => {
+    const { peer, issueDeviceLink } = await startInitiator(60_000);
+    const profile = { name: "Phone", avatar: "f".repeat(64) };
+    peer.receive({ ...hello, profile });
+    await vi.waitFor(() =>
+      expect(issueDeviceLink).toHaveBeenCalledWith(REMOTE_PUBLIC_KEY, profile),
+    );
+  });
+
   it("joins a peer's topic once when several callers connect at the same time", async () => {
     const { network, host, replicator } = makeReplicator();
     // Slow enough for the second caller to arrive while the first still joins.

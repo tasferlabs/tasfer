@@ -39,9 +39,11 @@ import type {
   SpaceOperation,
   MemberSet,
   SpaceInvite,
+  LinkProfile,
   PairCallbacks,
 } from "./types";
 import { DEVICE_LINK_SCOPE } from "./types";
+import { settleLinkProfile } from "./linkProfile";
 import { buildSpaceHistory, type StoredSpaceOp } from "./space-history";
 import { deriveIdentitySharedSignalingKey } from "./peer-shared-key";
 import {
@@ -55,6 +57,7 @@ import type { Driver, CryptoDriver, DbDriver, DbRow } from "./driver";
 import type { Block, HLC } from "@tasfer/editor";
 import type {
   DeviceLinkPayload,
+  PeerProfile,
   OwnPref,
   OwnSpaceState,
   ReplicatorHost,
@@ -113,9 +116,12 @@ interface EngineReplicator {
     localName: string;
     privateKey: string;
     callbacks: PairCallbacks;
+    localAvatar?: string | null;
     issueDeviceLink?: (
       peerPublicKey: string,
+      profile?: LinkProfile,
     ) => Promise<DeviceLinkPayload | null>;
+    settleProfile?: (peer: PeerProfile) => Promise<LinkProfile | null>;
     applyDeviceLink?: (payload: DeviceLinkPayload) => Promise<void>;
   }): Promise<void>;
   cancelPairing(secret?: string): Promise<void>;
@@ -3099,11 +3105,21 @@ export class Engine implements Platform {
       invariant(this.replicator, "Replicator not initialized");
       const identity = await this.identity.get();
       const privateKey = await this.getPrivateKey();
+      let kept: LinkProfile | null = null;
 
       await this.replicator.startPairing({
         invite,
         role: "acceptor",
         mode: "device",
+        localAvatar: identity.avatar,
+        settleProfile: async (theirs) => {
+          kept = await settleLinkProfile(
+            theirs,
+            { name: identity.name, avatar: identity.avatar },
+            callbacks?.onChooseName,
+          );
+          return kept;
+        },
         localPublicKey: identity.publicKey,
         localName: identity.name,
         privateKey,
@@ -3126,6 +3142,7 @@ export class Engine implements Platform {
         },
         applyDeviceLink: async (payload) => {
           await this.applyDeviceLink(payload);
+          if (kept) await this.keepLinkProfile(kept, payload.profile);
           callbacks?.onEnrolled?.();
         },
       });
@@ -3260,8 +3277,8 @@ export class Engine implements Platform {
       // Enrolment runs from here rather than onComplete: the certificate must
       // exist and be published to every space before the payload goes out, so
       // the newcomer's first sync already finds itself a member.
-      issueDeviceLink: (peerPublicKey) =>
-        this.issueDeviceLink(peerPublicKey, observer()),
+      issueDeviceLink: (peerPublicKey, profile) =>
+        this.issueDeviceLink(peerPublicKey, observer(), profile),
     });
   };
 
@@ -3272,10 +3289,12 @@ export class Engine implements Platform {
   private async issueDeviceLink(
     peerPublicKey: string,
     observer?: PairCallbacks,
+    profile?: LinkProfile,
   ): Promise<DeviceLinkPayload | null> {
-    const identity = await this.identity.get();
+    let identity = await this.identity.get();
+    const { rootPublicKey } = identity;
     const rootPrivateKey = await this.getRootPrivateKey();
-    if (!identity.rootPublicKey || !rootPrivateKey) {
+    if (!rootPublicKey || !rootPrivateKey) {
       observer?.onError?.("no-root-identity");
       return null;
     }
@@ -3283,11 +3302,21 @@ export class Engine implements Platform {
       observer?.onError?.("bad-device-key");
       return null;
     }
+    // The person kept the newcomer's name. Saved here, as any rename on this
+    // device is, so the devices already linked hear of it too and everything
+    // below hands out the settled profile.
+    if (
+      profile &&
+      (profile.name !== identity.name || profile.avatar !== identity.avatar)
+    ) {
+      identity = await this.identity.update(profile);
+      if (profile.avatar) this.assetPrefetcher.noteRefs([profile.avatar]);
+    }
 
     const cert = await issueDeviceCert(
       this.driver.crypto,
       rootPrivateKey,
-      identity.rootPublicKey,
+      rootPublicKey,
       peerPublicKey,
       Date.now(),
     );
@@ -3316,7 +3345,7 @@ export class Engine implements Platform {
     }
 
     return {
-      rootPublicKey: identity.rootPublicKey,
+      rootPublicKey,
       rootPrivateKey,
       cert: cert.cert,
       issuedAt: cert.issuedAt,
@@ -3495,6 +3524,24 @@ export class Engine implements Platform {
       identity.publicKey,
       profile ? { name: memberName, avatar: memberAvatar } : null,
     );
+  }
+
+  /**
+   * Put the chosen profile back when the other device did not take it over: an
+   * older build ignores the choice and hands out its own name. Never fatal, the
+   * devices are linked by now and the name can still be changed in Settings.
+   */
+  private async keepLinkProfile(
+    kept: LinkProfile,
+    received: DeviceLinkPayload["profile"],
+  ): Promise<void> {
+    if (received?.name === kept.name && received.avatar === kept.avatar) return;
+    try {
+      await this.identity.update(kept);
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : String(e);
+      console.error(`[Engine] could not keep the chosen name: ${detail}`);
+    }
   }
 
   /**
@@ -6677,11 +6724,17 @@ export class Engine implements Platform {
         break;
 
       case "member_add": {
+        // A rename outranks the name someone was added under, whichever comes
+        // last: a peer sends this op again when it catches up, and taking its
+        // name then would undo the rename on this device only.
+        const renamed = this.spaceLwwWinners.has(
+          `${op.spaceId}\0member:${op.publicKey}\0name`,
+        );
         await this.driver.db.mutate(
           `INSERT INTO space_members (space_id, public_key, name, added_at)
            VALUES (?, ?, ?, ?)
-           ON CONFLICT(space_id, public_key) DO UPDATE SET name = ?`,
-          [op.spaceId, op.publicKey, op.name, now, op.name],
+           ON CONFLICT(space_id, public_key) DO UPDATE SET name = ${renamed ? "name" : "excluded.name"}`,
+          [op.spaceId, op.publicKey, op.name, now],
         );
         // Record the peer so it has a name to display. Membership is what
         // admits it to sync (see Replicator.admittedPeers), so this must not

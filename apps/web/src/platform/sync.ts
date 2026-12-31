@@ -97,6 +97,7 @@ import type {
   RoomUser,
   SpaceOperation,
   SpaceInvite,
+  LinkProfile,
   PairCallbacks,
   Identity,
   Peer,
@@ -457,6 +458,17 @@ interface PairHelloMsg {
   proof: string;
   spaceId: string;
   spaceName: string;
+  /**
+   * Device linking: the sender's photo, so the other device can settle which
+   * profile the linked person keeps. Absent from an older build's hello.
+   */
+  avatar?: string | null;
+  /**
+   * Device linking, accepting side: the profile to keep when it is not the one
+   * the code-showing device already has. Absent when that one stays, and
+   * ignored by an older build.
+   */
+  profile?: LinkProfile;
 }
 /** Acknowledgement in the pairing handshake. The acceptor echoes back their own public key, name, and signature proof, completing the mutual authentication and establishing trust. */
 interface PairAckMsg {
@@ -540,6 +552,21 @@ interface DeviceLinkMsg {
 /** The enrolment data an already-linked device hands a newcomer. */
 export type DeviceLinkPayload = Omit<DeviceLinkMsg, "type">;
 
+/** The other device's profile. An older build does not say its photo. */
+export interface PeerProfile {
+  name: string;
+  avatar?: string | null;
+}
+
+/** A profile off the wire, or undefined when it is not one. */
+function readLinkProfile(value: unknown): LinkProfile | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { name, avatar } = value as Partial<LinkProfile>;
+  if (typeof name !== "string") return undefined;
+  if (avatar !== null && typeof avatar !== "string") return undefined;
+  return { name, avatar };
+}
+
 type Message =
   | HelloMsg
   | SyncPullMsg
@@ -621,13 +648,31 @@ interface PairingSession {
    */
   mode: "space" | "device";
   /** Device mode, initiator: build the enrolment payload for a verified newcomer. */
-  issueDeviceLink?: (peerPublicKey: string) => Promise<DeviceLinkPayload | null>;
+  issueDeviceLink?: (
+    peerPublicKey: string,
+    profile?: LinkProfile,
+  ) => Promise<DeviceLinkPayload | null>;
+  /**
+   * Device mode, acceptor: settle whose name and photo the linked person keeps.
+   * Until it resolves this device has not introduced itself, so the other side
+   * has nothing to enrol. Null keeps the other device's.
+   */
+  settleProfile?: (peer: PeerProfile) => Promise<LinkProfile | null>;
+  /** The one {@link settleProfile} run, shared by every connection it outlives. */
+  settling?: Promise<void>;
+  /** {@link settleProfile} is done: a new connection may say hello at once. */
+  settled: boolean;
+  /** What {@link settleProfile} decided, repeated in every hello. */
+  profile?: LinkProfile;
+  /** Connections whose hello waits for {@link settleProfile}. */
+  heldHellos: Set<NetworkPeer>;
   /** Device mode, acceptor: adopt the enrolment payload before connecting. */
   applyDeviceLink?: (payload: DeviceLinkPayload) => Promise<void>;
   /** Space name — initiator provides from DB, acceptor receives via pair-hello */
   spaceName: string;
   localPublicKey: string;
   localName: string;
+  localAvatar?: string | null;
   privateKey: string;
   callbacks: PairCallbacks;
   completed: boolean;
@@ -1547,9 +1592,9 @@ export class Replicator {
     localName: string;
     privateKey: string;
     callbacks: PairCallbacks;
-    issueDeviceLink?: (
-      peerPublicKey: string,
-    ) => Promise<DeviceLinkPayload | null>;
+    localAvatar?: string | null;
+    issueDeviceLink?: PairingSession["issueDeviceLink"];
+    settleProfile?: PairingSession["settleProfile"];
     applyDeviceLink?: (payload: DeviceLinkPayload) => Promise<void>;
   }): Promise<void> {
     // Starting again for the same invite (e.g. an acceptor retry) replaces its session
@@ -1591,10 +1636,14 @@ export class Replicator {
       role: opts.role,
       mode,
       issueDeviceLink: opts.issueDeviceLink,
+      settleProfile: opts.settleProfile,
+      settled: !opts.settleProfile,
+      heldHellos: new Set(),
       applyDeviceLink: opts.applyDeviceLink,
       spaceName: opts.spaceName ?? "",
       localPublicKey: opts.localPublicKey,
       localName: opts.localName,
+      localAvatar: opts.localAvatar,
       privateKey: opts.privateKey,
       callbacks: opts.callbacks,
       completed: false,
@@ -1613,6 +1662,7 @@ export class Replicator {
       // transport reconnects on its own and this handler runs again, sending a
       // fresh hello. Say so, so the screen can stop claiming to be connected.
       peer.onClose(() => {
+        session.heldHellos.delete(peer);
         if (session.completed) return;
         session.callbacks.onReconnecting?.();
       });
@@ -1639,7 +1689,10 @@ export class Replicator {
           });
       });
 
-      this.sendPairHello(peer, session);
+      // Our hello is what makes the other device enrol this one, so it waits
+      // until the profile is settled. Theirs comes unasked and starts that.
+      if (session.settled) this.sendPairHello(peer, session);
+      else session.heldHellos.add(peer);
     };
 
     topic.onPeerJoin(handlePeer);
@@ -2554,6 +2607,8 @@ export class Replicator {
       proof,
       spaceId: session.invite.spaceId,
       spaceName: session.spaceName,
+      ...(session.mode === "device" && { avatar: session.localAvatar ?? null }),
+      ...(session.profile && { profile: session.profile }),
     };
     const data = encode(msg);
     logNet("send", peer.remotePublicKey, msg, data.byteLength);
@@ -2570,8 +2625,9 @@ export class Replicator {
     peer: NetworkPeer,
     peerPublicKey: string,
     session: PairingSession,
+    profile?: LinkProfile,
   ): Promise<void> {
-    const payload = await session.issueDeviceLink?.(peerPublicKey);
+    const payload = await session.issueDeviceLink?.(peerPublicKey, profile);
     if (!payload) {
       session.callbacks.onError?.("certificate");
       return;
@@ -2622,6 +2678,18 @@ export class Replicator {
     await this.refreshSpaces();
   }
 
+  private async settleProfile(
+    msg: PairHelloMsg,
+    session: PairingSession,
+  ): Promise<void> {
+    const profile = await session.settleProfile?.({
+      name: msg.name,
+      avatar: msg.avatar,
+    });
+    session.profile = profile ?? undefined;
+    session.settled = true;
+  }
+
   private async handlePairingMessage(
     peer: NetworkPeer,
     msg: PairHelloMsg | PairAckMsg,
@@ -2635,8 +2703,6 @@ export class Replicator {
       return;
     }
 
-    const alreadyPaired = session.completedPeers.has(msg.publicKey);
-
     const cryptoDriver = this.host.getCrypto();
     const challenge = await derivePairingProofChallenge(session.invite.secret);
     const valid = await cryptoDriver.verify(msg.publicKey, msg.proof, challenge);
@@ -2645,6 +2711,30 @@ export class Replicator {
       session.callbacks.onError?.("invalid-proof");
       return;
     }
+
+    // Held back until now: settle the profile, then answer with our own hello
+    // in place of the ack. It is the message the other device enrols on, and
+    // sending both would have it send the account twice.
+    let answered = false;
+    if (msg.type === "pair-hello" && session.heldHellos.has(peer)) {
+      session.callbacks.onPeerIdentity?.({
+        publicKey: msg.publicKey,
+        name: msg.name,
+      });
+      session.settling ??= this.settleProfile(msg, session);
+      await session.settling;
+      // Cancelled or expired while the question was up, or this connection
+      // dropped and a newer one carries on.
+      if (this.pairingSessions.get(session.invite.secret) !== session) return;
+      if (!session.heldHellos.delete(peer)) return;
+      await this.sendPairHello(peer, session);
+      answered = true;
+    }
+
+    const alreadyPaired = session.completedPeers.has(msg.publicKey);
+    // Only a hello carries one, and only the device handing over asks for it.
+    const profile =
+      msg.type === "pair-hello" ? readLinkProfile(msg.profile) : undefined;
 
     // Already paired (multi-peer mode): the handshake does not repeat, but a
     // device that dropped before its enrolment payload landed says hello again
@@ -2657,19 +2747,21 @@ export class Replicator {
         session.mode === "device" &&
         session.role === "initiator"
       ) {
-        await this.sendDeviceLink(peer, msg.publicKey, session);
+        await this.sendDeviceLink(peer, msg.publicKey, session, profile);
         session.callbacks.onHandover?.();
       }
       return;
     }
 
-    session.callbacks.onPeerIdentity?.({
-      publicKey: msg.publicKey,
-      name: msg.name,
-    });
+    if (!answered) {
+      session.callbacks.onPeerIdentity?.({
+        publicKey: msg.publicKey,
+        name: msg.name,
+      });
+    }
 
     // If we received a hello, send ack back
-    if (msg.type === "pair-hello") {
+    if (msg.type === "pair-hello" && !answered) {
       const proof = await cryptoDriver.sign(session.privateKey, challenge);
       const ackMsg: Message = {
         type: "pair-ack",
@@ -2704,7 +2796,7 @@ export class Replicator {
     // the space list. Sent only here — after the peer proved it holds the invite
     // secret — because this payload is the account, not an introduction.
     if (session.mode === "device" && session.role === "initiator") {
-      await this.sendDeviceLink(peer, msg.publicKey, session);
+      await this.sendDeviceLink(peer, msg.publicKey, session, profile);
       session.callbacks.onHandover?.();
     }
 

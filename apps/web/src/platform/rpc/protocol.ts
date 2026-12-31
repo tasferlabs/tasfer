@@ -104,6 +104,17 @@ export interface CallbackMsg {
   handle: RpcCbHandle;
   key: string;
   args: unknown[];
+  /** Set when the engine waits for the callback's result. */
+  replyId?: number;
+}
+
+/** client → server: what a callback sent with a `replyId` resolved to. */
+export interface CallbackReturnMsg {
+  t: "cbReturn";
+  replyId: number;
+  ok: boolean;
+  result?: unknown;
+  error?: string;
 }
 
 /** client → server: drop a callbackMethod's handle (caller is done with it). */
@@ -137,6 +148,7 @@ export type ClientToServer =
   | SubscribeMsg
   | UnsubscribeMsg
   | ReleaseCbMsg
+  | CallbackReturnMsg
   | CloseMsg
   | NetHostMsg;
 
@@ -200,6 +212,8 @@ export interface MethodDesc {
   kind: MethodKind;
   /** Index of the callback / callbacks-object argument. */
   cbArg?: number;
+  /** callbackMethod only: callbacks whose result the engine waits for. */
+  cbReplies?: string[];
 }
 
 /**
@@ -255,7 +269,11 @@ export const PLATFORM_SCHEMA: Record<string, Record<string, MethodDesc>> = {
     getDeviceLink: { kind: "request" },
     revokeDeviceLink: { kind: "request" },
     waitForDevice: { kind: "callbackMethod", cbArg: 1 },
-    acceptDeviceLink: { kind: "callbackMethod", cbArg: 1 },
+    acceptDeviceLink: {
+      kind: "callbackMethod",
+      cbArg: 1,
+      cbReplies: ["onChooseName"],
+    },
   },
   pages: {
     list: { kind: "request" },
