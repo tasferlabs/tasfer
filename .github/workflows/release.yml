@@ -27,6 +27,11 @@ name: Release
 # writes `Tasfer-<arch>.<ext>`, the CLI writes
 # `tasfer-<version>-<platform>-<arch>.tar.gz`.
 #
+# Homebrew: once a release with CLI builds is live, `homebrew` rewrites the
+# formula in tasferlabs/homebrew-tap, which is what `brew upgrade` reads. It
+# pushes with the HOMEBREW_TAP_KEY secret: the private half of a deploy key with
+# write access to that repository and nothing else.
+#
 # npm trusted publishing checks the name of the workflow file that runs the
 # publish. Every @tasfer/* package on npmjs.com must name `release.yml` as its
 # trusted publisher, or the npm job fails with ENEEDAUTH.
@@ -486,7 +491,63 @@ jobs:
           tag="$(node scripts/release/cli-version.mjs --tag)"
           gh release upload "$tag" assets/* --repo "$GITHUB_REPOSITORY" --clobber
 
-  # ─── npm (@tasfer/*) ─────────────────────────────────────────────────────────
+  # ─── Homebrew (tasferlabs/homebrew-tap) ──────────────────────────────────────
+  #
+  # After `go-live`, never before: the formula points at the release's files, and
+  # a draft's cannot be downloaded.
+  homebrew:
+    needs: go-live
+    # `always()` because a desktop build that was not asked for is skipped, and a
+    # skip anywhere upstream would skip this too.
+    if: ${{ always() && inputs.cli && needs.go-live.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the tap key
+        env:
+          HOMEBREW_TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+        run: |
+          if [[ -z "$HOMEBREW_TAP_KEY" ]]; then
+            echo "::error::HOMEBREW_TAP_KEY is missing from GitHub Actions repository secrets"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: tasferlabs/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_KEY }}
+          path: tap
+
+      - name: Write the formula
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="$(node scripts/release/cli-version.mjs --tag)"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern tasfer-checksums.txt --dir "$RUNNER_TEMP"
+          mkdir -p tap/Formula
+          node scripts/release/homebrew-formula.mjs \
+            "$RUNNER_TEMP/tasfer-checksums.txt" > tap/Formula/tasfer.rb
+
+      - name: Push it to the tap
+        run: |
+          set -euo pipefail
+          version="$(node scripts/release/cli-version.mjs)"
+          cd tap
+          git add Formula/tasfer.rb
+          # A re-run of the same release changes nothing.
+          if git diff --cached --quiet; then
+            echo "The tap already has $version"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "tasfer $version"
+          git push
+
+  # ─── npm (@tasfer/*)─────────────────────────────────────────────────────────
   #
   # Trusted publishing: npm swaps the job's OIDC token for a publish token by
   # itself and attests provenance. A package with no trusted publisher naming

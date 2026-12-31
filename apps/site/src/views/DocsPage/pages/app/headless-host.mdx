@@ -92,6 +92,33 @@ makes direct WebRTC connections like every other device. On a platform with no
 prebuilt binary the host still syncs, over the relay path the app already falls
 back to. Everything is encrypted before it leaves the machine either way.
 
+<h3 id="homebrew">With Homebrew</h3>
+
+On macOS, or on Linux with Homebrew, install the same build with `brew`. It runs
+under your own account, and Homebrew keeps the host running for you:
+
+```bash
+brew install tasferlabs/tap/tasfer
+tasfer host invite            # link it, see "Link it to your account"
+brew services start tasfer    # run it now and at every login
+```
+
+New releases reach Homebrew on their own, a few minutes after they come out. To
+have the host install them by itself, turn that on once:
+
+```bash
+tasfer update --auto on       # off turns it off again
+tasfer host restart           # if the host is already running
+```
+
+The host then looks for a release about once a day, has Homebrew install it and
+restarts onto it. It does not wait three days first, the way other installs do.
+Without this, nothing changes until you run `brew upgrade tasfer` or
+`tasfer update`, then `tasfer host restart`.
+
+To uninstall, run `brew services stop tasfer` and `brew uninstall tasfer`. Your
+data stays, as described under [Uninstall](#uninstall).
+
 <h2 id="update">Keep it up to date</h2>
 
 <Tabs group="install-scope" labels={["Just for me", "System-wide"]}>
