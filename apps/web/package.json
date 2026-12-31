@@ -118,6 +118,7 @@
     },
     "react-i18next": {
       "typescript": "$typescript"
-    }
+    },
+    "tar": "^8.2.3"
   }
 }

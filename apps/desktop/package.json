@@ -33,5 +33,9 @@
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "node-gyp": "^13.2.0",
+    "tar": "^8.2.3"
   }
 }
