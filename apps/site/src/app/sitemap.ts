@@ -24,6 +24,7 @@ const ROUTES: { path: string; priority: number }[] = [
   { path: "docs", priority: 0.8 },
   ...FLAT.map((page) => ({ path: `docs/${page.route}`, priority: 0.7 })),
   { path: "privacy", priority: 0.4 },
+  { path: "terms", priority: 0.4 },
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {

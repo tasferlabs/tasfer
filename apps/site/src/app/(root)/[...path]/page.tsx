@@ -15,6 +15,7 @@ import { INTERNAL_NOTE_SLUGS } from "@/views/InternalsPage/internalNoteSlugs";
 const PAGES = [
   "home",
   "privacy",
+  "terms",
   "download",
   "docs",
   "docs/internals",
