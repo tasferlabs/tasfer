@@ -9,6 +9,7 @@ import { RouterProvider } from "react-router-dom";
 import { registerSW } from "virtual:pwa-register";
 import { DatabaseLockedScreen } from "./app/components/DatabaseLockedScreen";
 import { ExternalLinkProvider } from "./app/components/ExternalLinkDialog";
+import { MobileAppNudge } from "./app/components/MobileAppNudge/MobileAppNudge";
 import { ToastProvider } from "./app/components/Toast";
 import { AuthProvider } from "./app/contexts/AuthContext";
 import { PopupQueueProvider } from "./app/contexts/PopupQueueContext";
@@ -178,7 +179,7 @@ const App = () => (
                   <Suspense fallback={<LoadingScreen />}>
                     <PopupQueueProvider>
                       <RouterProvider router={router} />
-                      {/* <MobileAppNudge /> */}
+                      <MobileAppNudge />
                     </PopupQueueProvider>
                   </Suspense>
                 </MobileUpdateProvider>

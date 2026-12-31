@@ -19,49 +19,25 @@ import {
   DrawerContent,
   DrawerDescription,
 } from "@/components/ui/drawer";
-import { detectDeviceType } from "@/platform";
+import { detectInstallTarget, hasStoreApp } from "@/lib/installTarget";
 import { publicAssetUrl } from "@/lib/publicAssetUrl";
-import { APP_STORE_URL, GOOGLE_PLAY_URL } from "@/lib/storeLinks";
+import {
+  APP_STORE_URL,
+  GOOGLE_PLAY_LIVE,
+  GOOGLE_PLAY_URL,
+} from "@/lib/storeLinks";
 import useMobileLayout from "../hooks/useMobileLayout";
 import { SheetHeader } from "./PageDialogShell";
 
-/**
- * Where each "install" button points. Desktop builds ship from GitHub
- * releases; the Play listing is not live yet, so that URL is built from the
- * real application id (app.tasfer) and resolves once the listing exists.
- */
+/** Where each "install" button points. Desktop builds ship from GitHub releases. */
 const DOWNLOAD_LINKS = {
   desktop: "https://github.com/tasferlabs/tasfer/releases/latest",
   appStore: APP_STORE_URL,
   googlePlay: GOOGLE_PLAY_URL,
 };
 
-// Keep native download UI in place for when the builds and store listings launch.
-const SHOW_NATIVE_APP_DOWNLOADS = false;
-
-/**
- * The one web-install path relevant to this client, so the dialog shows a
- * single set of instructions instead of every platform's:
- *  - "ios" / "android" — phones and tablets (Add to Home Screen steps)
- *  - "safari" / "chromium" — desktop browsers that can install the PWA
- *  - "none" — desktop browsers without PWA install (e.g. Firefox); the
- *    web-install section is hidden and the desktop app leads.
- */
-type InstallTarget = "ios" | "android" | "safari" | "chromium" | "none";
-
-function detectInstallTarget(): InstallTarget {
-  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const deviceType = detectDeviceType();
-  if (deviceType === "phone" || deviceType === "tablet") {
-    // iPadOS reports a "Macintosh" UA; detectDeviceType already classified it
-    // as a tablet by touch support, so any Apple UA here means iOS/iPadOS.
-    return /iPad|iPhone|iPod|Macintosh/i.test(ua) ? "ios" : "android";
-  }
-  // Every Chromium-based desktop browser carries "Chrome/"; Safari does not.
-  if (/Chrome\//.test(ua)) return "chromium";
-  if (/Safari\//.test(ua)) return "safari";
-  return "none";
-}
+// Keep the desktop download UI in place for when every build it names ships.
+const SHOW_DESKTOP_APP_DOWNLOADS = false;
 
 /* The instruction glyphs below reproduce the icons users actually see in
  * their browser chrome, so the mock UI is recognizable at a glance. The
@@ -406,27 +382,30 @@ function MobileAppBadges() {
             className="h-10 w-auto"
           />
         </a>
-        <a
-          href={DOWNLOAD_LINKS.googlePlay}
-          target="_blank"
-          rel="noreferrer"
-          className="rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring"
-        >
-          <img
-            src={publicAssetUrl("badges/play-store.svg")}
-            alt={t("install.googlePlay", "Get it on Google Play")}
-            className="h-10 w-auto"
-          />
-        </a>
+        {GOOGLE_PLAY_LIVE && (
+          <a
+            href={DOWNLOAD_LINKS.googlePlay}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring"
+          >
+            <img
+              src={publicAssetUrl("badges/play-store.svg")}
+              alt={t("install.googlePlay", "Get it on Google Play")}
+              className="h-10 w-auto"
+            />
+          </a>
+        )}
       </div>
     </div>
   );
 }
 
 /**
- * Install paths ordered by relevance to this device: the ones that apply are
- * shown expanded, the rest sit behind a "More ways to install" collapsible so
- * a phone user isn't scanning desktop instructions (and vice versa).
+ * Install paths ordered by relevance to this device. A phone whose store has
+ * the app leads with it. Once desktop downloads show, the paths for other
+ * devices sit behind a "More ways to install" collapsible, so a phone user
+ * isn't scanning desktop instructions (and vice versa).
  */
 function InstallOptions() {
   const { t } = useTranslation();
@@ -463,10 +442,11 @@ function InstallOptions() {
 
   return (
     <div className="flex flex-col gap-5">
+      {hasStoreApp(target) && mobileApps}
       {webInstall}
-      {SHOW_NATIVE_APP_DOWNLOADS && (
+      {SHOW_DESKTOP_APP_DOWNLOADS && (
         <>
-          {isMobileDevice ? mobileApps : desktopApp}
+          {!isMobileDevice && desktopApp}
           <Accordion type="single" collapsible className="-my-2">
             <AccordionItem value="more" className="border-b-0">
               <AccordionTrigger className="chrome-text py-2 text-muted-foreground">
