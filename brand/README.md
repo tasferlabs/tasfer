@@ -29,7 +29,9 @@ rounded/circular white plate and cannot follow the system theme.
 
 Because the PWA icons are transparent they are declared `purpose: any` in
 `apps/web/public/manifest.json`. A maskable icon has to be an opaque
-full-bleed plate, which is what this rendition deliberately drops.
+full-bleed plate, which is what this rendition deliberately drops. The manifest
+also declares `icon-mono-512.png`, a white glyph whose shape the host tints for
+status bars.
 
 Splash screens invert the icon: a solid green (`#43a047`) field with a white
 glyph in the middle. Note this does not match `ios.backgroundColor` /
