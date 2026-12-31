@@ -863,17 +863,19 @@ class WebRtcTopic implements NetworkTopic {
     };
 
     socket.onclose = (ev) => {
+      // Never an error, clean or not: a sleeping laptop or a network change
+      // drops an open socket, and the reconnect below handles it.
       console.log(`[WS] closed topic=${topicShort} code=${ev.code} clean=${ev.wasClean} reason=${ev.reason || "(none)"}`);
-      if (!ev.wasClean) {
-        console.error(`[WS] unexpected close topic=${topicShort} code=${ev.code} reason=${ev.reason || "(none)"}`);
-      }
       handleDown(`code=${ev.code}`);
     };
 
     socket.onerror = () => {
       // A socket we already gave up on can still emit this — see handleDown.
       if (!isCurrent()) return;
-      console.error(`[WS] connection error topic=${topicShort} url=${url}`);
+      // Browsers also emit this when an open socket drops. Only a connection
+      // that never opened is worth an error.
+      const log = opened ? console.log : console.error;
+      log(`[WS] connection error topic=${topicShort} url=${url}`);
       // Reconnection is driven by handleDown, not from here: an error is not
       // reliably followed by a close event.
     };
