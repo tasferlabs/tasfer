@@ -158,6 +158,19 @@ export function isTouchOnlyDevice(): boolean {
   );
 }
 
+/**
+ * Whether to draw the round handles a finger drags the caret and a selection
+ * with. A phone always gets them: it can report a mouse, a trackpad or an
+ * accessibility pointer while the person still uses a finger.
+ */
+export function showsTouchHandles(): boolean {
+  if (isTouchOnlyDevice()) return true;
+  return (
+    isTouchDevice() &&
+    /iPhone|iPod|Android.*Mobile/.test(navigator.userAgent || "")
+  );
+}
+
 /** Whether keyboard-specific chrome should win on this editor instance. */
 export function shouldUseKeyboardPlaceholder(
   hasHardwareKeyboard: boolean,
