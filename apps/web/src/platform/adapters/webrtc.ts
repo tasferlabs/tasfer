@@ -686,6 +686,8 @@ class WebRtcTopic implements NetworkTopic {
   /** Serializes inbound frame handling — see {@link enqueueWsMessage}. */
   private inbound: Promise<void> = Promise.resolve();
   private destroyed = false;
+  /** Tells the driver to drop its reference to this topic. */
+  private onDestroyed: () => void;
   private suspended = false;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -719,7 +721,9 @@ class WebRtcTopic implements NetworkTopic {
     getRtcConfig: () => RTCConfiguration,
     turn: TurnCredentialManager,
     relayOnly = false,
+    onDestroyed: () => void = () => {},
   ) {
+    this.onDestroyed = onDestroyed;
     this.localPeerId = localPeerId;
     this.topicHex = topicHex;
     this.signalUrl = signalUrl;
@@ -1621,6 +1625,7 @@ class WebRtcTopic implements NetworkTopic {
 
   async destroy(): Promise<void> {
     this.destroyed = true;
+    this.onDestroyed();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -1783,12 +1788,21 @@ class WebRtcNetworkDriver implements NetworkDriver, TurnCredentialManager {
     invariant(rawKey, `NetworkDriver: registerTopicKey() must be called before join(${hex.slice(0, 8)}…)`);
     const encKey = await deriveAesKey(rawKey, `tasfer-signal:${hex}`);
 
+    // Another join() may have built this topic while the key was derived. Two
+    // sockets under one peerId evict each other on the server, over and over.
+    const joined = this.topics.get(hex);
+    if (joined) return joined;
+
     // TURN credentials are requested once the topic's socket opens (see
     // socketOpened); `peers` handling gates on the response so first
     // connections are built relay-capable.
     this.startCredentialRefresh();
 
-    const nt = new WebRtcTopic(this.localPeerId, hex, this.signalUrl, encKey, this.currentRtcConfig, this, this.relayOnly);
+    const nt: WebRtcTopic = new WebRtcTopic(this.localPeerId, hex, this.signalUrl, encKey, this.currentRtcConfig, this, this.relayOnly, () => {
+      // Forget a destroyed topic, or the next join() (the same code tried
+      // again, a device linked again) gets one that never reconnects.
+      if (this.topics.get(hex) === nt) this.topics.delete(hex);
+    });
     this.topics.set(hex, nt);
 
     // A first connect that fails is not a dead topic: it has already queued its

@@ -141,6 +141,69 @@ describe("Replicator — pairing recovery", () => {
     expect(peer.ofType("pair-ack").length).toBe(1);
   });
 
+  it("sends the enrolment payload once for a hello and the ack that follows it", async () => {
+    const onComplete = vi.fn();
+    const { peer, issueDeviceLink } = await startInitiator(60_000, {
+      onComplete,
+    });
+
+    peer.receive(hello);
+    peer.receive({ ...hello, type: "pair-ack" });
+    await vi.waitFor(() => expect(peer.ofType("device-link").length).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(issueDeviceLink).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("adopts the enrolment payload once when an older app sends it twice", async () => {
+    const { peer, replicator } = makeReplicator();
+    const applyDeviceLink = vi.fn(
+      () => new Promise<void>((resolve) => setTimeout(resolve, 10)),
+    );
+    await replicator.startPairing({
+      invite: {
+        secret: SECRET,
+        spaceId: "__device__",
+        expiresAt: Date.now() + 60_000,
+      },
+      role: "acceptor",
+      mode: "device",
+      localPublicKey: LOCAL_PUBLIC_KEY,
+      localName: "Phone",
+      privateKey: "priv",
+      callbacks: {},
+      applyDeviceLink,
+    });
+
+    peer.receive(hello);
+    peer.receive({ type: "device-link", ...PAYLOAD });
+    peer.receive({ type: "device-link", ...PAYLOAD });
+    await vi.waitFor(() => expect(applyDeviceLink).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    expect(applyDeviceLink).toHaveBeenCalledTimes(1);
+  });
+
+  it("joins a peer's topic once when several callers connect at the same time", async () => {
+    const { network, host, replicator } = makeReplicator();
+    // Slow enough for the second caller to arrive while the first still joins.
+    vi.mocked(host.getPeerSharedKey).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return "f".repeat(64);
+    });
+    const connect = () =>
+      (
+        replicator as unknown as {
+          connectToPeer(publicKey: string): Promise<void>;
+        }
+      ).connectToPeer(REMOTE_PUBLIC_KEY);
+
+    await Promise.all([connect(), connect()]);
+
+    expect(network.join).toHaveBeenCalledTimes(1);
+  });
+
   it("reports a code that ran out while a device was still waiting on it", async () => {
     vi.useFakeTimers();
     try {
