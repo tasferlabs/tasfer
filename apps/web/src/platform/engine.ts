@@ -2098,6 +2098,42 @@ export class Engine implements Platform {
   };
 
   /**
+   * Trust the peer a pairing just verified, and lift any sync pause on it.
+   * Inviting or linking someone again asks to sync with them, so a pause kept
+   * from before would leave a pairing that says it worked and syncs nothing.
+   * A pause the other person set is theirs, and their side lifts it this way.
+   */
+  private async trustPairedPeer(peer: Peer, sharedKey: string): Promise<void> {
+    await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+
+    // The device itself, and the person it belongs to when that is known.
+    const cert = await this.getDeviceCert(peer.publicKey);
+    const targets: PeerTarget[] = [{ publicKey: peer.publicKey }];
+    if (cert) targets.push({ rootKey: cert.rootKey });
+
+    let resumed = false;
+    for (const target of targets) {
+      const key = syncPauseKey(target);
+      const [held] = await this.driver.db.query<{ value: string }>(
+        "SELECT value FROM own_prefs WHERE key = ?",
+        [key],
+      );
+      if (!held || (parseJson(held.value) ?? null) === null) continue;
+      await this.prefs.set(key, null);
+      resumed = true;
+    }
+    if (!resumed) return;
+
+    this.notifyDevicesChange();
+    // Pairing connects this one device by itself. The person's other devices
+    // come back here, and the handshake does not wait for them.
+    void this.replicator?.refreshSpaces().catch((e: unknown) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error(`[Engine] refreshSpaces after a resume failed: ${msg}`);
+    });
+  }
+
+  /**
    * The peer records the replicator admits from, with this person's sync pauses
    * folded in as `trusted: false`.
    *
@@ -3079,7 +3115,7 @@ export class Engine implements Platform {
               identity.publicKey,
               peer.publicKey,
             );
-            await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+            await this.trustPairedPeer(peer, sharedKey);
             callbacks?.onComplete?.(peer);
           },
           onError: callbacks?.onError,
@@ -3143,7 +3179,7 @@ export class Engine implements Platform {
             identity.publicKey,
             peer.publicKey,
           );
-          await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+          await this.trustPairedPeer(peer, sharedKey);
           // Insert member into DB first so recomputeSharedSpaces (triggered
           // by emitSpaceOp -> addPeer) can find this peer in the space.
           await this.driver.db.mutate(
@@ -3211,7 +3247,7 @@ export class Engine implements Platform {
             identity.publicKey,
             peer.publicKey,
           );
-          await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+          await this.trustPairedPeer(peer, sharedKey);
           observer()?.onComplete?.(peer);
         },
         onHandover: () => observer()?.onHandover?.(),
@@ -3556,7 +3592,7 @@ export class Engine implements Platform {
             identity.publicKey,
             peer.publicKey,
           );
-          await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+          await this.trustPairedPeer(peer, sharedKey);
 
           // Create the space locally from invite metadata
           const now = new Date().toISOString();
