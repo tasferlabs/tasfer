@@ -22,6 +22,12 @@ export const CONTEXT_MENU_DURATION = 600;
 // otherwise be wiped milliseconds after it appears. Genuine focus loss (no
 // refocus within this window) still clears, imperceptibly late.
 export const BLUR_SELECTION_CLEAR_DELAY = 250;
+// How long the frame loop keeps running every frame after the last input, state
+// change or repaint, before it rests. Longer than one caret blink interval, so
+// a caret that just moved stays solid for its first interval.
+export const LOOP_LINGER_MS = 1000;
+// Longest the resting loop goes without a look, however slow the caret blinks.
+export const LOOP_MAX_REST_MS = 1000;
 export const IMAGE_DEFAULT_HEIGHT = 220;
 export const SCROLLBAR_HOLD_DURATION = 150; // Shorter than long press, iOS feels snappy
 export const SCROLLBAR_TOUCH_BUFFER = 16; // Pixels of buffer area around the thumb for touch detection

@@ -37,7 +37,11 @@ import {
   rangeIntersectsStructuredMark,
 } from "../actions/structured-marks";
 import { isTextInputKey } from "../code-points";
-import { BLUR_SELECTION_CLEAR_DELAY } from "../constants";
+import {
+  BLUR_SELECTION_CLEAR_DELAY,
+  LOOP_LINGER_MS,
+  LOOP_MAX_REST_MS,
+} from "../constants";
 import { contentMarkEdit } from "../content-marks";
 import { IS_DEV } from "../env";
 import { edgeScrollDelta } from "../events/autoScroll";
@@ -1290,7 +1294,16 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
   private readonly a11yMirror?: DomMirror;
 
   // ── Core state ────────────────────────────────────────────────────────────
-  private _state: EditorState;
+  // Every new state wakes the resting frame loop, so no code path that sets one
+  // has to remember to.
+  private currentState!: EditorState;
+  private get _state(): EditorState {
+    return this.currentState;
+  }
+  private set _state(next: EditorState) {
+    this.currentState = next;
+    this.wakeLoop();
+  }
   private viewport: ViewportState;
 
   // Per-instance pointer interaction state (in-flight gestures, auto-scroll,
@@ -1301,6 +1314,10 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
   private readonly session = createInteractionSession(this.regionRegistry);
 
   private animationFrameId: number | null = null;
+  // Set while the frame loop rests: the timer for its next look (see renderLoop).
+  private restTimer: ReturnType<typeof setTimeout> | null = null;
+  // The loop keeps running every frame until this `Date.now()` time.
+  private loopBusyUntil = 0;
   // Deferred blur-driven selection clear; cancelled if focus returns within
   // BLUR_SELECTION_CLEAR_DELAY (see applyBrowserFocus).
   private pendingSelectionClear: ReturnType<typeof setTimeout> | null = null;
@@ -1978,6 +1995,14 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
   private scheduleRender = () => {
     this.dirtyLayers.content = true;
     this.dirtyLayers.cursor = true; // Cursor position may have changed too
+    this.wakeLoop();
+  };
+
+  // Queue a DOM event for the next frame without forcing a repaint. A push that
+  // is followed by scheduleRender wakes the loop that way instead.
+  private queueEvent = (e: Event) => {
+    this.eventsQueue.push(e);
+    this.wakeLoop();
   };
 
   // Passed into the renderer so async work (image decode, math typeset) can
@@ -2391,6 +2416,7 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
         let viewportChangedAfterPaint = false;
         // Render content layer if dirty (expensive)
         if (this.dirtyLayers.content) {
+          this.loopBusyUntil = Date.now() + LOOP_LINGER_MS;
           // Recalculate document height only when needed
           if (this.documentHeightDirty) {
             this.cachedDocumentHeight = this.calculateDocumentHeight();
@@ -2578,11 +2604,72 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
   };
 
   // Render loop
-  // The loop continues running via requestAnimationFrame for smooth interactions,
-  // but the actual canvas rendering only happens when needed (via the needsRender flag)
+  // Runs every frame while something is going on (input, scrolling, a held
+  // gesture, a fade) and for LOOP_LINGER_MS after. Then it rests: asking for a
+  // frame makes the browser run its whole frame pipeline even when nothing is
+  // painted, which kept a processor core busy for a note nobody was touching.
+  // At rest it wakes only when the caret blinks, or at once through wakeLoop.
   private renderLoop = () => {
+    this.animationFrameId = null;
     this.renderFrame();
+    if (this.destroyed) return;
+    if (this.isLoopBusy()) {
+      this.animationFrameId = requestAnimationFrame(this.renderLoop);
+      return;
+    }
+    // The caret turns on and off at multiples of the blink interval.
+    const { blinkInterval } = getEditorStyles(this._state).cursor;
+    const untilBlink = blinkInterval - (Date.now() % blinkInterval);
+    // A theme may stop the blink with a zero or endless interval.
+    this.restTimer = setTimeout(
+      this.endRest,
+      untilBlink > 0
+        ? Math.min(untilBlink, LOOP_MAX_REST_MS)
+        : LOOP_MAX_REST_MS,
+    );
+  };
+
+  private endRest = () => {
+    if (this.restTimer === null || this.destroyed) return;
+    clearTimeout(this.restTimer);
+    this.restTimer = null;
     this.animationFrameId = requestAnimationFrame(this.renderLoop);
+  };
+
+  /** Run the loop every frame again, for as long as things keep happening. */
+  private wakeLoop() {
+    // A frame sets state as part of its own work; that is not news.
+    if (this.isRendering) return;
+    this.loopBusyUntil = Date.now() + LOOP_LINGER_MS;
+    this.endRest();
+  }
+
+  /** Whether the next frame may have work that no event or state change announces. */
+  private isLoopBusy = (): boolean => {
+    const { view, document: doc, ui } = this._state;
+    const { session } = this;
+    const { scrollbar } = view;
+    return (
+      Date.now() < this.loopBusyUntil ||
+      this.eventsQueue.length > 0 ||
+      this.dirtyLayers.content ||
+      this.dirtyLayers.cursor ||
+      this.lastRenderedPageRef !== doc.page ||
+      this.caretLandingStartedAt !== null ||
+      // Gestures act while the pointer rests: hold timers, edge scrolling.
+      session.touch !== null ||
+      session.captured !== null ||
+      session.pendingCapture !== null ||
+      session.handleDragLoupe !== null ||
+      session.autoScroll.isActive ||
+      // Coasting after a flick. A suspended editor holds it still.
+      (ui.mode !== "suspended" &&
+        (view.momentum.isActive || session.sidewaysFling !== null)) ||
+      // The scrollbar is showing and about to fade out.
+      (scrollbar.fadeOpacity > 0 &&
+        !scrollbar.isHovered &&
+        !scrollbar.isDragging)
+    );
   };
 
   private eventsHandler = (e: Event) => {
@@ -2956,7 +3043,7 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
   private windowMouseUpHandler = (e: Event) => {
     // Also covers a press that started on the canvas and was released off it.
     this.endTextDragPress();
-    this.eventsQueue.push(e);
+    this.queueEvent(e);
   };
 
   private windowMouseMoveHandler = (e: Event) => {
@@ -2974,7 +3061,7 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
         this._state.ui.mode === "select" ||
         this.session.captured !== null)
     ) {
-      this.eventsQueue.push(e);
+      this.queueEvent(e);
     }
   };
 
@@ -4055,7 +4142,7 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
       value: this.pendingTextInputSource ?? "input-surface",
     });
     this.pendingTextInputSource = null;
-    this.eventsQueue.push(event);
+    this.queueEvent(event);
   };
 
   // Apply a word-level replacement (autocorrect swap, predictive-text
@@ -5169,6 +5256,10 @@ export class Editor implements EditorApi<AnySchemaDefinition>, EditorWiring {
 
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId);
+    }
+    if (this.restTimer !== null) {
+      clearTimeout(this.restTimer);
+      this.restTimer = null;
     }
 
     this.cancelPendingSelectionClear();
