@@ -8,14 +8,17 @@ import { CopyBtn } from "@/components/CopyBtn";
 import { SiteFooter } from "@/components/SiteFooter";
 import { REPO_URL } from "@/components/SiteHeader";
 import { useTranslation } from "react-i18next";
+import { ANDROID_TEST_OPEN } from "@/lib/androidTest";
 import { APP_OPEN_URL } from "@/lib/appUrl";
 import { DesktopMock, PhoneMock } from "@/views/HomePage/AppMock";
 import { LiveNote } from "@/views/HomePage/LiveNote";
+import { AndroidTestDialog } from "./AndroidTestDialog";
 import "./DownloadPage.css";
 
 const RELEASES_URL = `${REPO_URL}/releases`;
 const APP_STORE_URL = "https://apps.apple.com/app/tasfer/id6794223843";
-/** Where a visitor writes to ask for a build that is not published yet. */
+/** Where a visitor writes to ask for a build that is not published yet, and
+    where Android testers report what breaks. */
 const CONTACT_EMAIL = "hi@tasfer.app";
 
 /**
@@ -121,6 +124,8 @@ interface Asset {
   pending?: boolean;
   /** No published build yet — a button that says who to write to for it. */
   ask?: boolean;
+  /** In testing — a button that opens how to join the test. */
+  test?: boolean;
   /** The tile's filled button; the rest are outlined. */
   primary?: boolean;
 }
@@ -146,6 +151,7 @@ export default function DownloadPage() {
   /* The platform whose "ask for the build" dialog is open, by display name. */
   const [asking, setAsking] = useState<string | null>(null);
   // const askLabel = t("download.ask.cta", "Ask for the build");
+  const [joiningTest, setJoiningTest] = useState(false);
 
   const platforms: {
     id: PlatformId;
@@ -172,9 +178,9 @@ export default function DownloadPage() {
         { label: t("download.mac.intel", "Intel .dmg"), file: FILES.macIntel },
       ],
     },
-    /* Windows, Linux and Android are off the page for now. Their strings and
-       filenames are still in place — uncomment a card (and `askLabel` above,
-       for Windows and Android) to bring it back. */
+    /* Windows and Linux are off the page for now. Their strings and filenames
+       are still in place — uncomment a card (and `askLabel` above, for Windows)
+       to bring it back. */
     // {
     //   id: "windows",
     //   kicker: t("download.mac.kicker", "Desktop"),
@@ -211,24 +217,39 @@ export default function DownloadPage() {
       ),
       assets: [{ label: "App Store", href: APP_STORE_URL }],
     },
-    // {
-    //   id: "android",
-    //   kicker: t("download.ios.kicker", "Phone and tablet"),
-    //   name: "Android",
-    //   desc: t(
-    //     "download.android.desc",
-    //     "Same app, same files, no account. Until the store build lands, Chrome installs it to your home screen.",
-    //   ),
-    //   assets: [{ label: askLabel, ask: true }],
-    // },
+    /* Only while its test takes people in (lib/androidTest.ts). */
+    ...(ANDROID_TEST_OPEN
+      ? [
+          {
+            id: "android" as const,
+            kicker: t("download.ios.kicker", "Phone and tablet"),
+            name: "Android",
+            desc: t(
+              "download.android.testDesc",
+              "In testing, before it opens to everyone on Google Play. Join and you get the app early, for free.",
+            ),
+            assets: [
+              {
+                label: t("download.android.testCta", "Join the test"),
+                test: true,
+              },
+            ],
+          },
+        ]
+      : []),
     {
       id: "web",
       kicker: t("download.web.kicker", "Browser"),
       name: t("download.web.name", "Web"),
-      desc: t(
-        "download.web.desc",
-        "Nothing to install. Runs local-first in your browser, and it is the way in on Windows, Linux and Android until their builds are out.",
-      ),
+      desc: ANDROID_TEST_OPEN
+        ? t(
+            "download.web.descTesting",
+            "Nothing to install. Runs local-first in your browser, and it is the way in on Windows and Linux until their builds are out.",
+          )
+        : t(
+            "download.web.desc",
+            "Nothing to install. Runs local-first in your browser, and it is the way in on Windows, Linux and Android until their builds are out.",
+          ),
       assets: [
         { label: t("download.web.cta", "Open Tasfer"), href: APP_OPEN_URL },
       ],
@@ -265,10 +286,15 @@ export default function DownloadPage() {
           "The build for your system is not out yet. This one runs in your browser, nothing to install.",
         )
       : platform === "android"
-        ? t(
-            "download.mobileHint",
-            "The store builds are not out yet. This one runs in your browser and installs to your home screen.",
-          )
+        ? ANDROID_TEST_OPEN
+          ? t(
+              "download.android.testHint",
+              "The Android app is in testing. Join the test to get it early, or use Tasfer in your browser, nothing to install.",
+            )
+          : t(
+              "download.mobileHint",
+              "The store builds are not out yet. This one runs in your browser and installs to your home screen.",
+            )
         : featured.desc;
 
   /* The one line in the note, as if just typed. */
@@ -332,10 +358,24 @@ export default function DownloadPage() {
                   </a>
                 </>
               ) : (
-                <a className="btn btn-primary" href={APP_OPEN_URL}>
-                  {t("download.web.cta", "Open Tasfer")}
-                  <Icons.Arrow />
-                </a>
+                <>
+                  <a className="btn btn-primary" href={APP_OPEN_URL}>
+                    {t("download.web.cta", "Open Tasfer")}
+                    <Icons.Arrow />
+                  </a>
+                  {platform === "android" && ANDROID_TEST_OPEN && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setJoiningTest(true)}
+                    >
+                      {t(
+                        "download.android.testCtaLong",
+                        "Join the Android test",
+                      )}
+                    </button>
+                  )}
+                </>
               )}
             </div>
 
@@ -393,12 +433,14 @@ export default function DownloadPage() {
             <p>{p.desc}</p>
             <div className="viz">
               {p.assets.map((a) =>
-                a.ask ? (
+                a.ask || a.test ? (
                   <button
                     key={a.label}
                     type="button"
                     className="btn btn-ghost"
-                    onClick={() => setAsking(p.name)}
+                    onClick={() =>
+                      a.test ? setJoiningTest(true) : setAsking(p.name)
+                    }
                   >
                     {a.label}
                   </button>
@@ -497,6 +539,12 @@ export default function DownloadPage() {
       </main>
 
       <SiteFooter />
+
+      <AndroidTestDialog
+        open={joiningTest}
+        onOpenChange={setJoiningTest}
+        contactEmail={CONTACT_EMAIL}
+      />
 
       {/* Who to write to for a build that is not published yet. Portalled to
           <body>, so its styles are not under `.lp`. */}

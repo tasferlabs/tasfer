@@ -4,6 +4,7 @@ import { Link } from "@/components/Link";
 import BrandMark from "@/components/BrandMark";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useTranslation } from "react-i18next";
+import { ANDROID_TEST_OPEN } from "@/lib/androidTest";
 import "./PrivacyPage.css";
 
 /** Last substantive revision of this policy. Formatted in the active locale. */
@@ -112,8 +113,8 @@ export default function PrivacyPage() {
               )}
             </p>
           </li>
-          {/* Last, so 01–05 keep matching the numbered preview image
-              (scripts/generate-og.mjs). */}
+          {/* From here on, not in the numbered preview image, which lists
+              01–05 (scripts/generate-og.mjs). */}
           <li className="pv-item" id="ip-address">
             <span className="pv-num" aria-hidden="true">
               06
@@ -126,6 +127,21 @@ export default function PrivacyPage() {
               )}
             </p>
           </li>
+          {/* Last, so the other numbers hold while the test is closed. */}
+          {ANDROID_TEST_OPEN && (
+            <li className="pv-item" id="android-testers">
+              <span className="pv-num" aria-hidden="true">
+                07
+              </span>
+              <h2>{t("privacy.testers", "Android testers")}</h2>
+              <p>
+                {t(
+                  "privacy.testersDesc",
+                  "To test the Android app before it is public, you join a Google Group, and we can see the email address you join with. We use it only for the test. Google runs the group under its own privacy policy, and you can leave it at any time.",
+                )}
+              </p>
+            </li>
+          )}
           </ol>
           <p className="pv-contact">
             {t("privacy.contact", "Questions? Reach out at")}{" "}
