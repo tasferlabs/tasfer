@@ -705,11 +705,12 @@ jobs:
   ios:
     needs: main-only
     if: inputs.ios != 'none'
-    # Must stay on an image with Xcode 26+. App Store Connect rejects the
-    # upload otherwise: "This app was built with the iOS 18.5 SDK. All iOS and
-    # iPadOS apps must be built with the iOS 26 SDK or later." So unlike the
-    # desktop job, this one cannot be pinned back to macos-15.
-    runs-on: macos-latest
+    # Needs Xcode 27.3: an older one leaves out the iPhone Duo's fold and screen
+    # corners without failing (see TasferViewController.swift). macos-latest only
+    # has Xcode 26, and this image starts on an older 27, so pick it by name.
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
 
