@@ -213,6 +213,7 @@ class TasferViewController: CAPBridgeViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         captureHomeIndicatorInset()
+        publishScreenCorners()
     }
 
     /// Record the current home-indicator inset onto the web view so the native
@@ -225,6 +226,54 @@ class TasferViewController: CAPBridgeViewController {
         let bottom = view.safeAreaInsets.bottom
         guard bottom > 0 else { return }
         webView?.tasferHomeIndicatorInset = bottom
+    }
+
+    // MARK: - Screen corners → web
+
+    /// Invisible view laid over the whole window with corners that match its
+    /// container, so UIKit can say how round the window's own corners are.
+    private lazy var cornerProbe: UIView = {
+        let probe = UIView(frame: .zero)
+        probe.isUserInteractionEnabled = false
+        probe.isAccessibilityElement = false
+        return probe
+    }()
+
+    /// The last script sent, so an unchanged layout pass sends nothing.
+    private var lastScreenCornersScript: String?
+
+    /// Tell the web app how round the window's corners are, as
+    /// `--screen-corner-left` / `--screen-corner-right` on the root element. The
+    /// docked sidebar rounds its panel to follow them. They change when an
+    /// iPhone Duo is opened or closed and in Split View, so this runs on every
+    /// layout pass. Before iOS 26 there is no way to ask, and the web keeps its
+    /// own radius.
+    private func publishScreenCorners() {
+        guard #available(iOS 26.0, *), let webView = webView else { return }
+        let probe = cornerProbe
+        if probe.superview == nil {
+            probe.cornerConfiguration = .corners(radius: .containerConcentric())
+            view.addSubview(probe)
+        }
+        probe.frame = view.bounds
+        let left = probe.effectiveRadius(corner: [.topLeft, .bottomLeft])
+        let right = probe.effectiveRadius(corner: [.topRight, .bottomRight])
+        let script = """
+            document.documentElement.style.setProperty('--screen-corner-left', '\(Int(left.rounded()))px');
+            document.documentElement.style.setProperty('--screen-corner-right', '\(Int(right.rounded()))px');
+            """
+        guard script != lastScreenCornersScript else { return }
+        lastScreenCornersScript = script
+        runNowAndOnLoad(script, in: webView)
+    }
+
+    /// Run a script for the page that is showing, and at the start of the next
+    /// one: the first layout pass comes before the app has loaded.
+    private func runNowAndOnLoad(_ script: String, in webView: WKWebView) {
+        webView.evaluateJavaScript(script, completionHandler: nil)
+        webView.configuration.userContentController.addUserScript(
+            WKUserScript(
+                source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
     override func capacitorDidLoad() {
