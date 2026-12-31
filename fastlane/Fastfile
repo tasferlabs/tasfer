@@ -478,9 +478,26 @@ platform :ios do
   end
 end
 
+# Play takes each versionCode once, whatever the track, and says so only after
+# the whole build is done and uploaded. Ask it first. This also proves, before
+# the build, that the service account can reach the app.
+def ensure_new_play_build!(track)
+  used = [track, "internal", "alpha", "beta", "production"].uniq.flat_map do |name|
+    google_play_track_version_codes(track: name)
+  end
+  latest = used.max
+  return if latest.nil? || app_build_number.to_i > latest
+
+  UI.user_error!(
+    "Google Play already has build #{latest}, and Tasfer #{app_version} is build #{app_build_number}. " \
+    "Bump appVersion in version.json and release again.",
+  )
+end
+
 # Build + upload for the testing tracks. Production has its own lane because it
 # carries the review-submission flags.
 def upload_android_testing_track(track)
+  ensure_new_play_build!(track)
   ensure_java_home
   stage_android_changelog(android_release_notes_by_lang)
   gradle(project_dir: "apps/android", task: "clean")
@@ -512,6 +529,7 @@ platform :android do
   desc "Build a signed AAB, upload to the Play production track, and submit for review"
   lane :release do
     confirm_release!("Submit Tasfer #{app_version} to Google Play production and send it for review?")
+    ensure_new_play_build!("production")
     ensure_java_home
     stage_android_changelog(android_release_notes_by_lang)
     gradle(project_dir: "apps/android", task: "clean")

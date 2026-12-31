@@ -17,13 +17,16 @@ instead, until you delete it.
 
 Before the Release workflow can upload:
 
-- Create the app in Play Console with the package name `app.tasfer`, fill in the
-  listing and the App content forms, and upload the first signed build by hand.
-  Google does not take the first one through its API.
+- Done: the app exists in Play Console as `app.tasfer`, and its first build,
+  0.4.0, was uploaded by hand. Google does not take the first one through its API.
 - Add the upload key as the `ANDROID_KEYSTORE` (base64), `ANDROID_KEYSTORE_PASSWORD`,
-  `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` GitHub Actions secrets.
-- Create a Google Cloud service account, invite it in Play Console under **Users
-  and permissions**, and add its JSON key as the `PLAY_JSON_KEY` secret.
+  `ANDROID_KEY_ALIAS` (`upload`) and `ANDROID_KEY_PASSWORD` GitHub Actions
+  secrets. The key has one password, so both password secrets get the same value.
+- Create a Google Cloud service account and turn on the **Google Play Android
+  Developer API** in its project. Invite its email in Play Console under **Users
+  and permissions**, for Tasfer only, with permission to view app information,
+  release to testing tracks and, later, release to production. Add its JSON key
+  as the `PLAY_JSON_KEY` secret.
 
 Try the release build on a device before a release that changes native code or a
 plugin. Code shrinking runs only in release builds, so a debug build does not

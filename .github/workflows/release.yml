@@ -46,6 +46,12 @@ name: Release
 # review (RELEASE_CONFIRM=yes below). "beta" goes to TestFlight / Play open
 # testing. "closed" is Play closed testing.
 #
+# Google Play: use "closed" until Google grants the app production access;
+# "release" fails before that. When fastlane/release_notes/android/ has files,
+# Play gets those notes instead of the shared ones, so update or delete them
+# too. Play takes each version once: 0.4.0 went up by hand, so the first
+# release from here needs a higher appVersion.
+#
 # App Store screenshots: tick it only when fastlane/screenshots changed, and
 # only with iOS = release. They go up before the build, and a doubled slot
 # stops the iOS job before anything is submitted.
@@ -797,8 +803,7 @@ jobs:
           gh release upload "$tag" "$out/mobile-bundle.json" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
-  # Google takes a new app's first build only by hand, in Play Console. This job
-  # works from the second build on; see fastlane/metadata/README.md.
+  # Setup and the secrets it needs: fastlane/metadata/README.md.
   android:
     needs: main-only
     if: inputs.android != 'none'
@@ -865,6 +870,13 @@ jobs:
           PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
         run: |
           printf '%s' "$ANDROID_KEYSTORE" | base64 -d > apps/android/app/upload-keystore.jks
+          # A wrong password or alias would otherwise fail only when signing,
+          # at the end of the build.
+          if ! keytool -list -keystore apps/android/app/upload-keystore.jks \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null; then
+            echo "::error::The Android upload key does not open with ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS"
+            exit 1
+          fi
           cat > apps/android/keystore.properties <<EOF
           storeFile=app/upload-keystore.jks
           storePassword=$ANDROID_KEYSTORE_PASSWORD
