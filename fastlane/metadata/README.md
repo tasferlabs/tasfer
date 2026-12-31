@@ -1,4 +1,44 @@
-# iOS App Store metadata
+# Store metadata
+
+The iOS App Store listing is everything here except `android/`, which holds the
+Google Play listing.
+
+## Google Play
+
+`android/en-US/` is the listing: `title.txt`, `short_description.txt`,
+`full_description.txt` and `images/`. No lane uploads it, so paste a change
+into Play Console by hand. `android/ar/` is ready but not used, because the app
+ships in English only for now.
+
+"What's new" comes from `fastlane/release_notes/<lang>.txt`, as on iOS. When a
+release has notes that only fit iPhone, write
+`fastlane/release_notes/android/<lang>.txt` for every language; it is used
+instead, until you delete it.
+
+Before the Release workflow can upload:
+
+- Create the app in Play Console with the package name `app.tasfer`, fill in the
+  listing and the App content forms, and upload the first signed build by hand.
+  Google does not take the first one through its API.
+- Add the upload key as the `ANDROID_KEYSTORE` (base64), `ANDROID_KEYSTORE_PASSWORD`,
+  `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` GitHub Actions secrets.
+- Create a Google Cloud service account, invite it in Play Console under **Users
+  and permissions**, and add its JSON key as the `PLAY_JSON_KEY` secret.
+
+Try the release build on a device before a release that changes native code or a
+plugin. Code shrinking runs only in release builds, so a debug build does not
+show what it breaks.
+
+To redo the pictures, capture the Android app at 1080x1920 as `writing.png`,
+`calendar.png`, `math.png` and `pages.png`, then run from `apps/web`:
+
+```sh
+npm --prefix ../../brand ci
+npm --prefix skills/run-web ci
+node scripts/generate-play-store-images.mjs --captures <folder>
+```
+
+## iOS App Store
 
 This directory is the version-controlled source for the iOS App Store listing.
 `bundle exec fastlane ios release` stages only the locales enabled by
@@ -6,7 +46,7 @@ This directory is the version-controlled source for the iOS App Store listing.
 Localized release notes come from `fastlane/release_notes/<lang>.txt`.
 
 Arabic files under `ar-SA/` are intentionally retained but are not currently
-uploaded to App Store Connect or TestFlight. Android Arabic remains enabled.
+uploaded to App Store Connect or TestFlight.
 
 ## Before the first release
 

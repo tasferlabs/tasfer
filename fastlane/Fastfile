@@ -64,9 +64,12 @@ NOTE_LOCALES = {
   "ar" => { asc: "ar-SA", play: "ar"    },
 }
 
-# Arabic source files stay checked in for future use, but iOS currently sends
-# English only. Android continues to use every language in NOTE_LOCALES.
+# Arabic source files stay checked in for future use, but the app ships in
+# English only for now (`supportedLngs` in apps/web/src/i18n.ts), so both store
+# listings are English too. Add a language here once the app and that store's
+# listing have it.
 IOS_LANGS = %w[en].freeze
+ANDROID_LANGS = %w[en].freeze
 
 IOS_LOCALIZED_METADATA_FILES = %w[
   name.txt
@@ -252,13 +255,29 @@ def stage_ios_metadata(notes)
   IOS_METADATA_UPLOAD_DIR
 end
 
+# The notes Play gets. The shared ones can name things only the iPhone app has
+# (its widgets, say), so fastlane/release_notes/android/<lang>.txt replaces them
+# for a release when it exists. It is all or nothing: one language alone would
+# leave the other with notes for a different app. Delete the folder's files when
+# the shared notes fit both.
+def android_release_notes_by_lang
+  paths = NOTE_LOCALES.keys.to_h { |lang| [lang, File.join(RELEASE_NOTES_DIR, "android", "#{lang}.txt")] }
+  return release_notes_by_lang if paths.values.none? { |path| File.exist?(path) }
+
+  paths.to_h do |lang, path|
+    text = File.exist?(path) ? File.read(path, encoding: "UTF-8").strip : ""
+    UI.user_error!("fastlane/release_notes/android/#{lang}.txt is missing or empty — write every language, or none.") if text.empty?
+    [lang, text]
+  end
+end
+
 # Play changelogs are keyed by <play-locale>/changelogs/<versionCode>.txt, so
 # write them on the fly from the same source. Returns the versionCode.
 def stage_android_changelog(notes)
   version_code = app_build_number
-  notes.each do |lang, text|
+  notes.slice(*ANDROID_LANGS).each do |lang, text|
     if text.length > PLAY_CHANGELOG_MAX
-      UI.user_error!("fastlane/release_notes/#{lang}.txt is #{text.length} chars; Play allows #{PLAY_CHANGELOG_MAX}.")
+      UI.user_error!("The #{lang} release notes are #{text.length} chars; Play allows #{PLAY_CHANGELOG_MAX}.")
     end
     dir = File.expand_path("metadata/android/#{NOTE_LOCALES[lang][:play]}/changelogs", __dir__)
     FileUtils.mkdir_p(dir)
@@ -463,7 +482,7 @@ end
 # carries the review-submission flags.
 def upload_android_testing_track(track)
   ensure_java_home
-  stage_android_changelog(release_notes_by_lang)
+  stage_android_changelog(android_release_notes_by_lang)
   gradle(project_dir: "apps/android", task: "clean")
   gradle(project_dir: "apps/android", task: "bundle", build_type: "Release")
   upload_to_play_store(
@@ -494,7 +513,7 @@ platform :android do
   lane :release do
     confirm_release!("Submit Tasfer #{app_version} to Google Play production and send it for review?")
     ensure_java_home
-    stage_android_changelog(release_notes_by_lang)
+    stage_android_changelog(android_release_notes_by_lang)
     gradle(project_dir: "apps/android", task: "clean")
     gradle(project_dir: "apps/android", task: "bundle", build_type: "Release")
     upload_to_play_store(
