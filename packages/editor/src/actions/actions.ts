@@ -2341,10 +2341,7 @@ export function deleteText(state: EditorState): ActionResult {
   if (textIndex > 0) {
     // One character back, not one UTF-16 unit: an astral character (an emoji)
     // is a surrogate pair, and halving it would leave text no font can draw.
-    const charStart = prevCaretStop(
-      getBlockTextContent(oldBlock),
-      textIndex,
-    );
+    const charStart = prevCaretStop(getBlockTextContent(oldBlock), textIndex);
     if (
       rangeIntersectsStructuredMark(
         oldBlock,
@@ -2881,6 +2878,65 @@ function snapWordTarget(
   return caretTokenClamp(state, block, target, dir) ?? target;
 }
 
+/** The structured run (a formula) nearest `index` that a word step to `target` would reach into. */
+function structuredRunInWordStep(
+  state: EditorState,
+  block: Block,
+  index: number,
+  target: number,
+  dir: "left" | "right",
+) {
+  const runs = resolveStructuredMarkRanges(block, state.schema);
+  return dir === "left"
+    ? runs
+        .reverse()
+        .find((run) => run.endIndex <= index && run.endIndex > target)
+    : runs.find((run) => run.startIndex >= index && run.startIndex < target);
+}
+
+/**
+ * Where one word step from `index` lands. A formula counts as a word: its flat
+ * character is a placeholder the text walk would pass over like a space.
+ */
+function wordMoveTarget(
+  state: EditorState,
+  block: Block,
+  text: string,
+  index: number,
+  dir: "left" | "right",
+): number {
+  const target = findWordBoundary(text, index, dir);
+  const run = structuredRunInWordStep(state, block, index, target, dir);
+  if (!run) return snapWordTarget(state, block, target, dir);
+  // A word between the caret and the formula is the step; else the formula is.
+  const near = dir === "left" ? run.endIndex : run.startIndex;
+  for (let i = Math.min(near, index); i < Math.max(near, index); i++) {
+    if (isWordCharAt(text, i)) return near;
+  }
+  return dir === "left" ? run.startIndex : run.endIndex;
+}
+
+/**
+ * How far one word delete from `index` reaches. It never takes a formula: the
+ * text next to one goes on its own and the formula stays.
+ */
+function wordDeleteTarget(
+  state: EditorState,
+  block: Block,
+  text: string,
+  index: number,
+  dir: "left" | "right",
+): number {
+  const target =
+    dir === "left"
+      ? findWordDeleteBoundaryLeft(text, index)
+      : findWordDeleteBoundaryRight(text, index);
+  const run = structuredRunInWordStep(state, block, index, target, dir);
+  const near = dir === "left" ? run?.endIndex : run?.startIndex;
+  if (near !== undefined && near !== index) return near;
+  return snapWordTarget(state, block, target, dir);
+}
+
 export function moveToPreviousWord(state: EditorState): EditorState {
   if (!state.document.cursor) return state;
 
@@ -2908,12 +2964,7 @@ export function moveToPreviousWord(state: EditorState): EditorState {
   if (isRTL) {
     // In RTL, "previous word" (Ctrl+Left) should move visually left, which is logically forward
     if (textIndex < text.length) {
-      const newIndex = snapWordTarget(
-        state,
-        block,
-        findWordBoundary(text, textIndex, "right"),
-        "right",
-      );
+      const newIndex = wordMoveTarget(state, block, text, textIndex, "right");
       return moveCursorToPosition(state, blockIndex, newIndex);
     } else {
       // Move to start of next visible block
@@ -2928,12 +2979,7 @@ export function moveToPreviousWord(state: EditorState): EditorState {
   } else {
     // LTR behavior (original)
     if (textIndex > 0) {
-      const newIndex = snapWordTarget(
-        state,
-        block,
-        findWordBoundary(text, textIndex, "left"),
-        "left",
-      );
+      const newIndex = wordMoveTarget(state, block, text, textIndex, "left");
       return moveCursorToPosition(state, blockIndex, newIndex);
     } else {
       // Move to end of previous visible block
@@ -2980,12 +3026,7 @@ export function moveToNextWord(state: EditorState): EditorState {
   if (isRTL) {
     // In RTL, "next word" (Ctrl+Right) should move visually right, which is logically backward
     if (textIndex > 0) {
-      const newIndex = snapWordTarget(
-        state,
-        block,
-        findWordBoundary(text, textIndex, "left"),
-        "left",
-      );
+      const newIndex = wordMoveTarget(state, block, text, textIndex, "left");
       return moveCursorToPosition(state, blockIndex, newIndex);
     } else {
       // Move to end of previous visible block
@@ -3002,12 +3043,7 @@ export function moveToNextWord(state: EditorState): EditorState {
   } else {
     // LTR behavior (original)
     if (textIndex < text.length) {
-      const newIndex = snapWordTarget(
-        state,
-        block,
-        findWordBoundary(text, textIndex, "right"),
-        "right",
-      );
+      const newIndex = wordMoveTarget(state, block, text, textIndex, "right");
       return moveCursorToPosition(state, blockIndex, newIndex);
     } else {
       // Move to start of next visible block
@@ -3058,12 +3094,7 @@ export function deleteWordForward(state: EditorState): ActionResult {
     // and never reaches into the middle of an inline-math chip from plain text.
     const endIndex =
       caretStep(state, oldBlock, textIndex, "right") ??
-      snapWordTarget(
-        state,
-        oldBlock,
-        findWordDeleteBoundaryRight(oldText, textIndex),
-        "right",
-      );
+      wordDeleteTarget(state, oldBlock, oldText, textIndex, "right");
     if (
       rangeIntersectsStructuredMark(oldBlock, textIndex, endIndex, state.schema)
     ) {
@@ -3204,12 +3235,7 @@ export function deleteWordBackward(state: EditorState): ActionResult {
     // inline-math chip — so Ctrl+Backspace can't chop `\int` into `\in`.
     const startIndex =
       caretStep(state, oldBlock, textIndex, "left") ??
-      snapWordTarget(
-        state,
-        oldBlock,
-        findWordDeleteBoundaryLeft(oldText, textIndex),
-        "left",
-      );
+      wordDeleteTarget(state, oldBlock, oldText, textIndex, "left");
     if (
       rangeIntersectsStructuredMark(
         oldBlock,

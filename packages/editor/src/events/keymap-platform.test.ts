@@ -141,13 +141,17 @@ describe("modifier conventions per platform", () => {
     it("Option+Left/Right move by word", () => {
       usePlatform("MacIntel");
       // From "hello world| here": left to the start of "world", right across
-      // the space to the start of "here".
+      // the space and the whole of "here".
       expect(
         caretOf(press(stateAt(11), "ArrowLeft", { altKey: true }).state),
       ).toBe(6);
       expect(
         caretOf(press(stateAt(11), "ArrowRight", { altKey: true }).state),
-      ).toBe(12);
+      ).toBe(16);
+      // From "hello |world here": left across the space and "hello".
+      expect(
+        caretOf(press(stateAt(6), "ArrowLeft", { altKey: true }).state),
+      ).toBe(0);
     });
 
     it("Cmd+Up/Down go to the document edges", () => {
@@ -259,7 +263,7 @@ describe("modifier conventions per platform", () => {
       ).toBe(6);
       expect(
         caretOf(press(stateAt(11), "ArrowRight", { ctrlKey: true }).state),
-      ).toBe(12);
+      ).toBe(16);
     });
 
     it("Ctrl+Backspace deletes a word", () => {
@@ -267,6 +271,25 @@ describe("modifier conventions per platform", () => {
       expect(
         textOf(press(stateAt(11), "Backspace", { ctrlKey: true }).state),
       ).toBe("hello  here");
+    });
+
+    it("Ctrl+Backspace and Ctrl+Delete take the space along with the word", () => {
+      usePlatform("Win32");
+      expect(
+        textOf(press(stateAt(12), "Backspace", { ctrlKey: true }).state),
+      ).toBe("hello here");
+      expect(
+        textOf(press(stateAt(11), "Delete", { ctrlKey: true }).state),
+      ).toBe("hello world");
+    });
+
+    it("Ctrl+Backspace after punctuation leaves the word", () => {
+      usePlatform("Win32");
+      expect(
+        textOf(
+          press(stateAt(5, "one, "), "Backspace", { ctrlKey: true }).state,
+        ),
+      ).toBe("one");
     });
 
     it("has no line-edge chord — Alt+Arrow is not a word move", () => {
