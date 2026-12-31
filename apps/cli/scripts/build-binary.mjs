@@ -151,6 +151,7 @@ const KEEP = new Set([
   "file-uri-to-path",
   "node-datachannel",
   "@node-datachannel",
+  "detect-libc", // node-datachannel picks its binary with it
   ".package-lock.json",
 ]);
 const modules = join(outDir, "node_modules");
