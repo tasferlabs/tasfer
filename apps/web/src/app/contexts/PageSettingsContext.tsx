@@ -288,6 +288,41 @@ export const horizontalPaddingForWidth = (
   );
 };
 
+// A little room beside the strip along the crease, which has a margin itself.
+const FOLD_GAP = 4;
+
+/**
+ * Side padding that keeps the text column out of a folding phone's crease. A
+ * column that would run across it moves to the roomier side; "wide" is the
+ * person asking for the whole page, so it still spans. `container` and `fold`
+ * are both measured from the window's left.
+ */
+export const paddingAroundFold = (
+  padding: number,
+  editorWidth: EditorWidth,
+  container: { left: number; right: number },
+  fold: { left: number; right: number } | null,
+): { left: number; right: number } => {
+  const even = { left: padding, right: padding };
+  if (!fold) return even;
+  // The sidebar ends at the crease and the page fills the other half. That is
+  // about a phone's width, so it takes the phone's gutter.
+  if (container.left >= fold.left || container.right <= fold.right) {
+    const gutter = Math.min(padding, MOBILE_HORIZONTAL_PADDING);
+    return container.left >= fold.left
+      ? { left: Math.max(gutter, fold.right - container.left), right: gutter }
+      : { left: gutter, right: Math.max(gutter, container.right - fold.left) };
+  }
+  const start = container.left + padding;
+  const end = container.right - padding;
+  if (editorWidth === "wide" || end <= fold.left || start >= fold.right) {
+    return even;
+  }
+  return fold.left - start >= end - fold.right
+    ? { left: padding, right: container.right - fold.left + FOLD_GAP }
+    : { left: fold.right + FOLD_GAP - container.left, right: padding };
+};
+
 export const PageSettingsProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {

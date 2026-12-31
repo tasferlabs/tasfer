@@ -20,6 +20,7 @@ import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.Menu
+import android.view.RoundedCorner
 import android.view.View
 import android.view.animation.Animation
 import android.view.animation.LinearInterpolator
@@ -66,6 +67,8 @@ class MainActivity : BridgeActivity() {
 
     // Safe area insets
     private var topInset = 0
+    private var leftCorner = 0
+    private var rightCorner = 0
     private var bottomInset = 0
 
     // Theme state
@@ -602,6 +605,8 @@ class MainActivity : BridgeActivity() {
                     document.documentElement.style.setProperty('--safe-area-inset-bottom', '${bottomInsetDp}px');
                     document.documentElement.style.setProperty('--safe-area-inset-left', '0px');
                     document.documentElement.style.setProperty('--safe-area-inset-right', '0px');
+                    document.documentElement.style.setProperty('--screen-corner-left', '${leftCorner / density}px');
+                    document.documentElement.style.setProperty('--screen-corner-right', '${rightCorner / density}px');
                 }
             })();
         """.trimIndent(), null)
@@ -618,6 +623,21 @@ class MainActivity : BridgeActivity() {
 
             topInset = systemBars.top
             bottomInset = systemBars.bottom
+
+            // How round the screen's corners are; the docked sidebar follows them.
+            // Android can only be asked since version 12.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val insets = windowInsets.toWindowInsets()
+                fun corner(position: Int) = insets?.getRoundedCorner(position)?.radius ?: 0
+                leftCorner = maxOf(
+                    corner(RoundedCorner.POSITION_TOP_LEFT),
+                    corner(RoundedCorner.POSITION_BOTTOM_LEFT)
+                )
+                rightCorner = maxOf(
+                    corner(RoundedCorner.POSITION_TOP_RIGHT),
+                    corner(RoundedCorner.POSITION_BOTTOM_RIGHT)
+                )
+            }
 
             injectSafeAreaInsets()
 

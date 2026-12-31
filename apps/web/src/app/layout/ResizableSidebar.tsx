@@ -1,14 +1,19 @@
 import React, { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
 import style from "./Layout.module.css";
 import { SidebarContent } from "./SidebarContent";
 import useLocalStorage from "../hooks/useLocalStorage";
 import useResponsive from "../hooks/useResponsive";
+import { useFold } from "../hooks/useFold";
+import { useSafeAreaInsets } from "../hooks/useSafeAreaInsets";
 import { detectAdapterDetailed } from "@/platform";
 
 /** The gap between the window's edge and the panel, and the panel and the page. */
 const PANEL_GUTTER = 8;
+/** The room a page as narrow as a phone keeps beside its title and text. */
+const PAGE_GUTTER = 20;
 /** In a browser tab the panel is docked to the tab's edge: no gap, and a
  *  slimmer panel once the tab is narrow (a tablet, or half a screen). */
 const DOCKED_WIDTH = 264;
@@ -34,6 +39,20 @@ export function ResizableSidebar({
   const isNarrow = useResponsive("(max-width: 1023px)");
   const isDocked = detectAdapterDetailed() === "web";
   const gutter = isDocked ? 0 : PANEL_GUTTER;
+  // On an open folding phone the panel fills its half, so the page beside it
+  // starts at the crease and no text runs across. The calendar, the timeline and
+  // Settings need the room more, so there it keeps its usual width.
+  const fold = useFold();
+  const { pathname } = useLocation();
+  const isNote = pathname === "/page" || pathname.startsWith("/page/");
+  const safeArea = useSafeAreaInsets();
+  const crease = fold && (fold.left + fold.right) / 2;
+  const foldEdge =
+    crease === null || !isNote
+      ? null
+      : isRtl
+        ? window.innerWidth - safeArea.right - crease
+        : crease - safeArea.left;
   const sidebarRef = useRef<HTMLDivElement>(null);
   const [isResizing, setIsResizing] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useLocalStorage(
@@ -95,7 +114,7 @@ export function ResizableSidebar({
       ? isNarrow
         ? DOCKED_NARROW_WIDTH
         : DOCKED_WIDTH
-      : 300
+      : (foldEdge ?? 300)
     : panelWidth + gutter * 2;
 
   return (
@@ -105,7 +124,15 @@ export function ResizableSidebar({
           ref={sidebarRef}
           data-app-sidebar=""
           className={style.appSidebar}
-          style={{ width: sidebarWidthDefaulted }}
+          style={{
+            width: sidebarWidthDefaulted,
+            // The page steps past the crease too. Its own gutter is part of
+            // that room, so the title and the text still line up.
+            marginInlineEnd:
+              fold && foldEdge !== null
+                ? Math.max(0, (fold.right - fold.left) / 2 - PAGE_GUTTER)
+                : undefined,
+          }}
           initial={
             shouldAnimate.current
               ? { x: isRtl ? sidebarWidthDefaulted : -sidebarWidthDefaulted, opacity: 0 }

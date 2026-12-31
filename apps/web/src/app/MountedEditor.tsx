@@ -199,11 +199,13 @@ import { MobileKeyboardToolbar } from "./components/MobileKeyboardToolbar";
 import {
   fontStyleToFamily,
   horizontalPaddingForWidth,
+  paddingAroundFold,
   editorThemeForDensity,
   usePageSettings,
 } from "./contexts/PageSettingsContext";
 import useMobileLayout from "./hooks/useMobileLayout";
 import { readWebKeyboardOverlap } from "./hooks/useKeyboardInset";
+import { readFold, subscribeToFold } from "./hooks/useFold";
 import { ROOM_BELOW_VAR, useRoomBelow } from "./hooks/useRoomBelow";
 import {
   activeBlockMathCommand,
@@ -1455,12 +1457,13 @@ interface MountedEditorProps {
   /** Callback when canvas scroll position changes */
   onScroll?: (scrollY: number) => void;
   /**
-   * Reports the editor's current symmetric horizontal canvas padding (px),
-   * which tracks the wide/narrow width setting and viewport size. Hosts use this
-   * to align chrome overlaid on the canvas (e.g. the schedule tag) with the text
-   * column. Fired on mount and whenever the padding changes.
+   * Reports the editor's current horizontal canvas padding (px), which tracks
+   * the wide/narrow width setting and viewport size. The sides differ only when
+   * the text keeps clear of a folding phone's crease. Hosts use this to align
+   * chrome overlaid on the canvas (e.g. the schedule tag) with the text column.
+   * Fired on mount and whenever the padding changes.
    */
-  onHorizontalPaddingChange?: (paddingPx: number) => void;
+  onHorizontalPaddingChange?: (padding: { left: number; right: number }) => void;
   /**
    * How much of the canvas top (px) the host hides once the page scrolls, e.g.
    * a strip tucked under the top bar. The badge for a collaborator further up
@@ -2563,26 +2566,36 @@ function PageEditor({
   useEffect(() => {
     const el = wrapperRef.current;
     if (!editor || !el || fixedHorizontalPadding) return;
-    let previousHorizontal: number | null = null;
+    let previous: { left: number; right: number } | null = null;
     const apply = () => {
-      const horizontal = horizontalPaddingForWidth(
+      const box = el.getBoundingClientRect();
+      const next = paddingAroundFold(
+        horizontalPaddingForWidth(
+          editorWidth,
+          el.clientWidth,
+          window.innerWidth > 768,
+        ),
         editorWidth,
-        el.clientWidth,
-        window.innerWidth > 768,
+        { left: box.left, right: box.left + el.clientWidth },
+        readFold(),
       );
-      if (horizontal === previousHorizontal) return;
-      previousHorizontal = horizontal;
+      if (previous?.left === next.left && previous.right === next.right) return;
+      previous = next;
       editor.setTheme({
         styles: {
-          canvas: { paddingLeft: horizontal, paddingRight: horizontal },
+          canvas: { paddingLeft: next.left, paddingRight: next.right },
         },
       });
-      onHorizontalPaddingChangeRef.current?.(horizontal);
+      onHorizontalPaddingChangeRef.current?.(next);
     };
     apply();
     const observer = new ResizeObserver(apply);
     observer.observe(el);
-    return () => observer.disconnect();
+    const unsubscribe = subscribeToFold(apply);
+    return () => {
+      observer.disconnect();
+      unsubscribe();
+    };
   }, [editor, editorWidth, fixedHorizontalPadding]);
 
   // Push the display-density scale (line-spacing multiplier page setting) into
