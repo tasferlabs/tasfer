@@ -43,7 +43,7 @@ export default function PrivacyPage() {
             <p className="lede">
               {t(
                 "privacy.intro",
-                "Tasfer is built on a simple principle: your data is yours. We don't collect it, we don't store it, we don't want it.",
+                "Your data is yours. We don't collect it, we don't store it, and we don't want it. Here's how that works.",
               )}
             </p>
             <p className="pv-date">
@@ -58,11 +58,11 @@ export default function PrivacyPage() {
             <span className="pv-num" aria-hidden="true">
               01
             </span>
-            <h2>{t("privacy.noCollection", "No data collection")}</h2>
+            <h2>{t("privacy.noCollection", "We don't collect your data")}</h2>
             <p>
               {t(
                 "privacy.noCollectionDesc",
-                "Tasfer runs on your device, and your notes are stored there. It sends them only when you sync, and they are encrypted on the way. We keep no copy and can't read them.",
+                "Tasfer runs on your device, and that's where your notes live. It only sends them when you sync, and they're encrypted on the way. We don't have a copy, and we can't read them.",
               )}
             </p>
           </li>
@@ -70,11 +70,11 @@ export default function PrivacyPage() {
             <span className="pv-num" aria-hidden="true">
               02
             </span>
-            <h2>{t("privacy.p2pSync", "Peer-to-peer sync")}</h2>
+            <h2>{t("privacy.p2pSync", "How sync works")}</h2>
             <p>
               {t(
                 "privacy.p2pSyncDesc",
-                "Your devices connect directly to each other whenever they can. Our sync server helps them find each other. When they can't connect directly, it passes the encrypted data between them, notes included. It never gets the keys, so it can't read your notes, and it doesn't store them.",
+                "Our sync server helps your devices find each other. Then they talk directly whenever they can. When they can't, the server passes the encrypted data between them, and that includes your notes. It never gets the keys, so it can't read your notes, and it doesn't store them.",
               )}
             </p>
           </li>
@@ -82,11 +82,11 @@ export default function PrivacyPage() {
             <span className="pv-num" aria-hidden="true">
               03
             </span>
-            <h2>{t("privacy.noAnalytics", "No analytics or tracking")}</h2>
+            <h2>{t("privacy.noAnalytics", "We don't track you")}</h2>
             <p>
               {t(
                 "privacy.noAnalyticsDesc",
-                "No cookies, no trackers, no telemetry. We don't know who you are, what you write, or how you use the app.",
+                "No trackers, no analytics, no telemetry. The only cookie we set remembers your language. We don't know who you are, what you write or how you use the app.",
               )}
             </p>
           </li>
@@ -94,11 +94,11 @@ export default function PrivacyPage() {
             <span className="pv-num" aria-hidden="true">
               04
             </span>
-            <h2>{t("privacy.noThirdParty", "No ads or data sales")}</h2>
+            <h2>{t("privacy.noThirdParty", "No ads, no selling your data")}</h2>
             <p>
               {t(
                 "privacy.noThirdPartyDesc",
-                "We show no ads, work with no data brokers and never sell your data.",
+                "We don't show ads, we don't work with data brokers, and we never sell your data.",
               )}
             </p>
           </li>
@@ -106,11 +106,11 @@ export default function PrivacyPage() {
             <span className="pv-num" aria-hidden="true">
               05
             </span>
-            <h2>{t("privacy.openSource", "Open source")}</h2>
+            <h2>{t("privacy.openSource", "See for yourself")}</h2>
             <p>
               {t(
                 "privacy.openSourceDesc",
-                "Don't take our word for it. The entire codebase is open source — you can verify every claim on this page yourself.",
+                "You don't have to take our word for it. All of Tasfer's code is open source, so you can check every claim on this page.",
               )}
             </p>
           </li>
@@ -121,12 +121,47 @@ export default function PrivacyPage() {
               06
             </span>
             <h2>{t("privacy.ipAddress", "Who can see your IP address")}</h2>
-            <p>
-              {t(
-                "privacy.ipAddressDesc",
-                "Any service you connect to online can see your IP address. Cloudflare runs our sync server, so it can see yours when you sync, but not what you write. Google can see it if Tasfer uses Google's server to help your devices connect. The devices you sync with can see it too. So can Cloudflare and Vercel when you use our website or the web app, GitHub when Tasfer checks for updates, and jsDelivr or unpkg when you download a spelling dictionary. We don't save IP addresses ourselves.",
-              )}
-            </p>
+            <div className="pv-text">
+              <p>
+                {t(
+                  "privacy.ipAddressDesc",
+                  "Your IP address is a bit like a return address: any service you connect to online can see it. We don't save it ourselves, but these can see it:",
+                )}
+              </p>
+              <ul>
+                <li>
+                  {t(
+                    "privacy.ipSync",
+                    "Cloudflare, when you sync. It runs our sync server, but it can't see what you write.",
+                  )}
+                </li>
+                <li>{t("privacy.ipDevices", "The devices you sync with.")}</li>
+                <li>
+                  {t(
+                    "privacy.ipGoogle",
+                    "Google, if Tasfer uses Google's server to help your devices connect.",
+                  )}
+                </li>
+                <li>
+                  {t(
+                    "privacy.ipWebsite",
+                    "Cloudflare and Vercel, when you use our website or the web app.",
+                  )}
+                </li>
+                <li>
+                  {t(
+                    "privacy.ipUpdates",
+                    "GitHub, when Tasfer checks for updates.",
+                  )}
+                </li>
+                <li>
+                  {t(
+                    "privacy.ipDictionaries",
+                    "jsDelivr or unpkg, when you download a spelling dictionary.",
+                  )}
+                </li>
+              </ul>
+            </div>
           </li>
           {/* Last, so the other numbers hold while the test is closed. */}
           {ANDROID_TEST_OPEN && (
@@ -134,11 +169,11 @@ export default function PrivacyPage() {
               <span className="pv-num" aria-hidden="true">
                 07
               </span>
-              <h2>{t("privacy.testers", "Android testers")}</h2>
+              <h2>{t("privacy.testers", "If you test the Android app")}</h2>
               <p>
                 {t(
                   "privacy.testersDesc",
-                  "To test the Android app before it is public, you join a Google Group, and we can see the email address you join with. We use it only for the test. Google runs the group under its own privacy policy, and you can leave it at any time.",
+                  "To try the app before it's public, you join a Google Group. We can see the email address you join with, and we only use it for the test. Google runs the group under its own privacy policy. You can leave whenever you like.",
                 )}
               </p>
             </li>
@@ -146,7 +181,7 @@ export default function PrivacyPage() {
           </ol>
           <Operator />
           <p className="pv-contact">
-            {t("privacy.contact", "Questions? Reach out at")}{" "}
+            {t("privacy.contact", "Something unclear? Just ask us at")}{" "}
             <a href="mailto:hi@tasfer.app">hi@tasfer.app</a>
           </p>
         </section>

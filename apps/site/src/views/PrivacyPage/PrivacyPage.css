@@ -101,6 +101,19 @@
   text-wrap: pretty;
 }
 
+/* A clause whose text ends in a list. */
+.lp.pv .pv-text ul {
+  margin: 10px 0 0;
+  padding-inline-start: 1.2em;
+  list-style: disc;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+
+.lp.pv .pv-text li + li {
+  margin-top: 6px;
+}
+
 .lp.pv .pv-contact {
   margin-top: 32px;
   color: var(--muted-foreground);
@@ -120,7 +133,7 @@
     row-gap: 10px;
   }
 
-  .lp.pv .pv-item p {
+  .lp.pv .pv-item > :is(p, .pv-text) {
     grid-column: 2;
   }
 }
@@ -148,7 +161,7 @@
     padding-block: 26px;
   }
 
-  .lp.pv .pv-item p {
+  .lp.pv .pv-item > :is(p, .pv-text) {
     grid-column: auto;
   }
 
