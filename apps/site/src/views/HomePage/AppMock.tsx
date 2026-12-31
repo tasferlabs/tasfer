@@ -199,7 +199,7 @@ const initial = (name: string) => Array.from(name.trim())[0] ?? "";
 function useMockWords() {
   const { t } = useTranslation();
   return {
-    title: t("home.lp.tile.local.noteTitle", "Lisbon, in May"),
+    title: t("home.lp.tile.local.noteTitle", "Malmö, in May"),
     file: t("menu.file", "File"),
     view: t("menu.view", "View"),
     search: t("home.lp.mock.search", "Search"),

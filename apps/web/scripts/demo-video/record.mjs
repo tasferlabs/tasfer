@@ -94,7 +94,7 @@ const SIDEBAR_PAGES = [
   { title: "Lecture notes", color: "#3B82F6" },
   { title: "Problem set 4", color: "#8B5CF6" },
   { title: "Reading list", color: "#F97316" },
-  { title: "Trip to Lisbon", color: "#14B8A6" },
+  { title: "Trip to Malmö", color: "#14B8A6" },
   { title: "Ideas", color: "#EAB308" },
 ];
 const FPS = 60;
