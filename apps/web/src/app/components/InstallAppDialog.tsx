@@ -1,5 +1,7 @@
 import { Trans, useTranslation } from "react-i18next";
 import {
+  ChevronDown,
+  Ellipsis,
   type LucideIcon,
   Smartphone,
   SquarePlus,
@@ -25,7 +27,12 @@ import {
   DrawerContent,
   DrawerDescription,
 } from "@/components/ui/drawer";
-import { detectInstallTarget, hasStoreApp } from "@/lib/installTarget";
+import {
+  detectInstallTarget,
+  hasStoreApp,
+  safariShareSteps,
+} from "@/lib/installTarget";
+import { detectDeviceType } from "@/platform";
 import { publicAssetUrl } from "@/lib/publicAssetUrl";
 import {
   APP_STORE_URL,
@@ -98,6 +105,28 @@ function PlusAppIcon(props: React.SVGProps<SVGSVGElement>) {
       <rect x="3" y="3" width="18" height="18" rx="5" />
       <path d="M12 8v8" />
       <path d="M8 12h8" />
+    </svg>
+  );
+}
+
+/** The page menu inside Safari's address field on iOS 27: three lines. */
+function PageMenuIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      // Safari mirrors it in right-to-left languages.
+      className="rtl:-scale-x-100"
+      {...props}
+    >
+      <path d="M3 6h18" />
+      <path d="M3 12h18" />
+      <path d="M3 18h12" />
     </svg>
   );
 }
@@ -279,40 +308,99 @@ function Step({
   );
 }
 
-function MobileInstallSteps({ target }: { target: "ios" | "android" }) {
+function StepList({ steps }: { steps: React.ReactNode[] }) {
   return (
     <ol className="flex list-none flex-col gap-2.5">
-      <Step number={1}>
-        {target === "ios" ? (
+      {steps.map((step, index) => (
+        <Step key={index} number={index + 1}>
+          {step}
+        </Step>
+      ))}
+    </ol>
+  );
+}
+
+/** Add to Home Screen in Safari, by the buttons this Safari version has. */
+function SafariInstallSteps() {
+  const { menu, viewMore } = safariShareSteps(
+    navigator.userAgent,
+    detectDeviceType() === "phone",
+  );
+  const steps: React.ReactNode[] = [];
+
+  if (menu) {
+    steps.push(
+      <Trans
+        i18nKey="install.iosMenuStep"
+        defaults="Tap <menuIcon /> next to the address"
+        components={{
+          menuIcon: menu === "page" ? <PageMenuIcon /> : <Ellipsis />,
+        }}
+      />,
+      <Trans
+        i18nKey="install.iosChooseShareStep"
+        defaults="Choose <shareIcon /> <bold>Share</bold>"
+        components={{ bold: <strong />, shareIcon: <AppleShareIcon /> }}
+      />,
+    );
+  } else {
+    steps.push(
+      <Trans
+        i18nKey="install.iosShareStep"
+        defaults="Tap <shareIcon /> <bold>Share</bold> in Safari"
+        components={{ bold: <strong />, shareIcon: <AppleShareIcon /> }}
+      />,
+    );
+  }
+  if (viewMore) {
+    steps.push(
+      <Trans
+        i18nKey="install.iosViewMoreStep"
+        defaults="Tap <chevronIcon /> <bold>View More</bold>"
+        components={{ bold: <strong />, chevronIcon: <ChevronDown /> }}
+      />,
+    );
+  }
+  steps.push(
+    <Trans
+      i18nKey="install.iosAddStep"
+      defaults="Choose <bold>Add to Home Screen</bold> <plusIcon />"
+      components={{ bold: <strong />, plusIcon: <PlusAppIcon /> }}
+    />,
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      <StepList steps={steps} />
+      {menu && (
+        <p className="chrome-text-sm text-muted-foreground [&_strong]:font-semibold [&_svg]:mx-px [&_svg]:inline [&_svg]:size-[15px] [&_svg]:align-[-2px]">
           <Trans
-            i18nKey="install.iosShareStep"
-            defaults="Tap <shareIcon /> <bold>Share</bold> in Safari"
+            i18nKey="install.iosShareVisibleNote"
+            defaults="If you already see <shareIcon /> <bold>Share</bold> in Safari's bar, start with step 2."
             components={{ bold: <strong />, shareIcon: <AppleShareIcon /> }}
           />
-        ) : (
-          <Trans
-            i18nKey="install.androidMenuStep"
-            defaults="Tap the <moreIcon /> <bold>menu</bold> in Chrome"
-            components={{ bold: <strong />, moreIcon: <MoreVertIcon /> }}
-          />
-        )}
-      </Step>
-      <Step number={2}>
-        {target === "ios" ? (
-          <Trans
-            i18nKey="install.iosAddStep"
-            defaults="Choose <bold>Add to Home Screen</bold> <plusIcon />"
-            components={{ bold: <strong />, plusIcon: <PlusAppIcon /> }}
-          />
-        ) : (
-          <Trans
-            i18nKey="install.androidAddStep"
-            defaults="Choose <bold>Add to Home screen</bold> <addIcon />"
-            components={{ bold: <strong />, addIcon: <AddToHomeScreenIcon /> }}
-          />
-        )}
-      </Step>
-    </ol>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AndroidInstallSteps() {
+  return (
+    <StepList
+      steps={[
+        <Trans
+          i18nKey="install.androidMenuStep"
+          defaults="Tap the <moreIcon /> <bold>menu</bold> in Chrome"
+          components={{ bold: <strong />, moreIcon: <MoreVertIcon /> }}
+        />,
+        <Trans
+          i18nKey="install.androidAddStep"
+          defaults="Choose <bold>Add to Home screen</bold> <addIcon />"
+          components={{ bold: <strong />, addIcon: <AddToHomeScreenIcon /> }}
+        />,
+      ]}
+    />
   );
 }
 
@@ -485,7 +573,7 @@ function InstallOptions() {
           "Stays a web app, and opens from its own icon.",
         )}
       >
-        <MobileInstallSteps target={target} />
+        {target === "ios" ? <SafariInstallSteps /> : <AndroidInstallSteps />}
       </OptionCard>
     </div>
   ) : (

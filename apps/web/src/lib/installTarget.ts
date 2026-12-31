@@ -29,6 +29,35 @@ export function detectInstallTarget(): InstallTarget {
   return "none";
 }
 
+/** How to reach "Add to Home Screen" in the Safari this page runs in. */
+export interface SafariShareSteps {
+  /**
+   * The button that hides Share in Safari's default iPhone layout: the page
+   * menu inside the address field (27 and later) or the three dots beside it
+   * (26). Null when Share has a button of its own. The page cannot tell which
+   * layout someone picked in Settings, so the steps also say what to do when
+   * Share is already in view.
+   */
+  menu: "page" | "more" | null;
+  /** The share sheet folds its list of actions behind "View More" (26+). */
+  viewMore: boolean;
+}
+
+/**
+ * Read from Safari's own version: since 26 the iOS version in the user agent
+ * is frozen at 18. Other iOS browsers carry no `Version/` and get the plain
+ * steps.
+ */
+export function safariShareSteps(
+  ua: string,
+  isPhone: boolean,
+): SafariShareSteps {
+  const version = Number(/Version\/(\d+)/.exec(ua)?.[1] ?? 0);
+  const viewMore = version >= 26;
+  if (!viewMore || !isPhone) return { menu: null, viewMore };
+  return { menu: version >= 27 ? "page" : "more", viewMore };
+}
+
 /** Whether this device's own store has the Tasfer app. */
 export function hasStoreApp(target: InstallTarget): boolean {
   return target === "ios" || (target === "android" && GOOGLE_PLAY_LIVE);
