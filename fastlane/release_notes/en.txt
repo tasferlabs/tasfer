@@ -1,2 +1,3 @@
-- New widgets for your home and lock screen: Up next shows what is coming up in your calendar, and Quick capture starts a new page or event.
-- Bug fixes and improvements.
+- Security fixes for links you tap in the app.
+- Linking a new device stays connected, and you can try the same code again after a cancel.
+- An open note uses less battery. Bug fixes and improvements.

@@ -1,2 +1,3 @@
-- Tasfer is now on Google Play: private notes, tasks and a calendar that stay on your devices, with no account.
-- Pair your phone with your computer or another phone, and edit together directly.
+- Security fixes for links you tap in the app.
+- Linking a new device stays connected, and you can try the same code again after a cancel.
+- An open note uses less battery. Bug fixes and improvements.
