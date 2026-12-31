@@ -266,6 +266,7 @@ class TasferViewController: CAPBridgeViewController {
         super.viewDidLayoutSubviews()
         captureHomeIndicatorInset()
         publishScreenCorners()
+        publishFold()
     }
 
     /// Record the current home-indicator inset onto the web view so the native
@@ -326,6 +327,46 @@ class TasferViewController: CAPBridgeViewController {
         webView.configuration.userContentController.addUserScript(
             WKUserScript(
                 source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    // MARK: - Fold → web
+
+    /// The last script sent, so an unchanged layout pass sends nothing.
+    private var lastFoldScript: String?
+
+    /// Tell the web app where an open iPhone Duo folds, as `--fold-left` /
+    /// `--fold-right` on the root element: the strip across the page, in points
+    /// from its left edge, that text should stay out of. Both are removed when no
+    /// fold runs from top to bottom of the window (closed, held upright, or any
+    /// other device). `foldchange` is fired on the window after each change.
+    private func publishFold() {
+        // Reserved regions came with the iOS 27.1 SDK; an older Xcode builds the
+        // app without them.
+        #if canImport(UIKit, _version: 9127.2)
+        guard #available(iOS 27.1, *), let webView = webView else { return }
+        // The screen counts as undivided while it lies flat, so the inactive
+        // regions are asked for too: the crease is there either way.
+        let fold = view.reservedRegions(kind: .division, options: .includeInactive)
+            .first { $0.frame.height > $0.frame.width }
+        var script = """
+            document.documentElement.style.removeProperty('--fold-left');
+            document.documentElement.style.removeProperty('--fold-right');
+            """
+        if let fold = fold {
+            let left = fold.frame.minX - fold.margins.left
+            let right = fold.frame.maxX + fold.margins.right
+            if left > 0, right < view.bounds.width {
+                script = """
+                    document.documentElement.style.setProperty('--fold-left', '\(left)px');
+                    document.documentElement.style.setProperty('--fold-right', '\(right)px');
+                    """
+            }
+        }
+        script += "\nwindow.dispatchEvent(new Event('foldchange'));"
+        guard script != lastFoldScript else { return }
+        lastFoldScript = script
+        runNowAndOnLoad(script, in: webView)
+        #endif
     }
 
     override func capacitorDidLoad() {
