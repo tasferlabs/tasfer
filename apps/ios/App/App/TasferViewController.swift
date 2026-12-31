@@ -55,6 +55,53 @@ class TasferViewController: CAPBridgeViewController {
             })
     }
 
+    /// The inset last posted to the web app.
+    private var postedKeyboardInset: CGFloat = 0
+
+    /// The pending check of that inset; a newer notification replaces it.
+    private var keyboardInsetCheck: DispatchWorkItem?
+
+    /// Look at the keyboard again once it has stopped moving, and correct the
+    /// posted inset if it is not what is really covered.
+    ///
+    /// Opening or closing an iPhone Duo moves the keyboard to the other screen,
+    /// shown or not, and announces frames that belong to the size being left: a
+    /// hidden keyboard then measures as one covering part of the page, and
+    /// nothing would ever close it again, and a shown one measures as only its
+    /// toolbar. The layout guide follows the real keyboard; without one it rests
+    /// on the bottom safe area.
+    private func scheduleKeyboardInsetCheck(after duration: Double) {
+        keyboardInsetCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in self?.checkKeyboardInset() }
+        keyboardInsetCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.3, execute: check)
+    }
+
+    private func checkKeyboardInset() {
+        guard let webView = webView else { return }
+        var inset: CGFloat = 0
+        let bar = webView.tasferKeyboardAccessory
+        if webView.tasferAccessoryEnabled, bar.window != nil {
+            // Typing in a note: the guide leaves out the toolbar above the
+            // keyboard, so measure from the toolbar itself.
+            let top = bar.convert(bar.bounds, to: webView as UICoordinateSpace).minY
+            inset = webView.bounds.maxY - top
+            guard inset > 0, inset < webView.bounds.height else { return }
+        } else {
+            // A field with the plain keyboard keeps what the notifications said.
+            // Focus says nothing here: it stays on a note whose keyboard is
+            // closed.
+            let covered = view.bounds.maxY - view.keyboardLayoutGuide.layoutFrame.minY
+            guard covered <= view.safeAreaInsets.bottom + 0.5 else { return }
+        }
+        guard abs(inset - postedKeyboardInset) > 1 else { return }
+        postedKeyboardInset = inset
+        webView.evaluateJavaScript(
+            "window.postMessage({ type: 'keyboard-height-changed', "
+                + "height: \(Int(inset.rounded())), isOpen: \(inset > 0) }, '*')",
+            completionHandler: nil)
+    }
+
     private func postKeyboardInset(from note: Notification, closing: Bool) {
         guard let webView = webView else { return }
 
@@ -71,6 +118,11 @@ class TasferViewController: CAPBridgeViewController {
             let frameInWebView = webView.convert(endFrame, from: nil)
             inset = max(0, webView.bounds.maxY - frameInWebView.minY)
         }
+
+        postedKeyboardInset = inset
+        scheduleKeyboardInsetCheck(
+            after: (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey]
+                as? NSNumber)?.doubleValue ?? 0)
 
         let isOpen = inset > 0
         let js =
@@ -213,6 +265,8 @@ class TasferViewController: CAPBridgeViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         captureHomeIndicatorInset()
+        publishScreenCorners()
+        publishFold()
     }
 
     /// Record the current home-indicator inset onto the web view so the native
@@ -225,6 +279,94 @@ class TasferViewController: CAPBridgeViewController {
         let bottom = view.safeAreaInsets.bottom
         guard bottom > 0 else { return }
         webView?.tasferHomeIndicatorInset = bottom
+    }
+
+    // MARK: - Screen corners → web
+
+    /// Invisible view laid over the whole window with corners that match its
+    /// container, so UIKit can say how round the window's own corners are.
+    private lazy var cornerProbe: UIView = {
+        let probe = UIView(frame: .zero)
+        probe.isUserInteractionEnabled = false
+        probe.isAccessibilityElement = false
+        return probe
+    }()
+
+    /// The last script sent, so an unchanged layout pass sends nothing.
+    private var lastScreenCornersScript: String?
+
+    /// Tell the web app how round the window's corners are, as
+    /// `--screen-corner-left` / `--screen-corner-right` on the root element. The
+    /// docked sidebar rounds its panel to follow them. They change when an
+    /// iPhone Duo is opened or closed and in Split View, so this runs on every
+    /// layout pass. Before iOS 26 there is no way to ask, and the web keeps its
+    /// own radius.
+    private func publishScreenCorners() {
+        guard #available(iOS 26.0, *), let webView = webView else { return }
+        let probe = cornerProbe
+        if probe.superview == nil {
+            probe.cornerConfiguration = .corners(radius: .containerConcentric())
+            view.addSubview(probe)
+        }
+        probe.frame = view.bounds
+        let left = probe.effectiveRadius(corner: [.topLeft, .bottomLeft])
+        let right = probe.effectiveRadius(corner: [.topRight, .bottomRight])
+        let script = """
+            document.documentElement.style.setProperty('--screen-corner-left', '\(Int(left.rounded()))px');
+            document.documentElement.style.setProperty('--screen-corner-right', '\(Int(right.rounded()))px');
+            """
+        guard script != lastScreenCornersScript else { return }
+        lastScreenCornersScript = script
+        runNowAndOnLoad(script, in: webView)
+    }
+
+    /// Run a script for the page that is showing, and at the start of the next
+    /// one: the first layout pass comes before the app has loaded.
+    private func runNowAndOnLoad(_ script: String, in webView: WKWebView) {
+        webView.evaluateJavaScript(script, completionHandler: nil)
+        webView.configuration.userContentController.addUserScript(
+            WKUserScript(
+                source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    // MARK: - Fold → web
+
+    /// The last script sent, so an unchanged layout pass sends nothing.
+    private var lastFoldScript: String?
+
+    /// Tell the web app where an open iPhone Duo folds, as `--fold-left` /
+    /// `--fold-right` on the root element: the strip across the page, in points
+    /// from its left edge, that text should stay out of. Both are removed when no
+    /// fold runs from top to bottom of the window (closed, held upright, or any
+    /// other device). `foldchange` is fired on the window after each change.
+    private func publishFold() {
+        // Reserved regions came with the iOS 27.1 SDK; an older Xcode builds the
+        // app without them.
+        #if canImport(UIKit, _version: 9127.2)
+        guard #available(iOS 27.1, *), let webView = webView else { return }
+        // The screen counts as undivided while it lies flat, so the inactive
+        // regions are asked for too: the crease is there either way.
+        let fold = view.reservedRegions(kind: .division, options: .includeInactive)
+            .first { $0.frame.height > $0.frame.width }
+        var script = """
+            document.documentElement.style.removeProperty('--fold-left');
+            document.documentElement.style.removeProperty('--fold-right');
+            """
+        if let fold = fold {
+            let left = fold.frame.minX - fold.margins.left
+            let right = fold.frame.maxX + fold.margins.right
+            if left > 0, right < view.bounds.width {
+                script = """
+                    document.documentElement.style.setProperty('--fold-left', '\(left)px');
+                    document.documentElement.style.setProperty('--fold-right', '\(right)px');
+                    """
+            }
+        }
+        script += "\nwindow.dispatchEvent(new Event('foldchange'));"
+        guard script != lastFoldScript else { return }
+        lastFoldScript = script
+        runNowAndOnLoad(script, in: webView)
+        #endif
     }
 
     override func capacitorDidLoad() {

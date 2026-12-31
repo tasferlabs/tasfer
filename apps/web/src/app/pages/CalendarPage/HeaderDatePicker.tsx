@@ -15,12 +15,14 @@ import { getWeekStart } from "@/lib/dateTimePreferences";
 import {
   dayKey,
   formatDate,
+  formatDateShort,
   formatMonthYear,
   formatWeekRange,
   getMonthWeeks,
   getWeekNumber,
   isSameDay,
 } from "./utils";
+import useResponsive from "../../hooks/useResponsive";
 import { countEntries, nameWithCount } from "./dayDots";
 import { DotRow } from "./DotRow";
 import { useDayDots } from "./useDayDots";
@@ -67,6 +69,8 @@ export function HeaderDatePicker({
   ...props
 }: PickerProps & { className?: string }) {
   const [open, setOpen] = useState(false);
+  // The whole date no longer fits beside the view switcher and the sidebar.
+  const narrow = useResponsive("(max-width: 1100px)");
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -75,7 +79,9 @@ export function HeaderDatePicker({
           <span className={style.triggerDate}>
             {props.unit === "week"
               ? formatWeekRange(props.date)
-              : formatDate(props.date)}
+              : narrow
+                ? formatDateShort(props.date)
+                : formatDate(props.date)}
           </span>
           <ChevronDown aria-hidden />
         </button>

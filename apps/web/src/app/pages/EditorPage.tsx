@@ -895,8 +895,8 @@ export default function EditorPage() {
             // transform to avoid re-rendering on resize; overrides the
             // default px-4 md:px-[40px] gutter classes.
             if (scheduleTagRef.current) {
-              scheduleTagRef.current.style.paddingLeft = `${padding}px`;
-              scheduleTagRef.current.style.paddingRight = `${padding}px`;
+              scheduleTagRef.current.style.paddingLeft = `${padding.left}px`;
+              scheduleTagRef.current.style.paddingRight = `${padding.right}px`;
             }
           }}
         />

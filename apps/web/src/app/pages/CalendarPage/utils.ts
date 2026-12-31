@@ -134,6 +134,16 @@ export function formatDate(date: Date): string {
   });
 }
 
+/** {@link formatDate} for where there is little room ("Thu, Dec 31, 2026"). */
+export function formatDateShort(date: Date): string {
+  return formatDatePreferred(date, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export function formatWeekRange(date: Date): string {
   const { start, end } = getWeekRange(date);
   const formatter = createDateTimeFormatter({

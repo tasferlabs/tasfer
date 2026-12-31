@@ -400,7 +400,7 @@ export default function DownloadPage() {
                   <PhoneMock
                     label={t(
                       "download.shot.phoneAlt",
-                      "Tasfer on an iPhone showing the note Lisbon, in May",
+                      "Tasfer on an iPhone showing the note Malmö, in May",
                     )}
                   >
                     {shotLine("shot-phone")}
@@ -415,7 +415,7 @@ export default function DownloadPage() {
                     me={me}
                     label={t(
                       "download.shot.desktopAlt",
-                      "Tasfer in a desktop window: a sidebar of pages and the note Lisbon, in May",
+                      "Tasfer in a desktop window: a sidebar of pages and the note Malmö, in May",
                     )}
                   >
                     {shotLine("shot-desktop")}

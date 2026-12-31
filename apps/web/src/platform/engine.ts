@@ -120,6 +120,7 @@ interface EngineReplicator {
   }): Promise<void>;
   cancelPairing(secret?: string): Promise<void>;
   isPairingActive(secret: string): boolean;
+  isAwaitingEnrolment(secret: string): boolean;
 }
 
 // =============================================================================
@@ -132,7 +133,9 @@ interface EngineReplicator {
 // from the op log (see `rematerializeSpaceFields`).
 // v3 — the same again, for the calendar fields a build before it kept in its
 // log without applying: done, the repeat rule and single-occurrence changes.
-const SCHEMA_VERSION = 3;
+// v4 — add the space members the op log names but the table is missing (see
+// `restoreLoggedMembers`).
+const SCHEMA_VERSION = 4;
 
 /** Whether clock `a` beats `b` under the space LWW rule (see `lwwCheck`). */
 function clockWins(a: HLC, b: HLC): boolean {
@@ -884,7 +887,65 @@ export class Engine implements Platform {
       // rule and the changes to single occurrences. A build before it kept
       // those in its log without applying them.
       { version: 3, run: () => this.rematerializeSpaceFields() },
+      // Until v4 a reload in the middle of a sync could save a member without
+      // applying it, and nothing applied it later.
+      { version: 4, run: () => this.restoreLoggedMembers() },
     ];
+  }
+
+  /**
+   * Add every member the op log names that the table does not have, with the
+   * latest name and picture the log holds. Rows that exist are left alone, so
+   * it is safe to re-run.
+   */
+  private async restoreLoggedMembers(): Promise<void> {
+    const scopes = await this.driver.db.query<{ scope_id: string }>(
+      "SELECT DISTINCT scope_id FROM ops WHERE scope_id LIKE 'space:%'",
+    );
+    for (const s of scopes) {
+      const spaceId = s.scope_id.slice(6);
+      const added = new Map<string, string>();
+      const names = new Map<string, string>();
+      const avatars = new Map<string, string | null>();
+      // The log comes back in clock order, so the last value seen is the
+      // winning one.
+      for (const op of await this.getSpaceOps(spaceId)) {
+        if (op.op === "member_add") {
+          added.set(op.publicKey, op.name);
+        } else if (op.op === "member_set") {
+          if (op.field === "name" && typeof op.value === "string") {
+            names.set(op.publicKey, op.value);
+          } else if (op.field === "avatar") {
+            avatars.set(
+              op.publicKey,
+              typeof op.value === "string" ? op.value : null,
+            );
+          }
+        }
+      }
+      if (added.size === 0) continue;
+      const now = new Date().toISOString();
+      // Every statement on the handle the transaction hands us — see
+      // migrateInitBlockIdentity.
+      await this.driver.db.transaction(async (db) => {
+        for (const [publicKey, addedName] of added) {
+          const name = names.get(publicKey) ?? addedName;
+          await db.mutate(
+            `INSERT INTO space_members (space_id, public_key, name, avatar, added_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(space_id, public_key) DO NOTHING`,
+            [spaceId, publicKey, name, avatars.get(publicKey) ?? null, now],
+          );
+          // Trusted only when this device has no record of the peer: one the
+          // person revoked stays revoked.
+          await db.mutate(
+            `INSERT INTO peers (public_key, name, trusted) VALUES (?, ?, 1)
+             ON CONFLICT(public_key) DO NOTHING`,
+            [publicKey, name],
+          );
+        }
+      });
+    }
   }
 
   /**
@@ -2038,6 +2099,42 @@ export class Engine implements Platform {
   };
 
   /**
+   * Trust the peer a pairing just verified, and lift any sync pause on it.
+   * Inviting or linking someone again asks to sync with them, so a pause kept
+   * from before would leave a pairing that says it worked and syncs nothing.
+   * A pause the other person set is theirs, and their side lifts it this way.
+   */
+  private async trustPairedPeer(peer: Peer, sharedKey: string): Promise<void> {
+    await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+
+    // The device itself, and the person it belongs to when that is known.
+    const cert = await this.getDeviceCert(peer.publicKey);
+    const targets: PeerTarget[] = [{ publicKey: peer.publicKey }];
+    if (cert) targets.push({ rootKey: cert.rootKey });
+
+    let resumed = false;
+    for (const target of targets) {
+      const key = syncPauseKey(target);
+      const [held] = await this.driver.db.query<{ value: string }>(
+        "SELECT value FROM own_prefs WHERE key = ?",
+        [key],
+      );
+      if (!held || (parseJson(held.value) ?? null) === null) continue;
+      await this.prefs.set(key, null);
+      resumed = true;
+    }
+    if (!resumed) return;
+
+    this.notifyDevicesChange();
+    // Pairing connects this one device by itself. The person's other devices
+    // come back here, and the handshake does not wait for them.
+    void this.replicator?.refreshSpaces().catch((e: unknown) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error(`[Engine] refreshSpaces after a resume failed: ${msg}`);
+    });
+  }
+
+  /**
    * The peer records the replicator admits from, with this person's sync pauses
    * folded in as `trusted: false`.
    *
@@ -2923,6 +3020,9 @@ export class Engine implements Platform {
     ): Promise<void> => this._acceptInvite(invite, callbacks),
 
     cancel: async (invite: SpaceInvite): Promise<void> => {
+      // Past this point linking finishes in the background, whatever became of
+      // the screen that started it. The code's expiry still ends it.
+      if (this.replicator?.isAwaitingEnrolment(invite.secret)) return;
       this.inviteObservers.delete(invite.secret);
       if (this.replicator) await this.replicator.cancelPairing(invite.secret);
     },
@@ -3019,7 +3119,7 @@ export class Engine implements Platform {
               identity.publicKey,
               peer.publicKey,
             );
-            await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+            await this.trustPairedPeer(peer, sharedKey);
             callbacks?.onComplete?.(peer);
           },
           onError: callbacks?.onError,
@@ -3083,7 +3183,7 @@ export class Engine implements Platform {
             identity.publicKey,
             peer.publicKey,
           );
-          await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+          await this.trustPairedPeer(peer, sharedKey);
           // Insert member into DB first so recomputeSharedSpaces (triggered
           // by emitSpaceOp -> addPeer) can find this peer in the space.
           await this.driver.db.mutate(
@@ -3151,7 +3251,7 @@ export class Engine implements Platform {
             identity.publicKey,
             peer.publicKey,
           );
-          await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+          await this.trustPairedPeer(peer, sharedKey);
           observer()?.onComplete?.(peer);
         },
         onHandover: () => observer()?.onHandover?.(),
@@ -3496,7 +3596,7 @@ export class Engine implements Platform {
             identity.publicKey,
             peer.publicKey,
           );
-          await this.peers.trust(peer.publicKey, peer.name, sharedKey);
+          await this.trustPairedPeer(peer, sharedKey);
 
           // Create the space locally from invite metadata
           const now = new Date().toISOString();
@@ -5605,8 +5705,16 @@ export class Engine implements Platform {
     const avatarRefs: string[] = [];
     let certsArrived = false;
     for (const op of ops) {
-      await this.storeSpaceOp(op);
-      await this.applySpaceOp(op);
+      // Apply first, save second. A saved op counts as received and no peer
+      // sends it again, so a reload between the two must leave it unsaved: the
+      // next sync then brings it back, and applying it twice is harmless. An op
+      // that fails to apply is still saved, or it would block every op after it
+      // from the same author.
+      try {
+        await this.applySpaceOp(op);
+      } finally {
+        await this.storeSpaceOp(op);
+      }
 
       // A member_add in a space we belong to is how we learn about a co-member
       // nobody introduced us to. Connect to them directly rather than routing

@@ -28,11 +28,43 @@
      start/end: the insets describe the device, not the writing direction. */
   padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  /* The sidebar panel follows the curve of the screen: the same centre as the
+     screen's corner, so the gap stays even all the way round. The phone apps
+     report that corner (--screen-corner-*); elsewhere, and on a squarer
+     screen, the panel keeps its own radius. */
+  --panel-corner: max(
+    var(--radius-panel),
+    calc(var(--screen-corner-left, 0px) - var(--window-inset))
+  );
+}
+
+:global([dir="rtl"]) .appContainer {
+  --panel-corner: max(
+    var(--radius-panel),
+    calc(var(--screen-corner-right, 0px) - var(--window-inset))
+  );
+}
+
+/* Phone and tablet apps: nothing but the screen's own edge is around the
+   panel, so it stands a little further in than in a desktop window. */
+:global(body.native) .appContainer {
+  --window-inset: 10px;
 }
 
 @media (max-width: 768px), (pointer: coarse) and (max-height: 600px) {
-  .appContainer {
+  .appContainer,
+  :global(body.native) .appContainer {
     --window-inset: 0px;
+  }
+
+  /* The floating bar buttons keep a gap from the top edge where no notch or
+     status bar does it for them: a phone on its side, or a closed iPhone Duo,
+     whose status bar runs down the side. */
+  :global([data-look="apple"] body.native) .appContainer {
+    --chrome-top: max(
+      12px,
+      var(--safe-area-inset-top, env(safe-area-inset-top, 0px))
+    );
   }
 }
 
@@ -74,6 +106,14 @@
   color: var(--foreground);
 }
 
+/* iPhone and iPad: the home bar is drawn in the middle of the screen, clear of
+   the sidebar, so the panel stands as far from the bottom edge as from the
+   side and follows both corners. Android's navigation bar spans the screen,
+   so there the panel still ends above it. */
+:global([data-look="apple"] body.native) .appSidebar {
+  padding-bottom: var(--window-inset);
+}
+
 .appFrame {
   flex: 1;
   display: flex;
@@ -100,7 +140,11 @@
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+  /* Only the side along the screen's edge follows its curve; toward the page
+     the panel is as round as in a desktop window. */
   border-radius: var(--radius-panel);
+  border-start-start-radius: var(--panel-corner);
+  border-end-start-radius: var(--panel-corner);
   background-color: var(--panel);
   box-shadow: inset 0 0 0 1px var(--hairline);
   /* for touch dragging to work */
@@ -584,6 +628,21 @@
   min-width: 0;
 }
 
+/* Docked, the list ends in the panel's rounded bottom edge: rows fade out just
+   above it instead of being sliced by it, and the scrollbar stops where the
+   curve starts. The list's tail is taller than the fade, so the last row is
+   always clear of it once scrolled to the end. */
+.appSidebar
+  .appSidebarScrollArea
+  > :global([data-radix-scroll-area-viewport]) {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 32px), transparent);
+}
+
+.appSidebar .appSidebarScrollArea > :global([data-slot="scroll-area-scrollbar"]) {
+  height: calc(100% - 0.7 * var(--radius-panel));
+}
+
 /* A space's header row: the collapse handle, then its buttons. */
 .appSidebarSection {
   position: relative;
@@ -890,6 +949,15 @@
 
 :global([dir="rtl"]) .floatingSidebar {
   transform: translateX(100%);
+}
+
+/* The same gap from a bare top edge as the page's bar (see --chrome-top): with
+   --drawer-bar-top, 16px, which is also the gap at the sides. */
+:global([data-look="apple"] body.native) .floatingSidebar {
+  padding-top: max(
+    10px,
+    var(--safe-area-inset-top, env(safe-area-inset-top, 0px))
+  );
 }
 
 /* The drawer's screens. The spaces screen is the first; a space's pages or

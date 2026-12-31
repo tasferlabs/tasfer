@@ -123,61 +123,24 @@ export function isWordCharAt(text: string, index: number): boolean {
   );
 }
 
-// Helper function to find word boundaries - distinguishes between word characters and non-word characters
-// Uses Unicode property escapes to support all languages
-// A CJK character or an emoji is a word by itself: one step crosses it whole
+/**
+ * Where a word-wise MOVE stops: past any spaces and punctuation, then past the
+ * whole word behind them. Left lands on the start of a word and right on the
+ * end of one, as in macOS text fields. A CJK character or an emoji is a word by
+ * itself.
+ */
 export function findWordBoundary(
   text: string,
   index: number,
   direction: "left" | "right",
 ): number {
+  let i = index;
   if (direction === "left") {
-    // Move left to find start of previous word
-    let i = index;
-
-    if (i === 0) return 0;
-
-    // A CJK character or an emoji before the caret is one step
-    const own = ownWordAt(text, i - 1);
-    if (own) return own.start;
-
-    // Skip current character type for non-CJK
-    const startIsWordChar = isWordCharAt(text, i - 1);
-    if (startIsWordChar) {
-      while (i > 0 && isWordCharAt(text, i - 1) && !ownWordAt(text, i - 1)) {
-        i--;
-      }
-    } else {
-      while (i > 0 && !isWordCharAt(text, i - 1)) {
-        i--;
-      }
-    }
-
-    return i;
-  } else {
-    // Move right to find end of next word
-    let i = index;
-
-    if (i === text.length) return text.length;
-
-    // A CJK character or an emoji after the caret is one step
-    const own = ownWordAt(text, i);
-    if (own) return own.end;
-
-    // Skip current character type for non-CJK
-    const startIsWordChar = isWordCharAt(text, i);
-    if (startIsWordChar) {
-      while (i < text.length && isWordCharAt(text, i) && !ownWordAt(text, i)) {
-        i++;
-      }
-    } else {
-      while (i < text.length && !isWordCharAt(text, i)) {
-        i++;
-      }
-    }
-
-    return i;
+    while (i > 0 && !isWordCharAt(text, i - 1)) i--;
+    return i === 0 ? 0 : findWordStart(text, i - 1);
   }
+  while (i < text.length && !isWordCharAt(text, i)) i++;
+  return findWordEnd(text, i);
 }
 
 // Find word boundaries for selection. Word characters are defined by
@@ -214,16 +177,31 @@ export function findWordEnd(text: string, index: number): number {
   return i;
 }
 
-// Where a word-wise DELETE reaches, which is not where a word-wise MOVE stops.
-// A move lands on the far side of the whitespace it crossed; a delete takes the
-// run it is standing in — the word, or the spaces and punctuation before it —
-// and stops there, so ⌥⌫ eats "one " and not "one two ". Same split every
-// native text field makes.
+const SPACE = /\s/;
+
+/** The start of the spaces that end at `index`, or `index` when there are none. */
+function skipSpacesLeft(text: string, index: number): number {
+  let i = index;
+  while (i > 0 && SPACE.test(text[i - 1])) i--;
+  return i;
+}
+
+/** The end of the spaces that start at `index`, or `index` when there are none. */
+function skipSpacesRight(text: string, index: number): number {
+  let i = index;
+  while (i < text.length && SPACE.test(text[i])) i++;
+  return i;
+}
+
+// Where a word-wise DELETE reaches: the spaces next to the caret together with
+// the word behind them, so one ⌥⌫ after "one two " leaves "one ". Punctuation
+// is where it differs from a word-wise MOVE: a delete takes the punctuation (and
+// the spaces around it) and leaves the word, so "one, " becomes "one".
 export function findWordDeleteBoundaryLeft(
   text: string,
   index: number,
 ): number {
-  let i = index;
+  let i = skipSpacesLeft(text, index);
 
   if (i === 0) return 0;
 
@@ -254,7 +232,7 @@ export function findWordDeleteBoundaryRight(
   text: string,
   index: number,
 ): number {
-  let i = index;
+  let i = skipSpacesRight(text, index);
 
   if (i === text.length) return text.length;
 

@@ -119,6 +119,16 @@ export function numberFlag(args: Args, name: string, fallback: number): number {
   return parsed;
 }
 
+/** `--name on` or `--name off`; undefined when it was left out. */
+export function switchFlag(args: Args, name: string): boolean | undefined {
+  const value = stringFlag(args, name);
+  if (value === undefined) return undefined;
+  if (value !== "on" && value !== "off") {
+    throw new CliError("error.badSwitch", { option: `--${name}`, value });
+  }
+  return value === "on";
+}
+
 export function boolFlag(args: Args, name: string): boolean {
   const value = args.flags.get(name);
   return value === true || value === "true";
