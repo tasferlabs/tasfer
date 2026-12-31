@@ -1,5 +1,13 @@
 import { Trans, useTranslation } from "react-i18next";
-import { Star, Terminal } from "lucide-react";
+import {
+  ChevronDown,
+  Ellipsis,
+  type LucideIcon,
+  Smartphone,
+  SquarePlus,
+  Star,
+  Terminal,
+} from "lucide-react";
 import {
   Accordion,
   AccordionContent,
@@ -19,49 +27,30 @@ import {
   DrawerContent,
   DrawerDescription,
 } from "@/components/ui/drawer";
+import {
+  detectInstallTarget,
+  hasStoreApp,
+  safariShareSteps,
+} from "@/lib/installTarget";
 import { detectDeviceType } from "@/platform";
 import { publicAssetUrl } from "@/lib/publicAssetUrl";
-import { APP_STORE_URL, GOOGLE_PLAY_URL } from "@/lib/storeLinks";
+import {
+  APP_STORE_URL,
+  GOOGLE_PLAY_LIVE,
+  GOOGLE_PLAY_URL,
+} from "@/lib/storeLinks";
 import useMobileLayout from "../hooks/useMobileLayout";
 import { SheetHeader } from "./PageDialogShell";
 
-/**
- * Where each "install" button points. Desktop builds ship from GitHub
- * releases; the Play listing is not live yet, so that URL is built from the
- * real application id (app.tasfer) and resolves once the listing exists.
- */
+/** Where each "install" button points. Desktop builds ship from GitHub releases. */
 const DOWNLOAD_LINKS = {
   desktop: "https://github.com/tasferlabs/tasfer/releases/latest",
   appStore: APP_STORE_URL,
   googlePlay: GOOGLE_PLAY_URL,
 };
 
-// Keep native download UI in place for when the builds and store listings launch.
-const SHOW_NATIVE_APP_DOWNLOADS = false;
-
-/**
- * The one web-install path relevant to this client, so the dialog shows a
- * single set of instructions instead of every platform's:
- *  - "ios" / "android" — phones and tablets (Add to Home Screen steps)
- *  - "safari" / "chromium" — desktop browsers that can install the PWA
- *  - "none" — desktop browsers without PWA install (e.g. Firefox); the
- *    web-install section is hidden and the desktop app leads.
- */
-type InstallTarget = "ios" | "android" | "safari" | "chromium" | "none";
-
-function detectInstallTarget(): InstallTarget {
-  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
-  const deviceType = detectDeviceType();
-  if (deviceType === "phone" || deviceType === "tablet") {
-    // iPadOS reports a "Macintosh" UA; detectDeviceType already classified it
-    // as a tablet by touch support, so any Apple UA here means iOS/iPadOS.
-    return /iPad|iPhone|iPod|Macintosh/i.test(ua) ? "ios" : "android";
-  }
-  // Every Chromium-based desktop browser carries "Chrome/"; Safari does not.
-  if (/Chrome\//.test(ua)) return "chromium";
-  if (/Safari\//.test(ua)) return "safari";
-  return "none";
-}
+// Keep the desktop download UI in place for when every build it names ships.
+const SHOW_DESKTOP_APP_DOWNLOADS = false;
 
 /* The instruction glyphs below reproduce the icons users actually see in
  * their browser chrome, so the mock UI is recognizable at a glance. The
@@ -116,6 +105,28 @@ function PlusAppIcon(props: React.SVGProps<SVGSVGElement>) {
       <rect x="3" y="3" width="18" height="18" rx="5" />
       <path d="M12 8v8" />
       <path d="M8 12h8" />
+    </svg>
+  );
+}
+
+/** The page menu inside Safari's address field on iOS 27: three lines. */
+function PageMenuIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      // Safari mirrors it in right-to-left languages.
+      className="rtl:-scale-x-100"
+      {...props}
+    >
+      <path d="M3 6h18" />
+      <path d="M3 12h18" />
+      <path d="M3 18h12" />
     </svg>
   );
 }
@@ -276,43 +287,155 @@ function DesktopInstallInstructions({
   );
 }
 
-function MobileInstallInstructions({ target }: { target: "ios" | "android" }) {
-  const { t } = useTranslation();
+/** One numbered step, with the browser's own glyphs inlined into the text. */
+function Step({
+  number,
+  children,
+}: {
+  number: number;
+  children: React.ReactNode;
+}) {
+  const { i18n } = useTranslation();
+  return (
+    <li className="flex items-center gap-2.5">
+      <span className="chrome-text-xs grid size-6 shrink-0 place-items-center rounded-full bg-pressed font-semibold tabular-nums">
+        {number.toLocaleString(i18n.language)}
+      </span>
+      <span className="chrome-text min-w-0 flex-1 [&_strong]:font-semibold [&_svg]:mx-px [&_svg]:inline [&_svg]:size-[17px] [&_svg]:align-[-3px]">
+        {children}
+      </span>
+    </li>
+  );
+}
 
-  if (target === "ios") {
-    return (
-      <div className="flex flex-col gap-2.5">
-        <StepLabel>{t("install.iosLabel", "iPhone · iPad (Safari)")}</StepLabel>
-        <StepHelp>
-          <Trans
-            i18nKey="install.iosHelp"
-            defaults="Tap <shareIcon /> <bold>Share</bold> in the Safari toolbar, then <bold>Add to Home Screen</bold> <plusIcon />."
-            components={{
-              bold: <strong className="text-foreground" />,
-              shareIcon: <AppleShareIcon />,
-              plusIcon: <PlusAppIcon />,
-            }}
-          />
-        </StepHelp>
-      </div>
+function StepList({ steps }: { steps: React.ReactNode[] }) {
+  return (
+    <ol className="flex list-none flex-col gap-2.5">
+      {steps.map((step, index) => (
+        <Step key={index} number={index + 1}>
+          {step}
+        </Step>
+      ))}
+    </ol>
+  );
+}
+
+/** Add to Home Screen in Safari, by the buttons this Safari version has. */
+function SafariInstallSteps() {
+  const { menu, viewMore } = safariShareSteps(
+    navigator.userAgent,
+    detectDeviceType() === "phone",
+  );
+  const steps: React.ReactNode[] = [];
+
+  if (menu) {
+    steps.push(
+      <Trans
+        i18nKey="install.iosMenuStep"
+        defaults="Tap <menuIcon /> next to the address"
+        components={{
+          menuIcon: menu === "page" ? <PageMenuIcon /> : <Ellipsis />,
+        }}
+      />,
+      <Trans
+        i18nKey="install.iosChooseShareStep"
+        defaults="Choose <shareIcon /> <bold>Share</bold>"
+        components={{ bold: <strong />, shareIcon: <AppleShareIcon /> }}
+      />,
+    );
+  } else {
+    steps.push(
+      <Trans
+        i18nKey="install.iosShareStep"
+        defaults="Tap <shareIcon /> <bold>Share</bold> in Safari"
+        components={{ bold: <strong />, shareIcon: <AppleShareIcon /> }}
+      />,
     );
   }
+  if (viewMore) {
+    steps.push(
+      <Trans
+        i18nKey="install.iosViewMoreStep"
+        defaults="Tap <chevronIcon /> <bold>View More</bold>"
+        components={{ bold: <strong />, chevronIcon: <ChevronDown /> }}
+      />,
+    );
+  }
+  steps.push(
+    <Trans
+      i18nKey="install.iosAddStep"
+      defaults="Choose <bold>Add to Home Screen</bold> <plusIcon />"
+      components={{ bold: <strong />, plusIcon: <PlusAppIcon /> }}
+    />,
+  );
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <StepLabel>{t("install.androidLabel", "Android (Chrome)")}</StepLabel>
-      <StepHelp>
-        <Trans
-          i18nKey="install.androidHelp"
-          defaults="Tap the <moreIcon /> <bold>menu</bold> in Chrome, then <bold>Add to Home screen</bold> <addIcon />."
-          components={{
-            bold: <strong className="text-foreground" />,
-            moreIcon: <MoreVertIcon />,
-            addIcon: <AddToHomeScreenIcon />,
-          }}
-        />
-      </StepHelp>
+    <div className="flex flex-col gap-3">
+      <StepList steps={steps} />
+      {menu && (
+        <p className="chrome-text-sm text-muted-foreground [&_strong]:font-semibold [&_svg]:mx-px [&_svg]:inline [&_svg]:size-[15px] [&_svg]:align-[-2px]">
+          <Trans
+            i18nKey="install.iosShareVisibleNote"
+            defaults="If you already see <shareIcon /> <bold>Share</bold> in Safari's bar, start with step 2."
+            components={{ bold: <strong />, shareIcon: <AppleShareIcon /> }}
+          />
+        </p>
+      )}
     </div>
+  );
+}
+
+function AndroidInstallSteps() {
+  return (
+    <StepList
+      steps={[
+        <Trans
+          i18nKey="install.androidMenuStep"
+          defaults="Tap the <moreIcon /> <bold>menu</bold> in Chrome"
+          components={{ bold: <strong />, moreIcon: <MoreVertIcon /> }}
+        />,
+        <Trans
+          i18nKey="install.androidAddStep"
+          defaults="Choose <bold>Add to Home screen</bold> <addIcon />"
+          components={{ bold: <strong />, addIcon: <AddToHomeScreenIcon /> }}
+        />,
+      ]}
+    />
+  );
+}
+
+/**
+ * One way to protect the notes on a phone or tablet, in a box of its own: what
+ * it is, how it differs from the others, then how to do it.
+ */
+function OptionCard({
+  icon: Icon,
+  title,
+  description,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex items-start gap-3 rounded-popup bg-hover p-4 shadow-edge mobile:rounded-card material:gap-4 material:rounded-2xl material:shadow-none">
+      {/* Row icons are green on an Apple phone and grey everywhere else. */}
+      <Icon
+        aria-hidden
+        className="size-[22px] shrink-0 text-muted-foreground apple-phone:text-primary material:size-6"
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5">
+        <div className="flex flex-col gap-0.5">
+          <h3 className="chrome-text font-semibold material:font-medium">
+            {title}
+          </h3>
+          <p className="chrome-text-sm text-muted-foreground">{description}</p>
+        </div>
+        {children}
+      </div>
+    </section>
   );
 }
 
@@ -382,30 +505,24 @@ function DesktopAppDownloads() {
   );
 }
 
-/** Official App Store / Google Play badges (same artwork as MobileAppNudge). */
-function MobileAppBadges() {
+/** Official App Store / Google Play badges. */
+function StoreBadges() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-3.5">
-      <p className="chrome-text text-muted-foreground">
-        {t(
-          "install.mobileIntro",
-          "Native apps for your phone, with the same notes synced across your devices.",
-        )}
-      </p>
-      <div className="flex flex-wrap items-center gap-2.5">
-        <a
-          href={DOWNLOAD_LINKS.appStore}
-          target="_blank"
-          rel="noreferrer"
-          className="rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring"
-        >
-          <img
-            src={publicAssetUrl("badges/app-store.svg")}
-            alt={t("install.appStore", "Download on the App Store")}
-            className="h-10 w-auto"
-          />
-        </a>
+    <div className="flex flex-wrap items-center gap-2.5">
+      <a
+        href={DOWNLOAD_LINKS.appStore}
+        target="_blank"
+        rel="noreferrer"
+        className="rounded-control outline-none focus-visible:ring-3 focus-visible:ring-ring"
+      >
+        <img
+          src={publicAssetUrl("badges/app-store.svg")}
+          alt={t("install.appStore", "Download on the App Store")}
+          className="h-10 w-auto"
+        />
+      </a>
+      {GOOGLE_PLAY_LIVE && (
         <a
           href={DOWNLOAD_LINKS.googlePlay}
           target="_blank"
@@ -418,14 +535,15 @@ function MobileAppBadges() {
             className="h-10 w-auto"
           />
         </a>
-      </div>
+      )}
     </div>
   );
 }
 
 /**
- * Install paths ordered by relevance to this device: the ones that apply are
- * shown expanded, the rest sit behind a "More ways to install" collapsible so
+ * Install paths ordered by relevance to this device. A phone or tablet gets
+ * one card per option, its store's app first. Once desktop downloads show, the
+ * paths for other devices sit behind a "More ways to install" collapsible, so
  * a phone user isn't scanning desktop instructions (and vice versa).
  */
 function InstallOptions() {
@@ -433,20 +551,37 @@ function InstallOptions() {
   const target = detectInstallTarget();
   const isMobileDevice = target === "ios" || target === "android";
 
-  const webInstall = target !== "none" && (
-    <Section
-      title={
-        isMobileDevice
-          ? t("install.addToHomeScreen", "Add to Home Screen")
-          : t("install.installWebApp", "Install Web App")
-      }
-    >
-      {isMobileDevice ? (
-        <MobileInstallInstructions target={target} />
-      ) : (
-        <DesktopInstallInstructions target={target} />
+  const deviceOptions = isMobileDevice ? (
+    <div className="flex flex-col gap-3">
+      {hasStoreApp(target) && (
+        <OptionCard
+          icon={Smartphone}
+          title={t("install.getApp", "Get the Tasfer app")}
+          description={t(
+            "install.getAppDesc",
+            "Works fully offline and keeps notes in its own storage.",
+          )}
+        >
+          <StoreBadges />
+        </OptionCard>
       )}
-    </Section>
+      <OptionCard
+        icon={SquarePlus}
+        title={t("install.addToHomeScreen", "Add to Home Screen")}
+        description={t(
+          "install.homeScreenDesc",
+          "Stays a web app, and opens from its own icon.",
+        )}
+      >
+        {target === "ios" ? <SafariInstallSteps /> : <AndroidInstallSteps />}
+      </OptionCard>
+    </div>
+  ) : (
+    target !== "none" && (
+      <Section title={t("install.installWebApp", "Install Web App")}>
+        <DesktopInstallInstructions target={target} />
+      </Section>
+    )
   );
 
   const desktopApp = (
@@ -457,16 +592,24 @@ function InstallOptions() {
 
   const mobileApps = (
     <Section title={t("install.mobileApps", "Mobile Apps")}>
-      <MobileAppBadges />
+      <div className="flex flex-col gap-3.5">
+        <p className="chrome-text text-muted-foreground">
+          {t(
+            "install.mobileIntro",
+            "Native apps for your phone, with the same notes synced across your devices.",
+          )}
+        </p>
+        <StoreBadges />
+      </div>
     </Section>
   );
 
   return (
     <div className="flex flex-col gap-5">
-      {webInstall}
-      {SHOW_NATIVE_APP_DOWNLOADS && (
+      {deviceOptions}
+      {SHOW_DESKTOP_APP_DOWNLOADS && (
         <>
-          {isMobileDevice ? mobileApps : desktopApp}
+          {!isMobileDevice && desktopApp}
           <Accordion type="single" collapsible className="-my-2">
             <AccordionItem value="more" className="border-b-0">
               <AccordionTrigger className="chrome-text py-2 text-muted-foreground">
@@ -513,10 +656,15 @@ export function InstallAppDialog({
           />
           <div className="flex flex-col gap-[18px] px-7 pt-1.5 pb-[30px] material:gap-4 material:px-6 material:pb-6">
             <DrawerDescription>
-              {t(
-                "install.descriptionMobile",
-                "In the browser, offline support is limited and your notes sit in storage the browser may clear. The app works fully offline and keeps notes in protected storage.",
-              )}
+              {hasStoreApp(detectInstallTarget())
+                ? t(
+                    "install.descriptionMobile",
+                    "Your notes sit in browser storage, which the browser may clear to free up space. Pick one way to protect them.",
+                  )
+                : t(
+                    "install.descriptionMobileSingle",
+                    "Your notes sit in browser storage, which the browser may clear to free up space. Here is how to protect them.",
+                  )}
             </DrawerDescription>
             <InstallOptions />
           </div>

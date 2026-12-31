@@ -23,6 +23,7 @@ import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getClientPlatform } from "@/platform";
 import { getVisitCount } from "@/lib/appVisits";
+import { detectInstallTarget, hasStoreApp } from "@/lib/installTarget";
 import { usePopupQueue } from "@/app/contexts/PopupQueueContext";
 import { Button } from "@/components/ui/button";
 import { BottomPopover } from "../BottomPopover";
@@ -74,10 +75,12 @@ export function MobileAppNudge() {
   const [dismissed, setDismissed] = React.useState(readDismissed);
   const [dialogOpen, setDialogOpen] = React.useState(false);
 
-  // Eligible = plain mobile web, not yet dismissed, past the first impression.
+  // Eligible = plain mobile web on a phone whose store has the app, not yet
+  // dismissed, past the first impression.
   const eligible =
     getClientPlatform() === "web" &&
     isMobile &&
+    hasStoreApp(detectInstallTarget()) &&
     !dismissed &&
     getVisitCount() >= VISIT_THRESHOLD;
 

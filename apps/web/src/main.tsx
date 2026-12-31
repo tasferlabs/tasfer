@@ -178,7 +178,6 @@ const App = () => (
                   <Suspense fallback={<LoadingScreen />}>
                     <PopupQueueProvider>
                       <RouterProvider router={router} />
-                      {/* <MobileAppNudge /> */}
                     </PopupQueueProvider>
                   </Suspense>
                 </MobileUpdateProvider>
