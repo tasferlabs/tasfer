@@ -10,6 +10,7 @@ import type {
 } from "../events/interaction-session";
 import { currentFontFamily, getFontStack } from "../fonts";
 import { caretMarkEdgeSide, contentCaretMarkEdge } from "../mark-edge";
+import { showsTouchHandles } from "../node-shared";
 import {
   type DirectionalContent,
   getBlockDirection,
@@ -35,7 +36,6 @@ import type {
   ViewportState,
   VisibleBlockRange,
 } from "../state-types";
-import { isTouchOnlyDevice } from "../state-utils";
 import {
   type ContentPoint,
   isContentSelectionCollapsed,
@@ -1578,7 +1578,7 @@ export function renderCursorLayer(
   );
 
   // Draw cursor drag handle on touch devices (small circle below cursor)
-  if (isTouchOnlyDevice()) {
+  if (showsTouchHandles()) {
     const handleRadius = styles.cursor.handleRadius;
     const handleStemHeight = styles.cursor.handleStemHeight;
     const handleY =
@@ -2120,7 +2120,7 @@ export function renderSelectionHandles(
   heightIndex?: BlockHeightIndex,
 ) {
   // Only render handles on touch devices
-  if (!isTouchOnlyDevice()) {
+  if (!showsTouchHandles()) {
     return;
   }
 
