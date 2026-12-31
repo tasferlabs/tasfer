@@ -1,3 +1,11 @@
+# 2026-12-31
+
+- Security fixes in the parts Tasfer is built on. On iPhone and Android, a link you tap can no longer open a harmful page inside the app
+- The phone fix needs the new version from the store
+- Linking a new device no longer makes the two drop each other, and after a cancel you can enter the same code again
+- An open note uses less battery when nothing is happening
+- Bug fixes and other UI changes
+
 # 2026-12-30
 
 - iPhone and iPad have widgets, on iOS 17 and later. Up next shows what is coming up in your calendar, on the home screen and the lock screen, and Quick capture starts a new page or event
