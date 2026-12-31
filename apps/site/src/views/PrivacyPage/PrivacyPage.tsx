@@ -4,6 +4,7 @@ import { Link } from "@/components/Link";
 import BrandMark from "@/components/BrandMark";
 import { SiteFooter } from "@/components/SiteFooter";
 import { useTranslation } from "react-i18next";
+import { ANDROID_TEST_OPEN } from "@/lib/androidTest";
 import "./PrivacyPage.css";
 
 /** Last substantive revision of this policy. Formatted in the active locale. */
@@ -100,9 +101,23 @@ export default function PrivacyPage() {
               )}
             </p>
           </li>
+          {ANDROID_TEST_OPEN && (
+            <li className="pv-item" id="android-testers">
+              <span className="pv-num" aria-hidden="true">
+                05
+              </span>
+              <h2>{t("privacy.testers", "Android testers")}</h2>
+              <p>
+                {t(
+                  "privacy.testersDesc",
+                  "To test the Android app before it is public, you join a Google Group, and we can see the email address you join with. We use it only for the test. Google runs the group under its own privacy policy, and you can leave it at any time.",
+                )}
+              </p>
+            </li>
+          )}
           <li className="pv-item">
             <span className="pv-num" aria-hidden="true">
-              05
+              {ANDROID_TEST_OPEN ? "06" : "05"}
             </span>
             <h2>{t("privacy.openSource", "Open source")}</h2>
             <p>
