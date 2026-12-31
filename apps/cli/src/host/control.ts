@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { homebrewInstall } from "./homebrew";
 import { isPackaged } from "./native";
 
 const SOCKET_FILE = "host.sock";
@@ -73,6 +74,9 @@ export function canRelaunch(): boolean {
  * source run is `node [node flags] dist/main.mjs` and needs the script and
  * Node's own flags carried over. `process.argv` repeats the executable at
  * index 1 in a released build, so the command's own words start at 2 in both.
+ *
+ * Under Homebrew the build this process runs may already be deleted, so the
+ * current one is started instead.
  */
 export function relaunch(): never {
   if (!process.execve) throw new Error("process.execve is not available");
@@ -80,7 +84,8 @@ export function relaunch(): never {
   const args = isPackaged()
     ? [process.argv0, ...words]
     : [process.argv0, ...process.execArgv, process.argv[1], ...words];
-  return process.execve(process.execPath, args, process.env);
+  const executable = homebrewInstall()?.executable ?? process.execPath;
+  return process.execve(executable, args, process.env);
 }
 
 // =============================================================================

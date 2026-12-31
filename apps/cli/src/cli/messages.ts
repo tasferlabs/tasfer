@@ -33,7 +33,9 @@ const EN = {
   "usage.optOut": "Where to write the archive",
   "usage.optSpace": "Export one space instead of all of them",
   "usage.optAutoUpdate":
-    "Install new releases once they are 3 days old, then restart onto them",
+    "Install new releases and restart onto them, for this run",
+  "usage.optAuto":
+    "Let the host install new releases by itself, from now on",
   "usage.optCalendar":
     "Keep an .ics file of your calendar up to date while the host runs",
   "usage.optCheck": "Say what is available without installing it",
@@ -189,10 +191,22 @@ const EN = {
     "That release publishes no checksum for this build, so it was not installed.",
   "update.checksumMismatch":
     "The download did not match its checksum, so it was not installed. Expected {{expected}}, got {{actual}}.",
+  "update.brewFailed": "`{{command}}` did not finish: {{reason}}",
+  "update.brewBehind":
+    "Homebrew did not install {{version}}. It gets a new release some minutes after it comes out, and never when the formula is pinned.",
 
   // ─── Auto-update ──────────────────────────────────────────────────────────
   "autoUpdate.on":
     "Auto-update is on: releases are installed once they are {{days}} days old.",
+  "autoUpdate.onBrew":
+    "Auto-update is on: Homebrew installs new releases as they come out.",
+  "autoUpdate.brewRoot":
+    "Auto-update is off: Homebrew does not run as root. Start the host without `sudo`.",
+  "autoUpdate.chosenOn":
+    "Auto-update is on. While the host runs, it looks for a new release about once a day, installs it and restarts onto it.",
+  "autoUpdate.chosenOff": "Auto-update is off.",
+  "autoUpdate.restartToApply":
+    "A host is running. Run `tasfer host restart` for this to take effect.",
   "autoUpdate.off": "Auto-update is off for this install: {{reason}}",
   "autoUpdate.notWritable":
     "Auto-update is off: this account cannot write to {{path}}. Update a system-wide install from a timer instead: https://tasfer.app/docs/app/headless-host#auto-update",
@@ -206,6 +220,7 @@ const EN = {
   "error.unknownOption": "Unknown option: {{option}}",
   "error.optionNeedsValue": "{{option}} needs a value",
   "error.badNumber": "{{option}} must be a number, got: {{value}}",
+  "error.badSwitch": "{{option}} must be on or off, got: {{value}}",
   "error.tryHelp": "Run `tasfer --help` to see what is available.",
   "error.tryCommandHelp": "Run `tasfer {{command}} --help` to see what it takes.",
 } as const;
