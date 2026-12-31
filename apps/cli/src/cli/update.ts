@@ -5,7 +5,9 @@
  * executable plus the native modules it loads beside itself (see
  * `.github/workflows/release.yml`). Updating is therefore a download and a
  * directory swap, not a package manager — a self-hoster who curled a tarball
- * onto a box should not have to remember where they got it.
+ * onto a box should not have to remember where they got it. The exception is an
+ * install Homebrew owns, which is handed to `brew upgrade` (see
+ * `host/homebrew.ts`).
  *
  * The CLI ships at the app's version, into the app's own `v<version>` release
  * — the same one the desktop installers upload into. So the newest release is
@@ -32,6 +34,7 @@ import { basename, dirname, join } from "node:path";
 
 import { CliError } from "./args";
 import { t } from "./messages";
+import { brewUpgrade, homebrewInstall } from "../host/homebrew";
 import { isPackaged } from "../host/native";
 import { VERSION } from "../version";
 
@@ -317,6 +320,17 @@ export async function updateCli({ checkOnly }: UpdateOptions): Promise<number> {
 
   if (!isPackaged()) {
     console.log(t("update.fromSource"));
+    return 0;
+  }
+
+  const homebrew = homebrewInstall();
+  if (homebrew) {
+    const installed = await brewUpgrade(homebrew);
+    if (compareVersions(installed, VERSION) <= 0) {
+      console.log(t("update.brewBehind", { version: newest.version }));
+      return 0;
+    }
+    console.log(t("update.done", { version: installed }));
     return 0;
   }
 

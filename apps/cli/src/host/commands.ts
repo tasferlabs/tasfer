@@ -29,7 +29,13 @@ import {
   type ControlServer,
 } from "./control";
 import { VERSION } from "../version";
-import { startAutoUpdate, type AutoUpdater } from "./autoUpdate";
+import {
+  autoUpdateBlocked,
+  autoUpdateChosen,
+  chooseAutoUpdate,
+  startAutoUpdate,
+  type AutoUpdater,
+} from "./autoUpdate";
 import { keepCalendarFile, type CalendarFile } from "./calendar";
 
 /** Heartbeat that holds the event loop open while the host runs. */
@@ -66,7 +72,7 @@ function parseCode(code: string | undefined): SpaceInvite {
 // =============================================================================
 
 export interface RunOptions {
-  /** Install new releases as they settle, then restart onto them. */
+  /** Install new releases on this run, even when it was not turned on for all. */
   autoUpdate: boolean;
   /** An `.ics` file to keep up to date with the calendar. */
   calendar?: string;
@@ -135,9 +141,10 @@ export async function runHost(
 
     console.log(t("host.online"));
 
-    const updater: AutoUpdater | null = autoUpdate
-      ? await startAutoUpdate(shutdown.restart)
-      : null;
+    const updater: AutoUpdater | null =
+      autoUpdate || autoUpdateChosen(options.dataDir)
+        ? await startAutoUpdate(shutdown.restart)
+        : null;
 
     reason = await shutdown.done;
     updater?.stop();
@@ -250,6 +257,35 @@ export async function restartHost(options: HostOptions): Promise<number> {
   }
   console.error(t("restart.timedOut"));
   return 1;
+}
+
+// =============================================================================
+// update --auto
+// =============================================================================
+
+/**
+ * Turn auto-update on or off for every host run on this data directory. A
+ * running host reads the choice when it starts, so say how to apply it now.
+ */
+export async function setAutoUpdate(
+  options: HostOptions,
+  on: boolean,
+): Promise<number> {
+  if (on) {
+    const blocked = await autoUpdateBlocked();
+    if (blocked) {
+      console.error(blocked);
+      return 1;
+    }
+  }
+  chooseAutoUpdate(options.dataDir, on);
+  console.log(t(on ? "autoUpdate.chosenOn" : "autoUpdate.chosenOff"));
+
+  const running = await request(controlSocketPath(options.dataDir), {
+    cmd: "ping",
+  });
+  if (running) console.log(t("autoUpdate.restartToApply"));
+  return 0;
 }
 
 // =============================================================================

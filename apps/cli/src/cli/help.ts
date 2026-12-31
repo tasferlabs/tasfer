@@ -22,7 +22,8 @@ export type OptionName =
   | "ttl"
   | "out"
   | "space"
-  | "check";
+  | "check"
+  | "auto";
 
 interface OptionSpec {
   /** What follows the flag, `<path>`; none for an on/off flag. */
@@ -75,6 +76,7 @@ const OPTIONS: Record<OptionName, OptionSpec> = {
   },
   space: { value: "<name>", desc: "usage.optSpace" },
   check: { desc: "usage.optCheck" },
+  auto: { value: "<on|off>", desc: "usage.optAuto", fallback: () => "off" },
 };
 
 export type CommandId =
@@ -106,7 +108,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { id: "host restart", usage: "host restart", summary: "usage.hostRestart", options: ["data-dir"] },
   { id: "export", usage: "export [file]", summary: "usage.export", options: ["data-dir", "out", "space"] },
   { id: "calendar", usage: "calendar <file>", summary: "usage.calendar", options: ["data-dir"] },
-  { id: "update", usage: "update", summary: "usage.update", options: ["check"] },
+  { id: "update", usage: "update", summary: "usage.update", options: ["check", "auto", "data-dir"] },
 ];
 
 const HOST_SUBCOMMANDS = ["link", "invite", "status", "restart"] as const;

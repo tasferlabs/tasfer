@@ -123,14 +123,17 @@ installed it: <ForTab group="install-scope" index={0}>a directory you already ow
 
 <ForTab group="install-scope" index={0}>
 
-Start the host with `--auto-update`, or put the flag on the `ExecStart=` line of
-[its unit](#service):
+It is off until you turn it on. Once is enough, and it needs no change to
+[the unit](#service):
 
 ```bash
-tasfer host --auto-update
+tasfer update --auto on    # off turns it off again
+tasfer host restart        # if the host is already running
 ```
 
-A little after it starts, and then about once a day, the host does what
+To try it for one run only, start the host with `tasfer host --auto-update`.
+
+A little after the host starts, and then about once a day, the host does what
 `tasfer update` does and restarts onto the new build in place. It only takes a
 release once it has been out for three days, and never a pre-release, so a
 broken build can be pulled before it reaches every host. If a check or a
@@ -140,8 +143,8 @@ download fails, the host stays on the build it has and tries again the next day.
 
 <ForTab group="install-scope" index={1}>
 
-`--auto-update` cannot work here: the host runs as the service account, and
-only root can write to `/opt/tasfer`. The host says so and turns it off. Let a
+The host cannot update itself here: it runs as the service account, and
+only root can write to `/opt/tasfer`. The host says so and leaves auto-update off. Let a
 root timer run the update instead, and restart the host only when there was one:
 
 ```ini file="/etc/systemd/system/tasfer-update.service"
@@ -231,7 +234,8 @@ it does, with the defaults on this machine.
   { name: "--ttl", type: "10", desc: "Minutes a code from `tasfer host invite` stays valid." },
   { name: "--out", type: "tasfer-export-<date>.zip", desc: "On `tasfer export`, the archive to write. The same thing as the positional argument, and it wins when both are given." },
   { name: "--space", type: "every space", desc: "On `tasfer export`, the one space to export, by name or by id." },
-  { name: "--auto-update", type: "off", desc: "On `tasfer host`, install new releases once they have been out for three days, then restart onto them. See [Or let it update itself](#auto-update)." },
+  { name: "--auto-update", type: "off", desc: "On `tasfer host`, install new releases and restart onto them, for this run only. See [Or let it update itself](#auto-update)." },
+  { name: "--auto", type: "off", desc: "On `tasfer update`, `on` or `off`: whether the host installs new releases by itself from now on. See [Or let it update itself](#auto-update)." },
   { name: "--calendar", type: "off", desc: "On `tasfer host`, an `.ics` file to keep up to date with your calendar. See [Your calendar in other apps](#calendar)." },
   { name: "--check", type: "off", desc: "On `tasfer update`, say what is available and exit without downloading it." },
 ]} />

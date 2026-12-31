@@ -18,6 +18,7 @@ import {
   parseArgs,
   rejectUnknown,
   stringFlag,
+  switchFlag,
   type Args,
 } from "./cli/args";
 import {
@@ -37,6 +38,7 @@ import {
   linkHost,
   restartHost,
   runHost,
+  setAutoUpdate,
   statusHost,
 } from "./host/commands";
 import {
@@ -96,8 +98,11 @@ function run(spec: CommandSpec, args: Args, rest: string[]): Promise<number> {
       });
     case "calendar":
       return exportCalendar(hostOptions(args), rest[0]);
-    case "update":
+    case "update": {
+      const auto = switchFlag(args, "auto");
+      if (auto !== undefined) return setAutoUpdate(hostOptions(args), auto);
       return updateCli({ checkOnly: boolFlag(args, "check") });
+    }
   }
 }
 
