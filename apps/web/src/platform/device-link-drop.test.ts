@@ -102,6 +102,25 @@ describe("linking a device while the connection drops", () => {
     });
   });
 
+  it("carries on when the new device restarts before the handover", async () => {
+    const { net, laptop, tablet, page } = await setup();
+    let dropped = false;
+    net.onSend = (from, _to, type) => {
+      if (dropped || from !== laptop.publicKey || type !== "device-link") return;
+      dropped = true;
+      tablet.setOnline(false);
+    };
+    const code = await laptop.engine.pairing.createDeviceLink(60_000);
+    await tablet.engine.pairing.acceptDeviceLink(code);
+    await until(() => expect(dropped).toBe(true));
+    await settle();
+    expect(await spaceNames(tablet)).not.toContain("Notes");
+    await tablet.restart();
+    await until(async () =>
+      expect(await pageIds(tablet)).toEqual([page]),
+    );
+  });
+
   it("knows no other device until the code was accepted", async () => {
     const { net, laptop, phone, tablet } = await setup();
     net.onSend = (from, _to, type) => {
