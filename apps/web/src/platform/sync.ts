@@ -680,6 +680,8 @@ interface PairingSession {
   multi: boolean;
   /** Track peers that already completed pairing (by public key) */
   completedPeers: Set<string>;
+  /** Only {@link completedPeers} are answered: see {@link Replicator.closeToNewDevices}. */
+  closedToNew: boolean;
   /** Tears the session down when the invite expires */
   expiryTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -1649,6 +1651,7 @@ export class Replicator {
       completed: false,
       multi: opts.role === "initiator",
       completedPeers: new Set(),
+      closedToNew: false,
       expiryTimer: null,
     };
     this.pairingSessions.set(opts.invite.secret, session);
@@ -1718,6 +1721,19 @@ export class Replicator {
       !session.completed &&
       session.completedPeers.size > 0
     );
+  }
+
+  /**
+   * Stop a shown device code from admitting anyone else, while a device it
+   * already admitted can still come back for its account. Returns false when no
+   * device used the code, which leaves nothing worth keeping open.
+   */
+  closeToNewDevices(secret: string): boolean {
+    const session = this.pairingSessions.get(secret);
+    if (session?.mode !== "device" || session.role !== "initiator") return false;
+    if (session.completedPeers.size === 0) return false;
+    session.closedToNew = true;
+    return true;
   }
 
   /** Cancel the pairing session for one invite secret, or all of them. */
@@ -2709,6 +2725,10 @@ export class Replicator {
 
     if (!valid) {
       session.callbacks.onError?.("invalid-proof");
+      return;
+    }
+
+    if (session.closedToNew && !session.completedPeers.has(msg.publicKey)) {
       return;
     }
 

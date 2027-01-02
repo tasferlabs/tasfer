@@ -127,6 +127,7 @@ interface EngineReplicator {
   cancelPairing(secret?: string): Promise<void>;
   isPairingActive(secret: string): boolean;
   isAwaitingEnrolment(secret: string): boolean;
+  closeToNewDevices(secret: string): boolean;
 }
 
 /**
@@ -3046,6 +3047,9 @@ export class Engine implements Platform {
       // the screen that started it. The code's expiry still ends it.
       if (this.replicator?.isAwaitingEnrolment(invite.secret)) return;
       this.inviteObservers.delete(invite.secret);
+      // The device that used this code may have dropped before the account
+      // reached it, and comes back here for it. Nobody else can use the code.
+      if (this.replicator?.closeToNewDevices(invite.secret)) return;
       if (this.replicator) await this.replicator.cancelPairing(invite.secret);
     },
 

@@ -13,12 +13,13 @@ const invite = {
   expiresAt: Date.now() + 60_000,
 };
 
-async function cancelWhile(awaitingEnrolment: boolean) {
+async function cancelWhile(awaitingEnrolment: boolean, codeUsed = false) {
   const { engine } = await memoryEngine();
   const cancelPairing = vi.fn(async () => {});
   engine.setReplicator({
     cancelPairing,
     isAwaitingEnrolment: () => awaitingEnrolment,
+    closeToNewDevices: () => codeUsed,
     onPeerReady: () => () => {},
   } as never);
   await engine.pairing.cancel(invite);
@@ -32,5 +33,9 @@ describe("closing the link screen", () => {
 
   it("lets linking finish once the code was accepted", async () => {
     expect(await cancelWhile(true)).not.toHaveBeenCalled();
+  });
+
+  it("keeps a used code open for the device that used it", async () => {
+    expect(await cancelWhile(false, true)).not.toHaveBeenCalled();
   });
 });

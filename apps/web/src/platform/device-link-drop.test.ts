@@ -121,6 +121,36 @@ describe("linking a device while the connection drops", () => {
     );
   });
 
+  it("still hands over after the screen showing the code is closed", async () => {
+    const { net, laptop, tablet, page } = await setup();
+    const stranger = await device(net, "Stranger");
+    let dropped = false;
+    net.onSend = (from, _to, type) => {
+      if (dropped || from !== laptop.publicKey || type !== "device-link") return;
+      dropped = true;
+      tablet.setOnline(false);
+    };
+    const code = await laptop.engine.pairing.createDeviceLink(60_000);
+    await tablet.engine.pairing.acceptDeviceLink(code);
+    await until(() => expect(dropped).toBe(true));
+    await settle();
+    await laptop.engine.pairing.cancel(code);
+
+    // The code is spent: only the device that used it is let back in.
+    const handed = vi.fn();
+    net.onSend = (_from, to, type) => {
+      if (type === "device-link") handed(to);
+    };
+    await stranger.engine.pairing.acceptDeviceLink(code);
+    await settle();
+    expect(handed).not.toHaveBeenCalled();
+
+    tablet.setOnline(true);
+    await until(async () => expect(await pageIds(tablet)).toEqual([page]));
+    expect(handed.mock.calls).toEqual([[tablet.publicKey]]);
+    expect(await spaceNames(stranger)).not.toContain("Notes");
+  });
+
   it("knows no other device until the code was accepted", async () => {
     const { net, laptop, phone, tablet } = await setup();
     net.onSend = (from, _to, type) => {
