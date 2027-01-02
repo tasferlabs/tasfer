@@ -3423,6 +3423,9 @@ export class Engine implements Platform {
     const memberName = profile?.name ?? identity.name;
     const memberAvatar = profile?.avatar ?? identity.avatar;
 
+    // The person's other devices come first, each with the record it takes to
+    // dial it. If the device that showed the code goes away now, this one goes
+    // on with any of them.
     for (const entry of payload.deviceCerts) {
       const cert: DeviceCert = {
         rootKey: payload.rootPublicKey,
@@ -3436,6 +3439,14 @@ export class Engine implements Platform {
       // now. Every entry is verified under the root we just adopted.
       if (await verifyDeviceCert(this.driver.crypto, cert)) {
         await this.rebindDeviceCert(cert);
+        // Never raises `trusted` on a record already here, as in `member_add`.
+        if (cert.deviceKey !== identity.publicKey) {
+          await this.driver.db.mutate(
+            `INSERT INTO peers (public_key, name, trusted) VALUES (?, ?, 1)
+             ON CONFLICT(public_key) DO NOTHING`,
+            [cert.deviceKey, memberName],
+          );
+        }
       } else {
         console.warn(
           `[Engine] discarded unverifiable sibling cert for ${entry.deviceKey.slice(0, 8)}`,
