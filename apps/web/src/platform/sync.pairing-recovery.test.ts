@@ -141,6 +141,34 @@ describe("Replicator — pairing recovery", () => {
     expect(peer.ofType("pair-ack").length).toBe(1);
   });
 
+  it("sends nothing to a device whose proof does not check out", async () => {
+    const { peer, host, replicator } = makeReplicator();
+    vi.spyOn(host, "getCrypto").mockReturnValue({
+      sign: async () => "proof",
+      verify: async () => false,
+    } as never);
+    const issueDeviceLink = vi.fn(async () => PAYLOAD);
+    const onError = vi.fn();
+    await replicator.startPairing({
+      invite: {
+        secret: SECRET,
+        spaceId: "__device__",
+        expiresAt: Date.now() + 60_000,
+      },
+      role: "initiator",
+      mode: "device",
+      localPublicKey: LOCAL_PUBLIC_KEY,
+      localName: "Laptop",
+      privateKey: "priv",
+      callbacks: { onError },
+      issueDeviceLink,
+    });
+    peer.receive(hello);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith("invalid-proof"));
+    expect(issueDeviceLink).not.toHaveBeenCalled();
+    expect(peer.ofType("device-link")).toEqual([]);
+  });
+
   it("sends the enrolment payload once for a hello and the ack that follows it", async () => {
     const onComplete = vi.fn();
     const { peer, issueDeviceLink } = await startInitiator(60_000, {

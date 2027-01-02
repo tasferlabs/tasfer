@@ -127,7 +127,14 @@ interface EngineReplicator {
   cancelPairing(secret?: string): Promise<void>;
   isPairingActive(secret: string): boolean;
   isAwaitingEnrolment(secret: string): boolean;
+  closeToNewDevices(secret: string): boolean;
 }
+
+/**
+ * `invites.space_id` of a device link this device accepted and is still waiting
+ * on, next to {@link DEVICE_LINK_SCOPE} for one it offers.
+ */
+const ACCEPTED_LINK_SCOPE = "@device-accepted";
 
 // =============================================================================
 // Schema & Migrations
@@ -549,7 +556,8 @@ const SCHEMA_SQL = `
     secret     TEXT PRIMARY KEY,
     space_id   TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL,
-    expires_at INTEGER NOT NULL
+    expires_at INTEGER NOT NULL,
+    profile    TEXT
   );
 
   CREATE TABLE IF NOT EXISTS space_members (
@@ -782,6 +790,15 @@ export class Engine implements Platform {
       await this.driver.db.exec(
         "ALTER TABLE page_occurrences ADD COLUMN done INTEGER",
       );
+    }
+
+    // invites.profile — the name and photo kept while a link this device
+    // accepted is unfinished (see resumeAcceptedLink).
+    const inviteCols = await this.driver.db.query<{ name: string }>(
+      "PRAGMA table_info(invites)",
+    );
+    if (!inviteCols.some((c) => c.name === "profile")) {
+      await this.driver.db.exec("ALTER TABLE invites ADD COLUMN profile TEXT");
     }
 
     // identity.root_public_key / root_private_key — the person-level keypair
@@ -3030,6 +3047,9 @@ export class Engine implements Platform {
       // the screen that started it. The code's expiry still ends it.
       if (this.replicator?.isAwaitingEnrolment(invite.secret)) return;
       this.inviteObservers.delete(invite.secret);
+      // The device that used this code may have dropped before the account
+      // reached it, and comes back here for it. Nobody else can use the code.
+      if (this.replicator?.closeToNewDevices(invite.secret)) return;
       if (this.replicator) await this.replicator.cancelPairing(invite.secret);
     },
 
@@ -3102,52 +3122,93 @@ export class Engine implements Platform {
       invite: SpaceInvite,
       callbacks?: PairCallbacks,
     ): Promise<void> => {
-      invariant(this.replicator, "Replicator not initialized");
       const identity = await this.identity.get();
-      const privateKey = await this.getPrivateKey();
-      let kept: LinkProfile | null = null;
-
-      await this.replicator.startPairing({
-        invite,
-        role: "acceptor",
-        mode: "device",
-        localAvatar: identity.avatar,
-        settleProfile: async (theirs) => {
-          kept = await settleLinkProfile(
-            theirs,
-            { name: identity.name, avatar: identity.avatar },
-            callbacks?.onChooseName,
-          );
-          return kept;
-        },
-        localPublicKey: identity.publicKey,
-        localName: identity.name,
-        privateKey,
-        callbacks: {
-          onConnected: callbacks?.onConnected,
-          onReconnecting: callbacks?.onReconnecting,
-          onPeerIdentity: callbacks?.onPeerIdentity,
-          onComplete: async (peer) => {
-            // Trust only; the enrolment payload that follows carries the root
-            // identity and space rows this device needs.
-            const sharedKey = await deriveSharedSignalingKey(
-              invite.secret,
-              identity.publicKey,
-              peer.publicKey,
-            );
-            await this.trustPairedPeer(peer, sharedKey);
-            callbacks?.onComplete?.(peer);
-          },
-          onError: callbacks?.onError,
-        },
-        applyDeviceLink: async (payload) => {
-          await this.applyDeviceLink(payload);
-          if (kept) await this.keepLinkProfile(kept, payload.profile);
-          callbacks?.onEnrolled?.();
-        },
-      });
+      await this.startAcceptingLink(invite, callbacks, (theirs) =>
+        settleLinkProfile(
+          theirs,
+          { name: identity.name, avatar: identity.avatar },
+          callbacks?.onChooseName,
+        ),
+      );
     },
   };
+
+  /**
+   * Accept a device link, on the device entering the code.
+   *
+   * Once the code is accepted the link is written down until the account
+   * arrives, so closing the app in between does not strand the device: it picks
+   * the link up on the next start (see {@link resumeAcceptedLink}).
+   */
+  private async startAcceptingLink(
+    invite: SpaceInvite,
+    callbacks: PairCallbacks | undefined,
+    settleProfile: (theirs: PeerProfile) => Promise<LinkProfile | null>,
+  ): Promise<void> {
+    invariant(this.replicator, "Replicator not initialized");
+    const identity = await this.identity.get();
+    const privateKey = await this.getPrivateKey();
+    let kept: LinkProfile | null = null;
+
+    await this.replicator.startPairing({
+      invite,
+      role: "acceptor",
+      mode: "device",
+      localAvatar: identity.avatar,
+      settleProfile: async (theirs) => (kept = await settleProfile(theirs)),
+      localPublicKey: identity.publicKey,
+      localName: identity.name,
+      privateKey,
+      callbacks: {
+        onConnected: callbacks?.onConnected,
+        onReconnecting: callbacks?.onReconnecting,
+        onPeerIdentity: callbacks?.onPeerIdentity,
+        onComplete: async (peer) => {
+          // Trust only; the enrolment payload that follows carries the root
+          // identity and space rows this device needs.
+          const sharedKey = await deriveSharedSignalingKey(
+            invite.secret,
+            identity.publicKey,
+            peer.publicKey,
+          );
+          await this.trustPairedPeer(peer, sharedKey);
+          await this.driver.db.mutate(
+            `INSERT OR REPLACE INTO invites (secret, space_id, created_at, expires_at, profile)
+             VALUES (?, ?, ?, ?, ?)`,
+            [
+              invite.secret,
+              ACCEPTED_LINK_SCOPE,
+              new Date().toISOString(),
+              invite.expiresAt,
+              kept ? JSON.stringify(kept) : null,
+            ],
+          );
+          callbacks?.onComplete?.(peer);
+        },
+        onError: callbacks?.onError,
+      },
+      applyDeviceLink: async (payload) => {
+        await this.applyDeviceLink(payload);
+        if (kept) await this.keepLinkProfile(kept, payload.profile);
+        await this.driver.db.mutate("DELETE FROM invites WHERE secret = ?", [
+          invite.secret,
+        ]);
+        callbacks?.onEnrolled?.();
+      },
+    });
+  }
+
+  /**
+   * Go on with a link this device had accepted when the app closed. The name
+   * was settled back then, so nothing is asked again.
+   */
+  private async resumeAcceptedLink(
+    invite: SpaceInvite,
+    profile: string | null,
+  ): Promise<void> {
+    const kept = profile ? (parseJson(profile) as LinkProfile) : null;
+    await this.startAcceptingLink(invite, undefined, async () => kept ?? null);
+  }
 
   /**
    * UI callbacks attached to a listening invite (latest attach wins).
@@ -3423,6 +3484,10 @@ export class Engine implements Platform {
     const memberName = profile?.name ?? identity.name;
     const memberAvatar = profile?.avatar ?? identity.avatar;
 
+    // The person's other devices come first, each with the record it takes to
+    // dial it. If the device that showed the code goes away now, this one goes
+    // on with any of them.
+
     for (const entry of payload.deviceCerts) {
       const cert: DeviceCert = {
         rootKey: payload.rootPublicKey,
@@ -3436,6 +3501,14 @@ export class Engine implements Platform {
       // now. Every entry is verified under the root we just adopted.
       if (await verifyDeviceCert(this.driver.crypto, cert)) {
         await this.rebindDeviceCert(cert);
+        // Never raises `trusted` on a record already here, as in `member_add`.
+        if (cert.deviceKey !== identity.publicKey) {
+          await this.driver.db.mutate(
+            `INSERT INTO peers (public_key, name, trusted) VALUES (?, ?, 1)
+             ON CONFLICT(public_key) DO NOTHING`,
+            [cert.deviceKey, memberName],
+          );
+        }
       } else {
         console.warn(
           `[Engine] discarded unverifiable sibling cert for ${entry.deviceKey.slice(0, 8)}`,
@@ -3713,7 +3786,8 @@ export class Engine implements Platform {
       secret: string;
       space_id: string;
       expires_at: number;
-    }>("SELECT secret, space_id, expires_at FROM invites");
+      profile: string | null;
+    }>("SELECT secret, space_id, expires_at, profile FROM invites");
 
     for (const row of rows) {
       if (row.expires_at <= Date.now()) {
@@ -3730,7 +3804,12 @@ export class Engine implements Platform {
       try {
         // A device link listens on its own topic and has no space to read a
         // name from, so it cannot go through the space-invite path.
-        if (row.space_id === DEVICE_LINK_SCOPE) {
+        if (row.space_id === ACCEPTED_LINK_SCOPE) {
+          await this.resumeAcceptedLink(
+            { ...invite, spaceId: DEVICE_LINK_SCOPE },
+            row.profile,
+          );
+        } else if (row.space_id === DEVICE_LINK_SCOPE) {
           await this.listenForDeviceLink(invite);
         } else {
           await this.listenForInvite(invite);
